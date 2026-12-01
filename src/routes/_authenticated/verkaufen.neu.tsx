@@ -1,4 +1,4 @@
-import { feeCents, sellerPayoutCents } from "@/lib/fees";
+import { feeCents, feeRate, sellerPayoutCents } from "@/lib/fees";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
@@ -27,6 +27,10 @@ export const Route = createFileRoute("/_authenticated/verkaufen/neu")({
 });
 
 type Kind = "digital" | "service";
+const ALLOWED_DIGITAL_EXTENSIONS = new Set([
+  "zip", "rar", "7z", "stl", "obj", "blend", "pdf", "png", "jpg", "jpeg", "svg", "mp3", "wav", "midi", "epub",
+]);
+const BLOCKED_DANGEROUS_EXTENSIONS = new Set(["exe", "bat", "cmd", "msi", "vbs", "js", "sh", "php"]);
 type WizardData = {
   title: string;
   description: string;
@@ -63,13 +67,19 @@ function NewListingPage() {
   });
   const [physicalEnabled, setPhysicalEnabled] = useState(false);
   const [sellerStatus, setSellerStatus] = useState<{ email: string | null; emailConfirmed: boolean; todayCount: number; dailyLimit: number; isPro: boolean } | null>(null);
+  const [sellerStatusError, setSellerStatusError] = useState(false);
   const [resending, setResending] = useState(false);
   const [existingImages, setExistingImages] = useState<string[]>([]);
   const [existingDownload, setExistingDownload] = useState(false);
   const [loadingEdit, setLoadingEdit] = useState(!!editId);
 
   useEffect(() => {
-    fetchSellerStatus().then(setSellerStatus).catch(() => undefined);
+    fetchSellerStatus()
+      .then(setSellerStatus)
+      .catch((error: unknown) => {
+        setSellerStatusError(true);
+        toast.error(error instanceof Error ? error.message : "Dein Tarif konnte nicht geprüft werden.");
+      });
     fetchMarketplaceSettings().then((settings) => setPhysicalEnabled(settings.physicalEnabled)).catch(() => undefined);
   }, []);
 
@@ -137,7 +147,8 @@ function NewListingPage() {
     if (target > 2 && !data.title.trim()) e.title = "Titel ist ein Pflichtfeld.";
     if (target > 3) {
       const p = parseFloat(data.price.replace(",", "."));
-      if (!(p > 0)) e.price = "Bitte einen Preis größer als 0 € angeben.";
+      if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
+      else if (p > 0 && p < 0.99) e.price = "Mindestpreis für Bezahlartikel ist 0,99 € oder genau 0,00 €.";
       if (data.kind === "digital" && !data.downloadFile && !existingDownload) e.file = "Bitte die Datei hochladen, die Käufer herunterladen.";
       else if (data.kind === "digital" && data.downloadFile?.size === 0) e.file = "Die Datei ist leer (0 KB) – bitte eine gültige Datei hochladen.";
     }
@@ -160,6 +171,22 @@ function NewListingPage() {
 
   async function submit() {
     if (!validate(TOTAL_STEPS + 1)) { setStep(editId ? 2 : 1); return; }
+    if (data.downloadFile) {
+      const extension = data.downloadFile.name.toLowerCase().split(".").pop() ?? "";
+      if (BLOCKED_DANGEROUS_EXTENSIONS.has(extension)) {
+        toast.error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
+        return;
+      }
+      if (!ALLOWED_DIGITAL_EXTENSIONS.has(extension)) {
+        toast.error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
+        return;
+      }
+      const limit = sellerStatus?.isPro ? 1024 * 1024 * 1024 : 250 * 1024 * 1024;
+      if (data.downloadFile.size > limit) {
+        toast.error(sellerStatus?.isPro ? "Pro-Dateien dürfen maximal 1 GB groß sein." : "Kostenlose Accounts dürfen Dateien bis 250 MB hochladen.");
+        return;
+      }
+    }
     if (!data.acceptedRules) { toast.error("Bitte akzeptiere die Verkaufsregeln."); return; }
     if (sellerStatus && !sellerStatus.emailConfirmed) {
       toast.error("Bitte bestätige zuerst deine E-Mail-Adresse.");
@@ -200,6 +227,8 @@ function NewListingPage() {
           acceptedRules: data.acceptedRules,
           shippingCarrier: data.shippingCarrier,
           processingTime: data.processingTime,
+          downloadFileName: data.downloadFile?.name,
+          downloadFileSize: data.downloadFile?.size,
         };
       const result = editId
         ? await updateListing({ data: { ...listingData, id: editId } })
@@ -209,7 +238,12 @@ function NewListingPage() {
         const path = `${u.user.id}/${result.id}/${crypto.randomUUID()}-${f.name.replace(/[^\w.-]/g, "_")}`;
         const { error: fErr } = await supabase.storage.from("listing-files").upload(path, f);
         if (fErr) toast.error("Datei konnte nicht hochgeladen werden: " + fErr.message);
-        else await supabase.from("listing_files").insert({ listing_id: result.id, seller_id: u.user.id, file_path: path, file_name: f.name });
+        else await supabase.from("listing_files").insert({
+          listing_id: result.id,
+          seller_id: u.user.id,
+          file_path: path,
+          file_name: f.name,
+        });
       }
       if (result.moderation === "pending") {
         toast.warning("Dein Listing wird kurz von uns geprüft \u2014 danach ist es öffentlich sichtbar.");
@@ -234,6 +268,11 @@ function NewListingPage() {
 
       <h1 className="mt-5 font-display text-4xl font-black text-brand-ink sm:text-5xl">{editId ? "Listing bearbeiten" : "Neues Listing"}</h1>
       <p className="mt-1 text-sm text-muted-foreground">{editId ? "Aktualisiere die Angaben zu deinem Angebot." : "In vier Schritten online — du kannst später alles ändern."}</p>
+      {sellerStatus && !editId && (
+        <p className="mt-3 inline-flex rounded-full border border-brand/20 bg-brand-soft/50 px-4 py-2 text-xs font-bold text-brand-ink">
+          Heute noch {Math.max(0, sellerStatus.dailyLimit - sellerStatus.todayCount)} von {sellerStatus.dailyLimit} Uploads übrig{sellerStatus.isPro ? " · Pro" : " · Free"}
+        </p>
+      )}
 
       <div className="mt-6 flex items-center gap-2">
         {STEP_LABELS.map((label, i) => (
@@ -304,7 +343,7 @@ function NewListingPage() {
           {step === 3 && (
             <div className="space-y-5">
               <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
-              <Field label="Preis in €" required error={errors.price}>
+              <Field label="Preis in €" hint="0,00 € für kostenlos oder mindestens 0,99 € für Bezahlartikel" required error={errors.price}>
                 <input
                   type="number" step="0.01" min="0"
                   value={data.price}
@@ -312,10 +351,34 @@ function NewListingPage() {
                   className={inputCls(!!errors.price)}
                 />
               </Field>
-              {(() => { const c = Math.round((parseFloat(data.price.replace(",", ".")) || 0) * 100); return c > 0 ? (
-                <p className="rounded-2xl border border-border bg-card p-4 text-sm text-brand-ink">
-                  CreaHQ-Gebühr (17 %, mind. 0,70 €): <b>{(feeCents(c) / 100).toFixed(2)} €</b> · Du erhältst: <b className="text-brand">{(sellerPayoutCents(c) / 100).toFixed(2)} €</b>
-                </p>) : null; })()}
+              {(() => {
+                const c = Math.round((parseFloat(data.price.replace(",", ".")) || 0) * 100);
+                if (c <= 0) return null;
+                if (!sellerStatus) {
+                  return (
+                    <p className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
+                      {sellerStatusError ? "Dein Tarif konnte nicht geprüft werden; die Gebührenvorschau ist nicht verfügbar." : "Gebührenvorschau wird geladen …"}
+                    </p>
+                  );
+                }
+                const isPro = sellerStatus.isPro;
+                const feeKind = data.kind === "digital" ? "digital" : "physical";
+                const rate = feeRate(feeKind, 0, isPro);
+                const platformFee = feeCents(c, isPro, feeKind);
+                const sellerPayout = sellerPayoutCents(c, isPro, feeKind);
+                return (
+                  <div className="space-y-2 rounded-2xl border border-border bg-card p-4 text-sm text-brand-ink">
+                    <p>
+                      CreaHQ-Gebühr ({rate} % + {isPro ? "0,30" : "0,40"} €, mindestens {isPro ? "0,50" : "0,60"} €): <b>{(platformFee / 100).toFixed(2)} €</b>
+                      <br />
+                      Dein Auszahlungsanteil: <b className="text-brand">{(sellerPayout / 100).toFixed(2)} €</b>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Diese Vorschau zeigt die Startprovision; mögliche monatliche Staffelrabatte sind nicht eingerechnet. Der angezeigte Auszahlungsbetrag wird erst nach Abschluss der 10-Tage-Treuhandfrist und Auszahlung verfügbar.
+                    </p>
+                  </div>
+                );
+              })()}
 
               {data.kind === "digital" ? (
                 <div className="grid gap-3">

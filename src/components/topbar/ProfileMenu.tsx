@@ -24,6 +24,7 @@ export function ProfileMenu() {
   const { totalCount } = useCart();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [shopHandle, setShopHandle] = useState<string | null>(null);
 
   useEffect(() => {
   let active = true;
@@ -31,15 +32,17 @@ export function ProfileMenu() {
   async function load() {
     if (!user) {
       setDisplayName(null);
+      setShopHandle(null);
       return;
     }
     const { data } = await supabase
       .from("profiles")
-      .select("display_name")
+      .select("display_name,handle")
       .eq("id", user.id)
       .maybeSingle();
     if (active) {
       setDisplayName(data?.display_name ?? null);
+      setShopHandle(data?.handle ?? null);
     }
   }
 
@@ -99,7 +102,7 @@ export function ProfileMenu() {
               <Link to="/dashboard" search={{ tab: "overview" as const }}><LayoutDashboard className="mr-2 h-4 w-4" /> Dashboard</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link to="/shop/$handle" params={{ handle: user.id }}>
+              <Link to="/shop/$handle" params={{ handle: shopHandle || user.id }}>
                 <Store className="mr-2 h-4 w-4" /> Mein Shop
               </Link>
             </DropdownMenuItem>

@@ -55,9 +55,7 @@ export function Hero() {
           </h1>
 
           <p className="mt-5 max-w-lg text-sm leading-relaxed text-muted-foreground sm:mt-6 sm:text-lg">
-            CreaHQ ist der verspielte Marktplatz für{" "}
-            <span className="font-semibold text-brand-ink">digitale &amp; physische Produkte</span> von echten Creatorn.
-            Stöbern, entdecken, sofort loslegen — oder selbst einen Shop eröffnen.
+            CreaHQ ist der Marktplatz für digitale Produkte von echten Creatorn: 3D-Druck, Presets, Vorlagen, Code &amp; Audio — sofort downloadbar.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8">

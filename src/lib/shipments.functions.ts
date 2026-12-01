@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Json } from "@/integrations/supabase/types";
+import { isProActive } from "@/lib/shopTheme";
 
 export type ShippingAddress = {
   name: string | null;
@@ -25,6 +26,7 @@ export type MySale = {
   shipping_address: ShippingAddress | null;
   shipment: { carrier: string; tracking_number: string; status: string } | null;
   report: { reason: string; note: string | null; status: string; created_at: string } | null;
+  seller_is_pro: boolean;
 };
 
 function parseShippingAddress(value: Json | null): ShippingAddress | null {
@@ -49,7 +51,7 @@ export const fetchMySales = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<MySale[]> => {
     const { data: profile, error: profileError } = await context.supabase
       .from("profiles")
-      .select("banned,suspended_until")
+      .select("banned,suspended_until,is_pro,pro_expires_at")
       .eq("id", context.userId)
       .maybeSingle();
     if (profileError) throw new Error("Dein Kontostatus konnte nicht geprüft werden.");
@@ -111,6 +113,7 @@ export const fetchMySales = createServerFn({ method: "GET" })
           shipping_cents: item.shipping_cents,
           qty: item.qty,
           created_at: item.created_at,
+          seller_is_pro: isProActive(!!profile.is_pro, profile.pro_expires_at),
           shipping_address:
             listing?.kind === "service"
               ? parseShippingAddress(order?.shipping_address ?? null)

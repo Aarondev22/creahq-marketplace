@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { fetchListingReviews, summarize } from "@/lib/reviews";
 import { parseTheme, parseBadges } from "@/lib/shopTheme";
 import { ShopBadges, accentStyle } from "@/components/ShopFx";
+import { createFreeOrder, fetchOrderDownloads, createOrderDownloadUrl } from "@/lib/order-downloads.functions";
 
 const listingQuery = (id: string) =>
   queryOptions({
@@ -88,6 +89,8 @@ function ListingView({
   const { addItem } = useCart();
   const [isFav, setIsFav] = useState(false);
   const [favId, setFavId] = useState<string | null>(null);
+  const [freeBusy, setFreeBusy] = useState(false);
+  const [fileInfo, setFileInfo] = useState<{ name: string; size?: number }[]>([]);
 
   const gallery = (l.images ?? []).filter(Boolean);
   const allImages = gallery.length > 0 ? gallery : l.cover_url ? [l.cover_url] : [];
@@ -113,14 +116,91 @@ function ListingView({
     };
   }, [l.id]);
 
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      supabase
+        .from("listing_files")
+        .select("file_name,file_path")
+        .eq("listing_id", l.id),
+      supabase.storage.from("listing-files").list(`${l.seller_id}/${l.id}`),
+    ])
+      .then(([filesResult, storageResult]) => {
+        if (!active) return;
+        const storageFiles = storageResult.data ?? [];
+        setFileInfo(
+          (filesResult.data ?? []).map((file) => {
+            const name = file.file_name;
+            const storageName = file.file_path.split("/").pop();
+            const match = storageFiles.find((item) => item.name === storageName);
+            return { name, size: match?.metadata?.size };
+          }),
+        );
+      });
+    return () => { active = false; };
+  }, [l.id]);
+
   function handleAddToCart() {
     addItem({
       id: l.id,
       title: l.title,
       price_cents: l.price_cents,
       cover_url: l.cover_url,
+      kind: l.kind,
     });
     toast.success("In den Warenkorb gelegt!");
+  }
+
+  async function handleFreeDownload() {
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) {
+      toast.error("Melde dich an, um kostenlos herunterzuladen.");
+      navigate({ to: "/auth", search: { mode: "signin" as const } });
+      return;
+    }
+    setFreeBusy(true);
+    try {
+      const { orderId } = await createFreeOrder({ data: { listingId: l.id } });
+      const downloads = await fetchOrderDownloads({ data: { orderId } });
+      if (downloads.length === 0) throw new Error("Für dieses Produkt wurde keine Datei hinterlegt.");
+      for (const download of downloads) {
+        const result = await createOrderDownloadUrl({ data: { orderId, fileId: download.id } });
+        window.open(result.url, "_blank", "noopener,noreferrer");
+      }
+      toast.success("Kostenloser Download gestartet.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Download konnte nicht gestartet werden.");
+    } finally {
+      setFreeBusy(false);
+    }
+  }
+
+  function fileExtension(fileName: string) {
+    const extension = fileName.includes(".") ? fileName.split(".").pop()?.toUpperCase() : "";
+    const labels: Record<string, string> = {
+      ZIP: "ZIP-Archiv",
+      RAR: "RAR-Archiv",
+      "7Z": "7Z-Archiv",
+      STL: "STL 3D-Druckdatei",
+      OBJ: "OBJ 3D-Datei",
+      BLEND: "Blender-Projekt",
+      PDF: "PDF-Dokument",
+      PNG: "PNG-Bild",
+      JPG: "JPG-Bild",
+      JPEG: "JPEG-Bild",
+      SVG: "SVG-Grafik",
+      MP3: "MP3-Audio",
+      WAV: "WAV-Audio",
+      MIDI: "MIDI-Audio",
+      EPUB: "EPUB-eBook",
+    };
+    return extension ? labels[extension] ?? `${extension}-Datei` : "Datei";
+  }
+
+  function formatFileSize(bytes?: number) {
+    if (!bytes || bytes <= 0) return "";
+    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
+    return `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`;
   }
 
   async function handleFavorite() {
@@ -259,12 +339,29 @@ function ListingView({
         </div>
 
         <div className="mt-6 flex flex-wrap gap-2">
+          {l.kind === "digital" && fileInfo.length > 0 && (
+            <div className="w-full rounded-2xl border border-border bg-surface p-3 text-xs text-muted-foreground">
+              <div className="mb-1 font-bold uppercase tracking-widest text-brand">Dateiinformation</div>
+              <div className="flex flex-wrap gap-2">
+                {fileInfo.map((file) => (
+                  <span key={file.name} className="rounded-full border border-border bg-card px-3 py-1.5 text-brand-ink">
+                    {fileExtension(file.name)}{formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
           <button
             type="button"
-            onClick={handleAddToCart}
+            onClick={l.price_cents === 0 && l.kind === "digital" ? handleFreeDownload : handleAddToCart}
+            disabled={freeBusy}
              className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5"
           >
-            In den Warenkorb
+            {freeBusy
+              ? "Wird vorbereitet …"
+              : l.price_cents === 0 && l.kind === "digital"
+                ? "Kostenlos herunterladen"
+                : "In den Warenkorb"}
           </button>
           <button
             type="button"

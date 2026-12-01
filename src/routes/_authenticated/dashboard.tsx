@@ -11,7 +11,7 @@ import { ORDER_PROBLEM_REASONS, createReport } from "@/lib/reports";
 import { createReview } from "@/lib/reviews";
 import { createOrderDownloadUrl, fetchOrderDownloads } from "@/lib/order-downloads.functions";
 import { escrowState } from "@/lib/escrow";
-import { sellerPayoutCents } from "@/lib/fees";
+import { sellerPayoutCents, feeForSale } from "@/lib/fees";
 
 const TABS = ["overview", "listings", "favorites", "orders", "sales"] as const;
 
@@ -63,6 +63,7 @@ function Dashboard() {
   const [salesCount, setSalesCount] = useState(0);
   const [chartData, setChartData] = useState<{ date: string; revenue: number }[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isPro, setIsPro] = useState(false);
   const { tab } = Route.useSearch();
   const navigate = useNavigate();
   const setTab = (t: Tab) => navigate({ to: "/dashboard", search: { tab: t }, resetScroll: false });
@@ -84,6 +85,12 @@ function Dashboard() {
     ]);
 
     setListings((l ?? []) as MyListing[]);
+    const { data: plan } = await supabase
+      .from("profiles")
+      .select("is_pro,pro_expires_at")
+      .eq("id", u.user.id)
+      .maybeSingle();
+    setIsPro(Boolean(plan?.is_pro && (!plan.pro_expires_at || new Date(plan.pro_expires_at).getTime() > Date.now())));
     setOrders((o ?? []) as MyOrder[]);
     setFavorites((favs ?? []) as unknown as FavRow[]);
     setSales(mySales);
@@ -167,6 +174,22 @@ function Dashboard() {
         <StatCard icon={<TrendingUp className="h-5 w-5" />} label="Verkäufe" value={String(salesCount)} />
         <StatCard icon={<Package className="h-5 w-5" />} label="Aktive Listings" value={`${publishedCount} / ${listings.length}`} />
       </div>
+
+      {!isPro && (
+        <div className="mt-6 rounded-3xl border-2 border-gold/40 bg-gold/10 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="font-display text-lg font-black text-brand-ink">CreaHQ Pro · 4,99 € / Monat</div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                10 % Startgebühr plus 0,30 €, 1 GB Dateien, 10 Uploads pro Tag, visueller Shop-Baukasten und Pro Spotlight.
+              </p>
+            </div>
+            <Link to="/pro" className="inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
+              Pro entdecken
+            </Link>
+          </div>
+        </div>
+      )}
 
 
       <div className="no-scrollbar mt-10 flex max-w-full touch-pan-x gap-1 overflow-x-auto rounded-full border border-border bg-card p-1 w-fit">
@@ -527,16 +550,26 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
   const sums = { held: 0, frozen: 0, released: 0 };
   for (const s of sales) {
     const st = escrowState(s.created_at, s.report?.status === "open").state;
-    sums[st] += sellerPayoutCents(s.unit_price_cents) * s.qty + s.shipping_cents;
+    sums[st] +=
+      sellerPayoutCents(
+        s.unit_price_cents,
+        s.seller_is_pro,
+        s.listing_kind === "service" ? "physical" : "digital",
+      ) *
+        s.qty +
+      s.shipping_cents;
   }
   const eur = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " €";
 
   return (
     <section className="mt-8">
+      <div className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 text-sm text-amber-950">
+        Die angezeigten Verkäuferanteile verwenden deinen aktuellen Pro-Status und die vereinbarte CreaHQ-Gebühr. Historische Verkaufskonditionen werden hier noch nicht separat gespeichert. Die 10-Tage-Frist ist eine vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
+      </div>
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">In Treuhand (10 Tage)</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
-        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Eingefroren (Meldung)</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
-        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Freigegeben</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
+        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
+        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
+        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
       </div>
       <h2 className="mb-4 inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
         <Truck className="h-5 w-5" /> Deine Verkäufe
@@ -549,8 +582,22 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                 <div className="truncate font-display text-base font-bold text-brand-ink">{s.listing_title}</div>
                 <div className="text-xs text-muted-foreground">{s.qty}× · {(s.unit_price_cents / 100).toFixed(2)} €</div>
                 {s.shipping_cents > 0 && <div className="text-xs text-muted-foreground">Versand: {eur(s.shipping_cents)}</div>}
+                {(() => {
+                  const fee = feeForSale({
+                    kind: s.listing_kind === "service" ? "physical" : "digital",
+                    priceCents: s.unit_price_cents,
+                    salesThisMonth: 0,
+                    isPro: s.seller_is_pro,
+                  });
+                  return (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      Plattformgebühr: <strong className="text-brand-ink">{eur(fee.feeCents * s.qty)}</strong>
+                      {" · "}Auszahlung nach Treuhandfrist: <strong className="text-brand">{eur(fee.payoutCents * s.qty + s.shipping_cents)}</strong>
+                    </div>
+                  );
+                })()}
                 {(() => { const e = escrowState(s.created_at, s.report?.status === "open"); return (
-                  <div className="mt-1 text-xs font-bold text-brand">{e.state === "held" ? `Treuhand – frei in ${e.daysLeft} Tag${e.daysLeft === 1 ? "" : "en"}` : e.state === "frozen" ? "Eingefroren bis zur Klärung" : "Auszahlung freigegeben"}</div>
+                  <div className="mt-1 text-xs font-bold text-brand">{e.state === "held" ? `Vorschau: Frist in ${e.daysLeft} Tag${e.daysLeft === 1 ? "" : "en"} beendet` : e.state === "frozen" ? "Vorschau: wegen Meldung pausiert" : "Vorschau: Frist beendet"}</div>
                 ); })()}
               </div>
               {s.listing_kind !== "service" ? null : s.shipment ? (

@@ -6,6 +6,7 @@ export type CartItem = {
   price_cents: number;
   cover_url: string | null;
   qty: number;
+  kind?: "digital" | "service";
   /** Gesetzt, wenn der Artikel zu einem angenommenen Preisvorschlag gekauft wird. */
   offer_id?: string;
 };
@@ -43,7 +44,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) => {
       const existing = prev.find((x) => x.id === item.id);
       if (existing) {
-        return prev.map((x) => (x.id === item.id ? { ...x, qty: x.qty + 1 } : x));
+        return prev.map((x) =>
+          x.id === item.id
+            ? { ...x, qty: item.kind === "digital" || x.kind === "digital" ? 1 : x.qty + 1 }
+            : x,
+        );
       }
       return [...prev, { ...item, qty: 1 }];
     });
@@ -59,7 +64,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   function setQty(id: string, qty: number) {
     if (qty < 1) return removeItem(id);
-    setItems((prev) => prev.map((x) => (x.id === id && !x.offer_id ? { ...x, qty } : x)));
+    setItems((prev) =>
+      prev.map((x) => {
+        if (x.id !== id || x.offer_id) return x;
+        return { ...x, qty: x.kind === "digital" ? 1 : Math.max(1, qty) };
+      }),
+    );
   }
 
   function clear() {
