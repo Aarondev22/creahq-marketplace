@@ -229,6 +229,129 @@ export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (
   return gems.slice(0, 10);
 });
 
+export const fetchDiscoverListings = createServerFn({ method: "GET" })
+  .inputValidator((d: { slug: string }) => ({ slug: String(d?.slug ?? "").slice(0, 64) }))
+  .handler(async ({ data: input }): Promise<ListingCard[]> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const slug = input.slug;
+
+    if (slug === "top-10") {
+      const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const sales = await fetchPaidOrderItems({ since });
+      const counts = new Map<string, number>();
+      for (const sale of sales) counts.set(sale.listing_id, (counts.get(sale.listing_id) ?? 0) + sale.qty);
+      const topIds = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => id);
+      if (topIds.length) {
+        const { data: rows, error } = await supabaseAdmin
+          .from("listings")
+          .select(SAFE_COLS)
+          .in("id", topIds)
+          .eq("status", "published")
+          .eq("moderation_status", "approved");
+        if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
+        const byId = new Map((rows ?? []).map((row) => [row.id, row as ListingCard]));
+        return topIds.map((id) => byId.get(id)).filter((row): row is ListingCard => Boolean(row));
+      }
+      const { data: newest, error } = await supabaseAdmin
+        .from("listings")
+        .select(SAFE_COLS)
+        .eq("status", "published")
+        .eq("moderation_status", "approved")
+        .order("created_at", { ascending: false })
+        .limit(10);
+      if (error) throw new Error("Produkte konnten nicht geladen werden.");
+      return (newest ?? []) as ListingCard[];
+    }
+
+    if (slug === "pro-spotlight") {
+      const { data: profiles, error: profilesError } = await supabaseAdmin
+        .from("profiles")
+        .select("id,is_pro,pro_expires_at")
+        .eq("is_pro", true)
+        .order("id");
+      if (profilesError) throw new Error("Pro-Creator konnten nicht geladen werden.");
+      const proIds = (profiles ?? [])
+        .filter((profile) => isProActive(profile.is_pro, profile.pro_expires_at))
+        .map((profile) => profile.id);
+      if (!proIds.length) return [];
+
+      const listings: ListingCard[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: page, error } = await supabaseAdmin
+          .from("listings")
+          .select(SAFE_COLS)
+          .in("seller_id", proIds)
+          .eq("status", "published")
+          .eq("moderation_status", "approved")
+          .order("created_at", { ascending: false })
+          .range(from, from + 999);
+        if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
+        listings.push(...((page ?? []) as ListingCard[]));
+        if (!page || page.length < 1000) break;
+      }
+
+      const bySeller = new Map<string, ListingCard[]>();
+      for (const listing of listings) {
+        const creatorListings = bySeller.get(listing.seller_id) ?? [];
+        creatorListings.push(listing);
+        bySeller.set(listing.seller_id, creatorListings);
+      }
+      const rotation = Math.floor(Date.now() / (3 * 60 * 60 * 1000));
+      const start = rotation % proIds.length;
+      const orderedCreators = [...proIds.slice(start), ...proIds.slice(0, start)].filter((id) => bySeller.has(id));
+      const rotated: ListingCard[] = [];
+      while (orderedCreators.some((id) => (bySeller.get(id)?.length ?? 0) > 0)) {
+        for (const id of orderedCreators) {
+          const listing = bySeller.get(id)?.shift();
+          if (listing) rotated.push(listing);
+        }
+      }
+      return rotated;
+    }
+
+    if (slug === "perlen") {
+      const listings: ListingCard[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: page, error } = await supabaseAdmin
+          .from("listings")
+          .select(SAFE_COLS)
+          .eq("status", "published")
+          .eq("moderation_status", "approved")
+          .order("created_at", { ascending: false })
+          .range(from, from + 999);
+        if (error) throw new Error("Produkte konnten nicht geladen werden.");
+        listings.push(...((page ?? []) as ListingCard[]));
+        if (!page || page.length < 1000) break;
+      }
+      if (!listings.length) return [];
+      const sellerIds = [...new Set(listings.map((listing) => listing.seller_id))];
+      const sales = await fetchPaidOrderItems({ sellerIds });
+      const salesBySeller = new Map<string, number>();
+      for (const sale of sales) salesBySeller.set(sale.seller_id, (salesBySeller.get(sale.seller_id) ?? 0) + sale.qty);
+      const gems = listings.filter((listing) => (salesBySeller.get(listing.seller_id) ?? 0) <= 3);
+      for (let i = gems.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [gems[i], gems[j]] = [gems[j]!, gems[i]!];
+      }
+      return gems;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("listings")
+      .select(SAFE_COLS)
+      .eq("status", "published")
+      .eq("moderation_status", "approved")
+      .order("created_at", { ascending: false })
+      .limit(500);
+    if (error) throw new Error("Kategorie-Produkte konnten nicht geladen werden.");
+    const listings = (data ?? []) as ListingCard[];
+    if (slug === "frisch") return listings;
+
+    const categoryName = slug.replace(/-/g, " ");
+    const normalizedSlug = norm(categoryName);
+    return listings.filter((listing) => norm(listing.category ?? "").includes(normalizedSlug));
+  });
+
 export type SearchInput = {
   q?: string;
   kind?: "digital" | "service" | "";
@@ -238,6 +361,72 @@ export type SearchInput = {
   sort?: "new" | "price_asc" | "price_desc";
   limit?: number;
 };
+
+let searchVocabularyCache: { expiresAt: number; terms: { label: string; count: number }[] } | null = null;
+let searchVocabularyLoad: Promise<{ label: string; count: number }[]> | null = null;
+
+export const fetchSearchSuggestions = createServerFn({ method: "GET" })
+  .inputValidator((d: { prefix?: string }) => ({
+    prefix: String(d?.prefix ?? "").trim().slice(0, 40),
+  }))
+  .handler(async ({ data }) => {
+    const now = Date.now();
+    let terms = searchVocabularyCache && searchVocabularyCache.expiresAt > now
+      ? searchVocabularyCache.terms
+      : null;
+
+    if (!terms) {
+      if (!searchVocabularyLoad) {
+        searchVocabularyLoad = (async () => {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const counts = new Map<string, { label: string; count: number }>();
+          for (let from = 0; ; from += 1000) {
+            const { data: listings, error } = await supabaseAdmin
+              .from("listings")
+              .select("title,category,tags")
+              .eq("status", "published")
+              .eq("moderation_status", "approved")
+              .range(from, from + 999);
+            if (error) throw new Error("Suchvorschläge konnten nicht geladen werden.");
+
+            for (const listing of listings ?? []) {
+              const candidates = [
+                listing.category,
+                ...(listing.tags ?? []),
+                ...(listing.title.match(/[\p{L}\p{N}]+/gu) ?? []),
+              ].filter((value): value is string => Boolean(value?.trim()));
+              const seenForListing = new Set<string>();
+              for (const candidate of candidates) {
+                const label = candidate.trim().replace(/\s+/g, " ");
+                const key = norm(label);
+                if (!key || seenForListing.has(key)) continue;
+                seenForListing.add(key);
+                const previous = counts.get(key);
+                counts.set(key, { label: previous?.label ?? label, count: (previous?.count ?? 0) + 1 });
+              }
+            }
+
+            if (!listings || listings.length < 1000) break;
+          }
+
+          return [...counts.values()].sort(
+            (a, b) => b.count - a.count || a.label.localeCompare(b.label, "de"),
+          );
+        })().finally(() => {
+          searchVocabularyLoad = null;
+        });
+      }
+
+      terms = await searchVocabularyLoad;
+      searchVocabularyCache = { expiresAt: now + 10 * 60 * 1000, terms };
+    }
+
+    const prefix = norm(data.prefix);
+    return terms
+      .filter((term) => !prefix || norm(term.label).startsWith(prefix))
+      .slice(0, 8)
+      .map((term) => term.label);
+  });
 
 export const searchListings = createServerFn({ method: "GET" })
   .inputValidator((d: SearchInput) => ({
