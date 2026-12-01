@@ -81,6 +81,46 @@ export type Database = {
           },
         ]
       }
+      discount_code_reservations: {
+        Row: {
+          created_at: string
+          discount_code_id: string
+          expires_at: string
+          order_id: string
+          stripe_session_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          discount_code_id: string
+          expires_at?: string
+          order_id: string
+          stripe_session_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          discount_code_id?: string
+          expires_at?: string
+          order_id?: string
+          stripe_session_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discount_code_reservations_discount_code_id_fkey"
+            columns: ["discount_code_id"]
+            isOneToOne: false
+            referencedRelation: "discount_codes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "discount_code_reservations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       discount_codes: {
         Row: {
           active: boolean
@@ -273,28 +313,43 @@ export type Database = {
       founder_redeem_codes: {
         Row: {
           code: string
+          code_type: string
           created_at: string
+          duration_days: number | null
           grants_role: Database["public"]["Enums"]["app_role"]
           id: string
+          max_uses: number | null
           used_at: string | null
           used_by: string | null
+          used_count: number
+          valid_until: string | null
         }
         ComputedFields: never
         Insert: {
           code: string
+          code_type?: string
           created_at?: string
+          duration_days?: number | null
           grants_role?: Database["public"]["Enums"]["app_role"]
           id?: string
+          max_uses?: number | null
           used_at?: string | null
           used_by?: string | null
+          used_count?: number
+          valid_until?: string | null
         }
         Update: {
           code?: string
+          code_type?: string
           created_at?: string
+          duration_days?: number | null
           grants_role?: Database["public"]["Enums"]["app_role"]
           id?: string
+          max_uses?: number | null
           used_at?: string | null
           used_by?: string | null
+          used_count?: number
+          valid_until?: string | null
         }
         Relationships: []
       }
@@ -305,7 +360,10 @@ export type Database = {
           file_path: string
           id: string
           listing_id: string
+          review_status: string
           seller_id: string
+          sha256: string | null
+          size_bytes: number | null
         }
         ComputedFields: never
         Insert: {
@@ -314,7 +372,10 @@ export type Database = {
           file_path: string
           id?: string
           listing_id: string
+          review_status?: string
           seller_id: string
+          sha256?: string | null
+          size_bytes?: number | null
         }
         Update: {
           created_at?: string
@@ -322,7 +383,10 @@ export type Database = {
           file_path?: string
           id?: string
           listing_id?: string
+          review_status?: string
           seller_id?: string
+          sha256?: string | null
+          size_bytes?: number | null
         }
         Relationships: [
           {
@@ -507,36 +571,93 @@ export type Database = {
         }
         Relationships: []
       }
-      order_items: {
+      order_files: {
         Row: {
-          created_at: string
-          fulfilled_at: string | null
+          file_name: string
+          file_path: string
           id: string
           listing_id: string
           order_id: string
+          sha256: string
+          size_bytes: number
+        }
+        ComputedFields: never
+        Insert: {
+          file_name: string
+          file_path: string
+          id?: string
+          listing_id: string
+          order_id: string
+          sha256: string
+          size_bytes: number
+        }
+        Update: {
+          file_name?: string
+          file_path?: string
+          id?: string
+          listing_id?: string
+          order_id?: string
+          sha256?: string
+          size_bytes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_files_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_items: {
+        Row: {
+          created_at: string
+          fee_rate: number | null
+          fulfilled_at: string | null
+          id: string
+          listing_id: string
+          offer_id: string | null
+          order_id: string
+          payout_cents: number | null
+          platform_fee_cents: number | null
           qty: number
           seller_id: string
+          shipping_cents: number
+          title_snapshot: string | null
           unit_price_cents: number
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          fee_rate?: number | null
           fulfilled_at?: string | null
           id?: string
           listing_id: string
+          offer_id?: string | null
           order_id: string
+          payout_cents?: number | null
+          platform_fee_cents?: number | null
           qty?: number
           seller_id: string
+          shipping_cents?: number
+          title_snapshot?: string | null
           unit_price_cents: number
         }
         Update: {
           created_at?: string
+          fee_rate?: number | null
           fulfilled_at?: string | null
           id?: string
           listing_id?: string
+          offer_id?: string | null
           order_id?: string
+          payout_cents?: number | null
+          platform_fee_cents?: number | null
           qty?: number
           seller_id?: string
+          shipping_cents?: number
+          title_snapshot?: string | null
           unit_price_cents?: number
         }
         Relationships: [
@@ -561,7 +682,15 @@ export type Database = {
           buyer_id: string
           created_at: string
           currency: string
+          discount_cents: number
+          discount_code_id: string | null
+          discount_usage_recorded: boolean
+          download_consent_at: string | null
+          download_consent_version: string | null
           id: string
+          paid_at: string | null
+          shipping_address: Json | null
+          shipping_cents: number
           status: Database["public"]["Enums"]["order_status"]
           stripe_session_id: string | null
           total_cents: number
@@ -572,7 +701,15 @@ export type Database = {
           buyer_id: string
           created_at?: string
           currency?: string
+          discount_cents?: number
+          discount_code_id?: string | null
+          discount_usage_recorded?: boolean
+          download_consent_at?: string | null
+          download_consent_version?: string | null
           id?: string
+          paid_at?: string | null
+          shipping_address?: Json | null
+          shipping_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
           stripe_session_id?: string | null
           total_cents?: number
@@ -582,13 +719,29 @@ export type Database = {
           buyer_id?: string
           created_at?: string
           currency?: string
+          discount_cents?: number
+          discount_code_id?: string | null
+          discount_usage_recorded?: boolean
+          download_consent_at?: string | null
+          download_consent_version?: string | null
           id?: string
+          paid_at?: string | null
+          shipping_address?: Json | null
+          shipping_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
           stripe_session_id?: string | null
           total_cents?: number
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "orders_discount_code_id_fkey"
+            columns: ["discount_code_id"]
+            isOneToOne: false
+            referencedRelation: "discount_codes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       platform_settings: {
         Row: {
@@ -625,6 +778,7 @@ export type Database = {
           qty: number
           redeemed_at: string | null
           seller_id: string
+          withdrawn_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -642,6 +796,7 @@ export type Database = {
           qty?: number
           redeemed_at?: string | null
           seller_id: string
+          withdrawn_at?: string | null
         }
         Update: {
           accepted_at?: string | null
@@ -658,6 +813,7 @@ export type Database = {
           qty?: number
           redeemed_at?: string | null
           seller_id?: string
+          withdrawn_at?: string | null
         }
         Relationships: [
           {
@@ -682,17 +838,21 @@ export type Database = {
           banned: boolean
           banner_url: string | null
           bio: string | null
+          campaign_opt_in: boolean
           created_at: string
           display_name: string | null
           handle: string | null
           highlight_listing_id: string | null
           id: string
           is_pro: boolean
+          is_verified: boolean
           onboarding_completed: boolean
+          pro_expires_at: string | null
           shop_badges: NonNullable<Json>
           shop_sections: string[]
           shop_shipping_default: string | null
           shop_theme: NonNullable<Json>
+          suspended_until: string | null
           theme_color: string | null
           updated_at: string
         }
@@ -702,17 +862,21 @@ export type Database = {
           banned?: boolean
           banner_url?: string | null
           bio?: string | null
+          campaign_opt_in?: boolean
           created_at?: string
           display_name?: string | null
           handle?: string | null
           highlight_listing_id?: string | null
           id: string
           is_pro?: boolean
+          is_verified?: boolean
           onboarding_completed?: boolean
+          pro_expires_at?: string | null
           shop_badges?: NonNullable<Json>
           shop_sections?: string[]
           shop_shipping_default?: string | null
           shop_theme?: NonNullable<Json>
+          suspended_until?: string | null
           theme_color?: string | null
           updated_at?: string
         }
@@ -721,17 +885,21 @@ export type Database = {
           banned?: boolean
           banner_url?: string | null
           bio?: string | null
+          campaign_opt_in?: boolean
           created_at?: string
           display_name?: string | null
           handle?: string | null
           highlight_listing_id?: string | null
           id?: string
           is_pro?: boolean
+          is_verified?: boolean
           onboarding_completed?: boolean
+          pro_expires_at?: string | null
           shop_badges?: NonNullable<Json>
           shop_sections?: string[]
           shop_shipping_default?: string | null
           shop_theme?: NonNullable<Json>
+          suspended_until?: string | null
           theme_color?: string | null
           updated_at?: string
         }
@@ -908,6 +1076,25 @@ export type Database = {
           },
         ]
       }
+      user_blocks: {
+        Row: {
+          blocked_id: string
+          blocker_id: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_id: string
+          blocker_id: string
+          created_at?: string
+        }
+        Update: {
+          blocked_id?: string
+          blocker_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -935,9 +1122,21 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      chat_allowed: { Args: { _a: string; _b: string }; Returns: boolean }
+      consume_discount_code: { Args: { _code_id: string }; Returns: boolean }
       current_user_roles: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["app_role"][]
+      }
+      finalize_checkout_order: {
+        Args: {
+          _amount_total: number
+          _currency: string
+          _order_id: string
+          _shipping_address: Json
+          _stripe_session_id: string
+        }
+        Returns: boolean
       }
       has_role: {
         Args: {
@@ -946,6 +1145,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
+      public_listing_sales: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          listing_id: string
+          recent_sales: number
+          sales: number
+        }[]
+      }
       redeem_founder_code: {
         Args: { _code: string }
         Returns: {
@@ -953,9 +1161,17 @@ export type Database = {
           success: boolean
         }[]
       }
+      release_checkout_order: {
+        Args: { _order_id: string; _stripe_session_id: string }
+        Returns: boolean
+      }
+      reserve_discount_code: {
+        Args: { _code_id: string; _order_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
-      app_role: "buyer" | "seller" | "admin" | "founder"
+      app_role: "buyer" | "seller" | "admin" | "founder" | "beta_tester"
       listing_kind: "digital" | "service"
       listing_status: "draft" | "published" | "archived"
       order_status: "pending" | "paid" | "fulfilled" | "cancelled" | "refunded"
@@ -1086,7 +1302,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["buyer", "seller", "admin", "founder"],
+      app_role: ["buyer", "seller", "admin", "founder", "beta_tester"],
       listing_kind: ["digital", "service"],
       listing_status: ["draft", "published", "archived"],
       order_status: ["pending", "paid", "fulfilled", "cancelled", "refunded"],
