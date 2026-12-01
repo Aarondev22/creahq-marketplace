@@ -55,10 +55,10 @@ function Index() {
     <div className="relative">
       <Hero />
       <div id="entdecken" className="scroll-mt-24">
-        <DiscoverRail slug="top-10" title="Top 10 gerade beliebt" subtitle="Was die Community diese Woche feiert." emptyMessage="Hier wohnen die 10 beliebtesten Sachen. Aktuell ist es noch ganz still." items={top?.slice(0, 10)} />
-        <DiscoverRail slug="pro-spotlight" title="Pro Spotlight Drops" subtitle="Aktive Drops von Pro-Creatorn." emptyMessage="Aktuell keine Pro-Drops verfügbar." items={pro?.slice(0, 10)} />
-        <DiscoverRail slug="frisch" title="Frisch reingekommen" subtitle="Die neuesten Drops aus den Werkstätten." emptyMessage="Brandneu, sobald die ersten Creator drücken auf 'Veröffentlichen'." items={fresh} />
-        <DiscoverRail slug="perlen" title="Versteckte Perlen" subtitle="Neue Entdeckungen von Creatorn mit wenigen Verkäufen." emptyMessage="Aktuell keine neuen Perlen gefunden." items={gems?.slice(0, 10)} />
+        <DiscoverRail slug="top-10" title="Top 10 gerade beliebt" subtitle="Die meistverkauften Produkte der letzten 7 Tage." items={top?.slice(0, 10)} />
+        <DiscoverRail slug="pro-spotlight" title="Pro Spotlight Drops" subtitle="Aktive Produkte von Pro-Creatorn, regelmäßig neu gemischt." items={pro?.slice(0, 10)} />
+        <DiscoverRail slug="frisch" title="Frisch reingekommen" subtitle="Die neuesten veröffentlichten Produkte." items={fresh?.slice(0, 10)} />
+        <DiscoverRail slug="perlen" title="Versteckte Perlen" subtitle="Neue Produkte von Creatorn mit höchstens drei bestätigten Verkäufen." items={gems?.slice(0, 10)} />
       </div>
       <SellerInvite />
       <FaqStickerBoard />
