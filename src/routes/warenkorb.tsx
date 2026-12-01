@@ -125,9 +125,11 @@ function CartPage() {
                 <Minus className="h-4 w-4" />
               </button>
               <span className="w-6 text-center text-sm font-black">{item.qty}</span>
-              <button aria-label="Mehr" onClick={() => setQty(item.id, item.qty + 1)} className="grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-brand-soft">
-                <Plus className="h-4 w-4" />
-              </button>
+              {item.kind !== "digital" && (
+                <button aria-label="Mehr" onClick={() => setQty(item.id, item.qty + 1)} className="grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-brand-soft">
+                  <Plus className="h-4 w-4" />
+                </button>
+              )}
             </div>
             <div className="w-20 shrink-0 text-right text-sm font-black text-brand">
               {((item.price_cents * item.qty) / 100).toFixed(2)} €
@@ -173,7 +175,7 @@ function CartPage() {
       <label className="mt-4 flex items-start gap-3 rounded-3xl border border-border bg-surface p-5">
         <input type="checkbox" checked={waiver} onChange={(e) => setWaiver(e.target.checked)} className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--brand,#7c3aed)]" />
         <span className="text-sm text-brand-ink">
-          Ich stimme ausdrücklich zu, dass der Download sofort bereitgestellt wird, und weiß, dass mein Widerrufsrecht mit Beginn des Downloads erlischt (§ 356 Abs. 5 BGB).
+          Ich stimme ausdrücklich zu, dass mit der Ausführung des Vertrags vor Ablauf der Widerrufsfrist begonnen wird. Mir ist bekannt, dass ich dadurch mein Widerrufsrecht verliere.
         </span>
       </label>
 

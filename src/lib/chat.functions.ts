@@ -11,6 +11,7 @@ export type Conversation = {
   other_handle: string | null;
   listing_title: string | null;
   listing_cover: string | null;
+  listing_kind: "digital" | "service" | null;
 };
 
 export type ChatMessage = {
@@ -47,8 +48,8 @@ export async function fetchConversations(): Promise<Conversation[]> {
   const [{ data: profiles }, { data: listings }] = await Promise.all([
     supabase.from("profiles").select("id,display_name,handle").in("id", otherIds),
     listingIds.length
-      ? supabase.from("listings").select("id,title,cover_url").in("id", listingIds)
-      : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null }[] }),
+      ? supabase.from("listings").select("id,title,cover_url,kind").in("id", listingIds)
+      : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null; kind: "digital" | "service" }[] }),
   ]);
 
   const pMap = new Map((profiles ?? []).map((p) => [p.id, p]));
@@ -65,6 +66,7 @@ export async function fetchConversations(): Promise<Conversation[]> {
       other_handle: p?.handle ?? null,
       listing_title: l?.title ?? null,
       listing_cover: l?.cover_url ?? null,
+      listing_kind: l?.kind ?? null,
     } as Conversation;
   });
 }
@@ -95,7 +97,7 @@ async function notifyRecipient(conversationId: string, senderId: string) {
       category: "message",
       title: "Neue Nachricht",
       body: "Du hast eine neue Nachricht erhalten.",
-      link: `/nachrichten?c=${conversationId}`,
+      link: `/chat/${conversationId}`,
     });
   } catch {
     /* Benachrichtigung ist optional */
@@ -131,6 +133,23 @@ export async function deleteOwnMessage(messageId: string): Promise<void> {
     .eq("id", messageId)
     .eq("sender_id", me)
     .eq("kind", "text");
+  if (error) throw new Error(error.message);
+}
+
+export async function blockUser(blockedUserId: string): Promise<void> {
+  const me = await myId();
+  if (me === blockedUserId) throw new Error("Du kannst dich nicht selbst blockieren.");
+  type BlockTable = {
+    upsert: (
+      value: { blocker_id: string; blocked_id: string },
+      options: { onConflict: string },
+    ) => Promise<{ error: { message: string } | null }>;
+  };
+  const blocks = supabase.from("user_blocks" as never) as unknown as BlockTable;
+  const { error } = await blocks.upsert(
+    { blocker_id: me, blocked_id: blockedUserId },
+    { onConflict: "blocker_id,blocked_id" },
+  );
   if (error) throw new Error(error.message);
 }
 

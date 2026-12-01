@@ -13,11 +13,12 @@ export type Offer = {
   expires_at: string;
   accepted_at: string | null;
   declined_at: string | null;
+  withdrawn_at: string | null;
   created_at: string;
 };
 
 const COLS =
-  "id,conversation_id,listing_id,seller_id,buyer_id,created_by,price_cents,qty,note,expires_at,accepted_at,declined_at,created_at";
+  "id,conversation_id,listing_id,seller_id,buyer_id,created_by,price_cents,qty,note,expires_at,accepted_at,declined_at,withdrawn_at,created_at";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const offers = () => supabase.from("private_offers") as any;
@@ -67,7 +68,7 @@ export async function createOffer(input: {
     sender_id: u.user.id,
     kind: "offer",
     offer_id: offer.id,
-    body: `Angebot: ${offer.qty}× für ${(offer.price_cents / 100).toFixed(2)} € pro Stück${
+    body: `Angebot: Gesamtpreis ${(offer.price_cents / 100).toFixed(2)} €${offer.qty > 1 ? ` (${offer.qty} Stück)` : ""}${
       offer.note ? ` — ${offer.note}` : ""
     }`,
   });
@@ -94,5 +95,27 @@ export async function respondToOffer(offerId: string, accept: boolean): Promise<
         : "Angebot abgelehnt",
     });
   }
+  return offer;
+}
+
+export async function withdrawOffer(offerId: string): Promise<Offer> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error("Nicht eingeloggt");
+  const { data, error } = await offers()
+    .update({ withdrawn_at: new Date().toISOString() })
+    .eq("id", offerId)
+    .eq("created_by", u.user.id)
+    .is("accepted_at", null)
+    .is("declined_at", null)
+    .select(COLS)
+    .single();
+  if (error) throw new Error(error.message);
+  const offer = data as Offer;
+  await supabase.from("messages").insert({
+    conversation_id: offer.conversation_id,
+    sender_id: u.user.id,
+    kind: "text",
+    body: "Angebot zurückgezogen",
+  });
   return offer;
 }

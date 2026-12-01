@@ -93,7 +93,7 @@ export const listModerationQueue = createServerFn({ method: "GET" })
     const { data, error } = await supabaseAdmin
       .from("listings")
       .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at")
-      .neq("moderation_status", "approved")
+      .or("moderation_status.eq.rejected,status.eq.draft")
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) throw new Error(error.message);
@@ -264,8 +264,13 @@ export const listAllListings = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(100);
     if (data.q) query = query.ilike("title", `%${data.q.replace(/[%_,()]/g, "")}%`);
-    if (data.filter === "paused") query = query.neq("status", "published");
-    else if (data.filter !== "all") query = query.eq("moderation_status", data.filter);
+    if (data.filter === "all") {
+      query = query.eq("status", "published").eq("moderation_status", "approved");
+    } else if (data.filter === "paused") {
+      query = query.neq("status", "published");
+    } else {
+      query = query.eq("moderation_status", data.filter);
+    }
     const { data: rows, error } = await query;
     if (error) throw new Error(error.message);
     return (rows ?? []) as AdminListingFull[];
@@ -283,6 +288,30 @@ export const setListingStatus = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.from("listings").update({ status: data.status }).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+export const deleteListingAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: usage } = await supabaseAdmin
+      .from("order_items")
+      .select("id")
+      .eq("listing_id", data.id)
+      .limit(1);
+    if (usage && usage.length > 0) {
+      const { error } = await supabaseAdmin
+        .from("listings")
+        .update({ status: "archived", moderation_status: "rejected", moderation_note: "Vom Admin archiviert" })
+        .eq("id", data.id);
+      if (error) throw new Error(error.message);
+      return { ok: true, archived: true };
+    }
+    const { error } = await supabaseAdmin.from("listings").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true, archived: false };
   });
 
 export const setUserPro = createServerFn({ method: "POST" })

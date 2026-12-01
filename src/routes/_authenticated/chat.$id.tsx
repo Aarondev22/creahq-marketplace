@@ -2,7 +2,7 @@ import { detectChatRisk } from "@/lib/chatGuard";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Send, Store, Tag, Check, X, Repeat, Trash2 } from "lucide-react";
-import { fetchOffers, createOffer, respondToOffer, type Offer } from "@/lib/offers.functions";
+import { fetchOffers, createOffer, respondToOffer, withdrawOffer, type Offer } from "@/lib/offers.functions";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/lib/cart";
@@ -14,6 +14,7 @@ import {
   deleteOwnMessage,
   type ChatMessage,
   type Conversation,
+  blockUser,
 } from "@/lib/chat.functions";
 
 export const Route = createFileRoute("/_authenticated/chat/$id")({
@@ -71,7 +72,7 @@ function ChatRoute() {
       if (counterOf) await respondToOffer(counterOf.id, false);
       await createOffer({
         conversationId: id, listingId: conv.listing_id, sellerId: conv.seller_id, buyerId: conv.buyer_id,
-        priceCents: Math.round(euros * 100), qty: Number(offerQty) || 1,
+        priceCents: Math.round(euros * 100), qty: conv.listing_kind === "digital" ? 1 : Number(offerQty) || 1,
         note: counterOf ? `Gegenangebot${offerNote ? ": " + offerNote : ""}` : offerNote,
       });
       toast.success(counterOf ? "Gegenangebot gesendet" : "Preisvorschlag gesendet");
@@ -88,6 +89,28 @@ function ChatRoute() {
       const [msgs] = await Promise.all([fetchMessages(id), reloadOffers()]);
       setMessages(msgs);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Fehler"); }
+  }
+
+  async function withdraw(o: Offer) {
+    try {
+      await withdrawOffer(o.id);
+      toast.success("Angebot zurückgezogen");
+      await reloadOffers();
+      setMessages(await fetchMessages(id));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Angebot konnte nicht zurückgezogen werden.");
+    }
+  }
+
+  async function handleBlock() {
+    if (!conv) return;
+    if (!confirm(`Möchtest du ${title} blockieren?`)) return;
+    try {
+      await blockUser(conv.other_id);
+      toast.success("Nutzer wurde blockiert.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Nutzer konnte nicht blockiert werden.");
+    }
   }
 
   useEffect(() => {
@@ -204,6 +227,11 @@ function ChatRoute() {
               <div className="text-xs text-muted-foreground">Allgemeiner Chat</div>
             )}
           </div>
+          {conv && (
+            <button type="button" onClick={handleBlock} className="ml-auto min-h-9 rounded-full border border-destructive/30 px-3 text-xs font-bold text-destructive hover:bg-destructive/5">
+              Nutzer blockieren
+            </button>
+          )}
         </header>
 
         <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto p-4">
@@ -224,7 +252,7 @@ function ChatRoute() {
               const offer = m.offer_id ? offers.find((o) => o.id === m.offer_id) : undefined;
               if (offer) {
                 const expired = new Date(offer.expires_at) < new Date();
-                const state = offer.accepted_at ? "Angenommen" : offer.declined_at ? "Abgelehnt" : expired ? "Abgelaufen" : "Offen";
+                const state = offer.withdrawn_at ? "Zurückgezogen" : offer.accepted_at ? "Angenommen" : offer.declined_at ? "Abgelehnt" : expired ? "Abgelaufen" : "Offen";
                 const canAnswer = !mine && !offer.accepted_at && !offer.declined_at && !expired;
                 return (
                   <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
@@ -234,7 +262,9 @@ function ChatRoute() {
                         <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-bold text-brand-ink">{state}</span>
                       </div>
                       <div className="mt-2 font-display text-3xl font-black text-brand-ink">{(offer.price_cents / 100).toFixed(2)} €</div>
-                      <div className="text-sm text-muted-foreground">{offer.qty}× · pro Stück</div>
+                      <div className="text-sm text-muted-foreground">
+                        {conv?.listing_kind === "digital" ? "Gesamtpreis · sofortiger Download" : `${offer.qty}× · Gesamtpreis ${(offer.price_cents * offer.qty / 100).toFixed(2)} €`}
+                      </div>
                       {offer.note && <p className="mt-2 text-sm text-brand-ink">{offer.note}</p>}
                       {canAnswer && (
                         <div className="mt-3 grid grid-cols-3 gap-2">
@@ -242,6 +272,11 @@ function ChatRoute() {
                           <button onClick={() => { setCounterOf(offer); setOfferQty(String(offer.qty)); setOfferOpen(true); }} className="inline-flex min-h-11 items-center justify-center gap-1 rounded-2xl border-2 border-brand bg-card text-xs font-bold text-brand"><Repeat className="h-4 w-4" />Gegen</button>
                           <button onClick={() => answer(offer, false)} className="inline-flex min-h-11 items-center justify-center gap-1 rounded-2xl border-2 border-border bg-card text-xs font-bold text-brand-ink"><X className="h-4 w-4" />Ablehnen</button>
                         </div>
+                      )}
+                      {mine && state === "Offen" && (
+                        <button onClick={() => withdraw(offer)} className="mt-3 min-h-11 w-full rounded-2xl border-2 border-border bg-card text-sm font-bold text-brand-ink">
+                          Angebot zurückziehen
+                        </button>
                       )}
                       {offer.accepted_at && !expired && myId === offer.buyer_id && conv && (
                         <button
@@ -297,8 +332,13 @@ function ChatRoute() {
             </div>
             <div className="flex gap-2">
               <input inputMode="decimal" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="Preis in €" className="min-h-11 flex-1 rounded-2xl border border-border bg-background px-4 text-sm" />
-              <input type="number" min={1} value={offerQty} onChange={(e) => setOfferQty(e.target.value)} aria-label="Menge" className="min-h-11 w-20 rounded-2xl border border-border bg-background px-3 text-sm" />
+              {conv.listing_kind !== "digital" && (
+                <input type="number" min={1} value={offerQty} onChange={(e) => setOfferQty(e.target.value)} aria-label="Menge" className="min-h-11 w-20 rounded-2xl border border-border bg-background px-3 text-sm" />
+              )}
             </div>
+            {conv.listing_kind === "digital" && (
+              <p className="text-xs text-muted-foreground">Gesamtpreis für 1 digitales Produkt.</p>
+            )}
             <input value={offerNote} onChange={(e) => setOfferNote(e.target.value)} placeholder="Notiz (optional)" className="min-h-11 w-full rounded-2xl border border-border bg-background px-4 text-sm" />
             <button type="submit" className="min-h-11 w-full rounded-2xl bg-brand text-sm font-bold text-primary-foreground">Vorschlag senden</button>
           </form>

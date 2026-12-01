@@ -109,6 +109,56 @@ export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Pr
   return (data ?? []) as ListingCard[];
 });
 
+export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  const supa = serverPublic();
+  const { data: pros } = await supa
+    .from("profiles")
+    .select("id,is_pro,pro_expires_at")
+    .eq("is_pro", true);
+  const proIds = (pros ?? [])
+    .filter((profile) => isProActive(profile.is_pro, profile.pro_expires_at))
+    .map((profile) => profile.id);
+  if (proIds.length === 0) return [];
+  const hour = Math.floor(Date.now() / (3 * 60 * 60 * 1000));
+  const offset = hour % Math.max(1, proIds.length);
+  const rotatedIds = [...proIds.slice(offset), ...proIds.slice(0, offset)];
+  const { data } = await supa
+    .from("listings")
+    .select(SAFE_COLS)
+    .in("seller_id", rotatedIds)
+    .eq("status", "published")
+    .eq("moderation_status", "approved")
+    .order("created_at", { ascending: false })
+    .limit(10);
+  return (data ?? []) as ListingCard[];
+});
+
+export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  const supa = serverPublic();
+  const { data: candidates } = await supa
+    .from("listings")
+    .select(SAFE_COLS)
+    .eq("status", "published")
+    .eq("moderation_status", "approved")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (!candidates?.length) return [];
+  const listings = candidates as ListingCard[];
+  const listingIds = listings.map((listing) => listing.id);
+  const { data: sales } = await supa
+    .from("order_items")
+    .select("listing_id,qty")
+    .in("listing_id", listingIds);
+  const salesByListing = new Map<string, number>();
+  for (const sale of sales ?? []) {
+    salesByListing.set(sale.listing_id, (salesByListing.get(sale.listing_id) ?? 0) + (sale.qty ?? 1));
+  }
+  return listings
+    .filter((listing) => (salesByListing.get(listing.id) ?? 0) <= 3)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 10);
+});
+
 export type SearchInput = {
   q?: string;
   kind?: "digital" | "service" | "";

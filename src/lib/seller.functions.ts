@@ -18,7 +18,22 @@ export type CreateListingInput = {
   acceptedRules: boolean;
   shippingCarrier?: string;
   processingTime?: string;
+  downloadFileName?: string;
+  downloadFileSize?: number;
 };
+
+const ALLOWED = new Set(["zip","rar","7z","stl","obj","blend","pdf","png","jpg","jpeg","svg","mp3","wav","midi","epub"]);
+const BLOCKED = new Set(["exe","bat","cmd","msi","vbs","js","sh","php"]);
+
+function validateDigitalFile(input: CreateListingInput, isPro: boolean) {
+  if (input.kind !== "digital" || !input.downloadFileName) return;
+  const extension = input.downloadFileName.toLowerCase().split(".").pop() ?? "";
+  if (BLOCKED.has(extension)) throw new Error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
+  if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
+  const size = Math.max(0, Number(input.downloadFileSize) || 0);
+  const limit = isPro ? 1024 * 1024 * 1024 : 250 * 1024 * 1024;
+  if (size > limit) throw new Error(isPro ? "Pro-Dateien dürfen maximal 1 GB groß sein." : "Kostenlose Accounts dürfen Dateien bis 250 MB hochladen.");
+}
 
 export type CreateListingResult = {
   id: string;
@@ -74,9 +89,17 @@ export const updateListing = createServerFn({ method: "POST" })
     if (title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
     const description = String(data.description ?? "").trim().slice(0, 5000);
     const priceCents = Math.round(Number(data.priceCents));
-    if (!Number.isFinite(priceCents) || priceCents < 50) throw new Error("Der Preis muss mindestens 0,50 € betragen.");
+    if (!Number.isFinite(priceCents) || (priceCents !== 0 && priceCents < 99)) {
+      throw new Error("Mindestpreis für Bezahlartikel ist 0,99 € oder genau 0,00 €.");
+    }
     const { data: userRes } = await context.supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
+    const { data: plan } = await context.supabase
+      .from("profiles")
+      .select("is_pro,pro_expires_at")
+      .eq("id", context.userId)
+      .maybeSingle();
+    validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
 
     let shipping: ReturnType<typeof validatePhysicalShipping> | null = null;
     if (data.kind === "service") {
@@ -124,12 +147,20 @@ export const createListing = createServerFn({ method: "POST" })
     if (title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
     const description = String(data.description ?? "").trim().slice(0, 5000);
     const priceCents = Math.round(Number(data.priceCents));
-    if (!Number.isFinite(priceCents) || priceCents < 50) throw new Error("Der Preis muss mindestens 0,50 € betragen.");
+    if (!Number.isFinite(priceCents) || (priceCents !== 0 && priceCents < 99)) {
+      throw new Error("Mindestpreis für Bezahlartikel ist 0,99 € oder genau 0,00 €.");
+    }
 
     const { data: userRes } = await supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) {
       throw new Error("E-Mail nicht bestätigt: Bitte bestätige zuerst deine E-Mail-Adresse, dann kannst du verkaufen.");
     }
+    const { data: plan } = await supabase
+      .from("profiles")
+      .select("is_pro,pro_expires_at")
+      .eq("id", userId)
+      .maybeSingle();
+    validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
 
     let shipping: ReturnType<typeof validatePhysicalShipping> | null = null;
     if (data.kind === "service") {

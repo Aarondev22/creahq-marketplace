@@ -26,6 +26,7 @@ import {
   type AdminRedeemCode,
   getPlatformSettings,
   setPhysicalEnabled,
+  deleteListingAdmin,
 } from "@/lib/admin.functions";
 
 type Tab = "reports" | "queue" | "products" | "users" | "codes" | "ai" | "system";
@@ -37,6 +38,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [queue, setQueue] = useState<AdminListing[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [q, setQ] = useState("");
+  const [submittedQ, setSubmittedQ] = useState("");
   const [products, setProducts] = useState<AdminListingFull[]>([]);
   const [pq, setPq] = useState("");
   const [pf, setPf] = useState("all");
@@ -57,6 +59,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const doClearPause = useServerFn(clearUserPause);
   const getAll = useServerFn(listAllListings);
   const doStatus = useServerFn(setListingStatus);
+  const doDeleteListing = useServerFn(deleteListingAdmin);
 
   useEffect(() => {
     try {
@@ -87,14 +90,14 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       if (tab === "reports") setReports(await getReports());
       else if (tab === "queue") setQueue(await getQueue());
       else if (tab === "products") setProducts(await getAll({ data: { q: pq, filter: pf } }));
-      else if (tab === "users") setUsers(await findUsers({ data: { q } }));
+      else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Laden fehlgeschlagen");
     } finally {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, q, pq, pf]);
+  }, [tab, pq, pf, submittedQ]);
 
   useEffect(() => {
     if (open) void load();
@@ -236,14 +239,37 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-brand-ink">{l.title}</p>
-                    <p className="text-[10px] text-muted-foreground">{l.moderation_status}</p>
+                    <div className="mt-1 flex gap-1">
+                      {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-700">Gesperrt</span>}
+                      {l.status === "draft" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">Pausiert</span>}
+                    </div>
                   </div>
                   <div className="flex gap-2">
+                    {l.status === "draft" && (
+                      <Action
+                        label="Online stellen"
+                        onClick={async () => {
+                          await doStatus({ data: { id: l.id, status: "published" } });
+                          toast.success("Online gestellt");
+                          void load();
+                        }}
+                      />
+                    )}
                     <Action
                       label="Freigeben"
                       onClick={async () => {
                         await doModerate({ data: { id: l.id, moderation_status: "approved" } });
                         toast.success("Freigegeben");
+                        void load();
+                      }}
+                    />
+                    <Action
+                      variant="ghost"
+                      label="Löschen"
+                      onClick={async () => {
+                        if (!confirm("Listing löschen oder archivieren?")) return;
+                        const result = await doDeleteListing({ data: { id: l.id } });
+                        toast.success(result.archived ? "Archiviert – Kaufbelege bleiben erhalten." : "Gelöscht.");
                         void load();
                       }}
                     />
@@ -289,6 +315,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       {l.moderation_status !== "approved" && <Action label="Freigeben" onClick={async () => { await doModerate({ data: { id: l.id, moderation_status: "approved" } }); toast.success("Freigegeben"); void load(); }} />}
                       {l.moderation_status !== "rejected" && <Action variant="ghost" label="Sperren" onClick={async () => { await doModerate({ data: { id: l.id, moderation_status: "rejected" } }); toast.success("Gesperrt"); void load(); }} />}
                       <Action variant="ghost" label={l.status === "published" ? "Pausieren" : "Online stellen"} onClick={async () => { await doStatus({ data: { id: l.id, status: l.status === "published" ? "draft" : "published" } }); toast.success("Gespeichert"); void load(); }} />
+                      <Action variant="ghost" label="Löschen" onClick={async () => { if (!confirm("Listing löschen oder archivieren?")) return; const result = await doDeleteListing({ data: { id: l.id } }); toast.success(result.archived ? "Archiviert – Kaufbelege bleiben erhalten." : "Gelöscht."); void load(); }} />
                     </div>
                   </li>
                 ))}
@@ -300,7 +327,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void load();
+                setSubmittedQ(q);
               }}
               className="flex gap-2"
             >
@@ -329,7 +356,9 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       @                      {u.handle ?? "—"} · {u.roles.join(", ") || "buyer"}
                       {u.banned ? " · dauerhaft gesperrt" : u.suspended_until && new Date(u.suspended_until) > new Date() ? ` · pausiert bis ${new Date(u.suspended_until).toLocaleDateString("de-DE")}` : ""}
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-xs font-bold text-brand">Aktionen anzeigen</summary>
+                      <div className="mt-2 flex flex-wrap gap-2">
                       <Action
                         label={u.banned ? "Entsperren" : "Sperren"}
                         variant="ghost"
@@ -401,7 +430,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                           />
                         );
                       })}
-                    </div>
+                      </div>
+                    </details>
                   </li>
                 ))}
               </ul>

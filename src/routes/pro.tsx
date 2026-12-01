@@ -18,7 +18,7 @@ const plans = [
     description: "Alles, um deinen Shop aufzubauen und Produkte zu verkaufen.",
     icon: Store,
     features: [
-      "17 % Startprovision (mindestens 0,70 €)",
+      "15 % Startprovision + 0,40 € (Mindestgebühr 0,60 €)",
       "Bis zu 8 Produktbilder",
       "Basis-Shop-Design",
       "HTML/CSS-Editor",
@@ -32,7 +32,7 @@ const plans = [
     description: "Mehr Sichtbarkeit und erweiterte Gestaltungsmöglichkeiten.",
     icon: Crown,
     features: [
-      "16 % Provision (1 Prozentpunkt günstiger, mindestens 0,70 €)",
+      "10 % Startprovision + 0,30 € (Mindestgebühr 0,50 €)",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
       "Bis zu 15 Produktbilder",
       "Visueller Baukasten und Code-Option",
@@ -93,6 +93,9 @@ function ProPage() {
           );
         })}
       </section>
+      <p className="mx-auto mt-5 max-w-3xl text-center text-sm text-muted-foreground">
+        CreaHQ berechnet Free 15 % + 0,40 €, mindestens 0,60 €, und Pro 10 % + 0,30 €, mindestens 0,50 €. <Link to="/gebuehren" className="font-semibold text-brand underline underline-offset-2">Gebühren und Beispiel ansehen</Link>
+      </p>
     </main>
   );
 }

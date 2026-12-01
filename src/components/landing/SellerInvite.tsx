@@ -27,21 +27,21 @@ export function SellerInvite() {
               <span className="text-brand">Mach daraus Umsatz.</span>
             </h2>
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              In ~2 Minuten ist dein Shop online: Profil gestalten, Produkte hochladen, Stripe verbinden. Du bestimmst Preis, Stil und Versand.
+              Gestalte dein Profil und bereite digitale Produkte vor. Die Datei wird nach dem Kauf direkt herunterladbar.
             </p>
 
             <div className="mt-5 grid gap-2 sm:grid-cols-2">
               <div className="rounded-2xl border border-brand/30 bg-card/70 p-3">
                 <div className="text-[10px] font-bold uppercase tracking-widest text-brand">Digital</div>
-                <div className="font-display text-2xl font-black text-brand-ink">17 %<span className="text-xs font-bold text-muted-foreground"> pro Verkauf</span></div>
+                <div className="font-display text-2xl font-black text-brand-ink">15 %<span className="text-xs font-bold text-muted-foreground"> + 0,40 €</span></div>
               </div>
               <div className="rounded-2xl border border-amber-300/60 bg-card/70 p-3">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Physisch</div>
-                <div className="font-display text-2xl font-black text-brand-ink">12 %<span className="text-xs font-bold text-muted-foreground"> pro Verkauf</span></div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Pro</div>
+                <div className="font-display text-2xl font-black text-brand-ink">10 %<span className="text-xs font-bold text-muted-foreground"> + 0,30 €</span></div>
               </div>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Keine monatliche Gebühr. Alle 25 Verkäufe im Monat sinkt deine Provision um 1 % — am 1. des Monats geht's wieder bei vorne los.
+              Keine monatliche Grundgebühr. Alle 25 Verkäufe sinkt deine Provision um einen Prozentpunkt, höchstens vier Stufen. Mindestgebühr: 0,60 €.
             </p>
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -56,7 +56,7 @@ export function SellerInvite() {
                 Gebühren →
               </Link>
               <Link to="/verkaufen/guide" className="text-xs font-semibold text-brand hover:underline">
-                Verkäufer-Guide (Marketing, Versand, Payouts) →
+                Verkäufer-Guide (Marketing & Downloads) →
               </Link>
             </div>
           </div>

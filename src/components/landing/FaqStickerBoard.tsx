@@ -3,16 +3,15 @@ import { Link } from "@tanstack/react-router";
 
 const topics = [
   { id: "buyers", label: "Für Käufer", questions: [
-    ["Was finde ich auf CreaHQ?", "Selbst gestaltete Produkte von Creatorn. CreaHQ startet mit digitalen Downloads; physische Artikel kommen hinzu, sobald sie freigeschaltet sind."],
+    ["Was finde ich auf CreaHQ?", "Digitale Kreativprodukte von echten Creatorn: 3D-Druck-Dateien, Presets, Vorlagen, Code, Audio und weitere Sofort-Downloads."],
     ["Wo finde ich meinen Download?", "Nach bestätigter Zahlung findest du die Download-Datei bei deiner Bestellung. Lies vor dem Kauf die Angaben zu Inhalt, Format und Nutzungslizenz."],
     ["Die Datei ist leer oder funktioniert nicht – was nun?", "Kontaktiere den Verkäufer über den Chat und beschreibe das Problem. Wenn ihr keine Lösung findet, kannst du zur Bestellung eine Reklamation melden. Eine Rückzahlung hängt vom konkreten Fall und den geltenden Rechten ab."],
-    ["Wie funktioniert der Versand?", "Bei freigeschalteten physischen Angeboten stehen Versandkosten, Dienstleister und Bearbeitungszeit auf der Produktseite. Die Bearbeitungszeit ist nicht die Lieferzeit. Die Sendungsnummer ergänzt der Verkäufer erst nach dem Versand zur Bestellung."],
+    ["Wie funktionieren digitale Käufe?", "Digitale Produkte werden nach bestätigter Zahlung direkt zum Download freigegeben. Es gibt keinen Versand und keine Lieferzeit."],
   ]},
   { id: "sellers", label: "Für Verkäufer", questions: [
-    ["Was kostet mein Shop?", "Der Standard-Shop hat keine monatliche Grundgebühr. Die Startprovision für digitale Verkäufe beträgt 17 %, mindestens 0,70 € je Verkauf. Staffelungen und weitere Gebühren findest du in der Gebührenübersicht."],
+    ["Was kostet mein Shop?", "Free: 15 % plus 0,40 €, Mindestgebühr 0,60 €. Pro: 10 % plus 0,30 €, Mindestgebühr 0,50 € und 4,99 € monatlich. Pro 25 Verkäufen sinkt die Provision pro Monat um einen Prozentpunkt, höchstens vier Stufen."],
     ["Muss ich meinen Shop programmieren?", "Nein. Dein Shop hat bereits eine Standarddarstellung. Optional kannst du ihn im Shop-Studio mit HTML und CSS gestalten. Suche und Produktseiten bleiben einheitlich."],
     ["Was bietet Pro für 4,99 € im Monat?", "Pro ergänzt den visuellen Baustein-Baukasten, die Code-Option, fünf Designvorlagen, zehn Animationen, bis zu fünf Badges und Pro Spotlight. Der bezahlte Abo-Abschluss ist noch nicht verfügbar."],
-    ["Kann ich physische Produkte anbieten?", "Erst nach der Freigabe durch CreaHQ. Dann kannst du im Verkaufsformular Physisch auswählen und Versandkosten, Dienstleister sowie Bearbeitungszeit hinterlegen. Ein Download ist dafür nicht nötig."],
   ]},
   { id: "safety", label: "Sicherheit & Auszahlung", questions: [
     ["Sind alle Dateien und Bilder garantiert sicher?", "Nein. Technische Prüfungen und Meldungen können Risiken reduzieren, aber Schadsoftware oder Fälschungen nicht vollständig ausschließen. Öffne keine verdächtigen Dateien und melde auffällige Angebote."],

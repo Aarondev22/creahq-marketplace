@@ -25,6 +25,52 @@ export type OrderDownload = {
   file_name: string;
 };
 
+export const createFreeOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { listingId: string }) => ({ listingId: String(d?.listingId ?? "") }))
+  .handler(async ({ data, context }) => {
+    await assertActiveBuyer(context.supabase, context.userId);
+    const { data: listing, error } = await context.supabase
+      .from("listings")
+      .select("id,seller_id,title,price_cents,status,moderation_status,kind")
+      .eq("id", data.listingId)
+      .eq("status", "published")
+      .eq("moderation_status", "approved")
+      .maybeSingle();
+    if (error) throw new Error("Produkt konnte nicht geprüft werden.");
+    if (!listing || listing.kind !== "digital" || listing.price_cents !== 0) {
+      throw new Error("Dieses Produkt ist kein kostenloses digitales Produkt.");
+    }
+    if (listing.seller_id === context.userId) {
+      throw new Error("Du kannst dein eigenes Produkt nicht kostenlos erwerben.");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: order, error: orderError } = await supabaseAdmin
+      .from("orders")
+      .insert({
+        buyer_id: context.userId,
+        total_cents: 0,
+        shipping_cents: 0,
+        currency: "eur",
+        status: "paid",
+      })
+      .select("id")
+      .single();
+    if (orderError || !order) throw new Error(orderError?.message ?? "Kostenlose Bestellung konnte nicht angelegt werden.");
+
+    const { error: itemError } = await supabaseAdmin.from("order_items").insert({
+      order_id: order.id,
+      listing_id: listing.id,
+      seller_id: listing.seller_id,
+      unit_price_cents: 0,
+      shipping_cents: 0,
+      qty: 1,
+    });
+    if (itemError) throw new Error("Download-Berechtigung konnte nicht angelegt werden.");
+    return { orderId: order.id };
+  });
+
 export const fetchOrderDownloads = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { orderId: string }) => ({ orderId: String(d?.orderId ?? "") }))

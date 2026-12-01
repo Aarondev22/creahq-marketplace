@@ -1,30 +1,61 @@
-// Platform fee: 17 % of the price, but at least 0.70 € per sale (never more than the price).
-export const FEE_RATE = 0.17;
-export const MIN_FEE_CENTS = 70;
-export function feeCents(priceCents: number) {
-  return Math.min(priceCents, Math.max(MIN_FEE_CENTS, Math.round(priceCents * FEE_RATE)));
-}
-export function sellerPayoutCents(priceCents: number) {
-  return priceCents - feeCents(priceCents);
-}
-
-// Tiered rate used by the fee page and seller guide.
+export const MIN_FEE_CENTS = 60;
+export const PRO_MIN_FEE_CENTS = 50;
 export type ProductKind = "digital" | "physical";
+
+// Standard starts at 17% digital / 12% physical; Pro is one percentage point lower.
 export const FEES = {
-  digitalStartPct: 17,
-  physicalStartPct: 12,
+  digitalStartPct: 15,
+  physicalStartPct: 15,
   tierSize: 25,
   reductionPerTier: 1,
-  digitalFloorPct: 12,
-  physicalFloorPct: 7,
+  tierStages: 4,
+  digitalFloorPct: 11,
+  physicalFloorPct: 11,
+  proDigitalStartPct: 10,
+  proPhysicalStartPct: 10,
+  proFloorPct: 6,
+  freeFixedCents: 40,
+  proFixedCents: 30,
 };
-export function feeRate(kind: ProductKind, salesThisMonth: number) {
-  const start = kind === "digital" ? FEES.digitalStartPct : FEES.physicalStartPct;
-  const floor = kind === "digital" ? FEES.digitalFloorPct : FEES.physicalFloorPct;
-  return Math.max(floor, start - Math.floor(salesThisMonth / FEES.tierSize) * FEES.reductionPerTier);
+export function feeRate(kind: ProductKind, salesThisMonth: number, isPro = false) {
+  const start = isPro
+    ? kind === "digital" ? FEES.proDigitalStartPct : FEES.proPhysicalStartPct
+    : kind === "digital" ? FEES.digitalStartPct : FEES.physicalStartPct;
+  const floor = isPro ? FEES.proFloorPct : kind === "digital" ? FEES.digitalFloorPct : FEES.physicalFloorPct;
+  const stages = Math.min(FEES.tierStages, Math.floor(salesThisMonth / FEES.tierSize));
+  return Math.max(
+    floor,
+    start - stages * FEES.reductionPerTier,
+  );
 }
-export function feeForSale(input: { kind: ProductKind; priceCents: number; salesThisMonth: number }) {
-  const rate = feeRate(input.kind, input.salesThisMonth);
-  const fee = Math.min(input.priceCents, Math.max(MIN_FEE_CENTS, Math.round((input.priceCents * rate) / 100)));
+
+export function feeCents(priceCents: number, isPro = false, kind: ProductKind = "digital") {
+  const rate = feeRate(kind, 0, isPro) / 100;
+  const fixed = isPro ? FEES.proFixedCents : FEES.freeFixedCents;
+  const minimum = isPro ? PRO_MIN_FEE_CENTS : MIN_FEE_CENTS;
+  return Math.min(priceCents, Math.max(minimum, Math.round(priceCents * rate) + fixed));
+}
+
+export function sellerPayoutCents(
+  priceCents: number,
+  isPro = false,
+  kind: ProductKind = "digital",
+) {
+  return priceCents - feeCents(priceCents, isPro, kind);
+}
+
+export function feeForSale(input: {
+  kind: ProductKind;
+  priceCents: number;
+  salesThisMonth: number;
+  isPro?: boolean;
+}) {
+  const rate = feeRate(input.kind, input.salesThisMonth, input.isPro);
+  const fixed = input.isPro ? FEES.proFixedCents : FEES.freeFixedCents;
+  const minimum = input.isPro ? PRO_MIN_FEE_CENTS : MIN_FEE_CENTS;
+  const fee = Math.min(
+    input.priceCents,
+    Math.max(minimum, Math.round((input.priceCents * rate) / 100) + fixed),
+  );
   return { feeRate: rate, feeCents: fee, payoutCents: input.priceCents - fee };
 }

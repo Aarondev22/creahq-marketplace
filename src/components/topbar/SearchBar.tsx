@@ -22,6 +22,7 @@ export function SearchBar() {
         .from("listings")
         .select("id,title,price_cents,cover_url")
         .eq("status", "published")
+        .eq("moderation_status", "approved")
         .or(`title.ilike.${like},description.ilike.${like},category.ilike.${like}`)
         .limit(6);
       setResults(data ?? []);
