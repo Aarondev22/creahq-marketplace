@@ -1,8 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Search, Sparkles } from "lucide-react";
+import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { DoodleSearch } from "@/components/DoodleSearch";
 
 type Result = { id: string; title: string; price_cents: number; cover_url: string | null };
 
@@ -11,7 +10,6 @@ export function SearchBar() {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Result[]>([]);
   const [open, setOpen] = useState(false);
-  const [doodleOpen, setDoodleOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,15 +54,6 @@ export function SearchBar() {
           placeholder="Such nach Mustern, Presets, Sounds, Fonts …"
           className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
         />
-        <button
-          type="button"
-          onClick={() => { setOpen(false); setDoodleOpen(true); }}
-          title="Lieber kritzeln statt tippen — KI erkennt's"
-          className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-ink transition-colors hover:bg-brand hover:text-primary-foreground sm:flex"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          Doodle
-        </button>
       </form>
       {open && q.trim() && (
         <div className="absolute left-0 right-0 top-12 z-50 overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
@@ -96,7 +85,6 @@ export function SearchBar() {
           )}
         </div>
       )}
-      <DoodleSearch open={doodleOpen} onClose={() => setDoodleOpen(false)} />
     </div>
   );
 }

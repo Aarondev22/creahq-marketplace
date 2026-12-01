@@ -682,6 +682,7 @@ export type Database = {
           qty: number
           redeemed_at: string | null
           seller_id: string
+          withdrawn_at: string | null
         }
         Insert: {
           accepted_at?: string | null
@@ -698,6 +699,7 @@ export type Database = {
           qty?: number
           redeemed_at?: string | null
           seller_id: string
+          withdrawn_at?: string | null
         }
         Update: {
           accepted_at?: string | null
@@ -714,6 +716,7 @@ export type Database = {
           qty?: number
           redeemed_at?: string | null
           seller_id?: string
+          withdrawn_at?: string | null
         }
         Relationships: [
           {
