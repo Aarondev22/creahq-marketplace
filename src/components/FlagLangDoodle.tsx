@@ -1,195 +1,191 @@
 import { useEffect, useRef, useState } from "react";
-import { Eraser, Sparkles, Loader2, Languages, Check } from "lucide-react";
-import { useServerFn } from "@tanstack/react-start";
-import { toast } from "sonner";
-import { guessFlagLang } from "@/lib/flag-lang.functions";
+import { Eraser, Languages, Paintbrush, X } from "lucide-react";
 
 const LS_LANG = "creahq:lang";
-
-/** 10 colors — enough to cover 99% of national flags. */
 const PALETTE = [
-  { name: "Schwarz", hex: "#111111" },
-  { name: "Weiß",    hex: "#FFFFFF" },
-  { name: "Rot",     hex: "#DC143C" },
-  { name: "Blau",    hex: "#0055A4" },
-  { name: "Grün",    hex: "#008C45" },
-  { name: "Gelb",    hex: "#FFCC00" },
-  { name: "Orange",  hex: "#FF7A00" },
-  { name: "Lila",    hex: "#7A3FB5" },
-  { name: "Cyan",    hex: "#00A3B4" },
-  { name: "Braun",   hex: "#7A4E2D" },
-];
+  ["Schwarz", "#111111"], ["Weiß", "#FFFFFF"], ["Dunkelgrau", "#555555"], ["Hellgrau", "#AAAAAA"],
+  ["Rot", "#E53935"], ["Dunkelrot", "#8E1B1B"], ["Rosa", "#F06292"], ["Magenta", "#C2185B"],
+  ["Orange", "#FB8C00"], ["Hellorange", "#FFB74D"], ["Gelb", "#FDD835"], ["Gold", "#C49A00"],
+  ["Dunkelgrün", "#1B5E20"], ["Grün", "#43A047"], ["Hellgrün", "#9CCC65"], ["Türkis", "#00A6A6"],
+  ["Cyan", "#26C6DA"], ["Hellblau", "#64B5F6"], ["Blau", "#1E5AA8"], ["Dunkelblau", "#142B70"],
+  ["Violett", "#7E57C2"], ["Lila", "#8E24AA"], ["Braun", "#795548"], ["Beige", "#D7CCC8"],
+] as const;
 
-/**
- * Draw a national flag, the AI guesses the country and switches
- * the stored UI language. Ships a 10-color palette so users can
- * paint real flag colors — not just monochrome outlines.
- */
-export function FlagLangDoodle() {
+export function FlagLangDoodle({ onClose }: { onClose: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [drawing, setDrawing] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{ country: string; lang: string } | null>(null);
-  const [current, setCurrent] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [color, setColor] = useState<string>(PALETTE[0].hex);
-  const [size, setSize] = useState<number>(14);
-  const guessFn = useServerFn(guessFlagLang);
+  const drawingRef = useRef(false);
+  const [color, setColor] = useState<string>(PALETTE[0][1]);
+  const [size, setSize] = useState(18);
+  const [eraser, setEraser] = useState(false);
+  const [current, setCurrent] = useState("de");
 
   useEffect(() => {
-    try { setCurrent(localStorage.getItem(LS_LANG)); } catch { /* noop */ }
-    reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    try {
+      setCurrent(localStorage.getItem(LS_LANG) || "de");
+    } catch {
+      setCurrent("de");
+    }
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (canvas && context) {
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
   }, []);
 
-  function reset() {
-    const c = canvasRef.current; if (!c) return;
-    const ctx = c.getContext("2d"); if (!ctx) return;
-    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, c.width, c.height);
-    setResult(null); setErr(null);
+  function point(event: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current!;
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - bounds.left) / bounds.width) * canvas.width,
+      y: ((event.clientY - bounds.top) / bounds.height) * canvas.height,
+    };
   }
 
-  function pos(e: React.PointerEvent) {
-    const c = canvasRef.current!; const r = c.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * c.width, y: ((e.clientY - r.top) / r.height) * c.height };
-  }
-  function applyBrush(ctx: CanvasRenderingContext2D) {
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = size;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-  }
-  function down(e: React.PointerEvent) {
-    (e.target as Element).setPointerCapture?.(e.pointerId);
-    setDrawing(true);
-    const ctx = canvasRef.current!.getContext("2d")!;
-    applyBrush(ctx);
-    const p = pos(e);
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, size / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-  }
-  function move(e: React.PointerEvent) {
-    if (!drawing) return;
-    const ctx = canvasRef.current!.getContext("2d")!;
-    applyBrush(ctx);
-    const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke();
-  }
-  function up() { setDrawing(false); }
-
-  async function recognize() {
-    setLoading(true); setErr(null); setResult(null);
-    try {
-      const dataUrl = canvasRef.current!.toDataURL("image/png");
-      const r = await guessFn({ data: { imageDataUrl: dataUrl } });
-      setResult(r);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "KI nicht erreichbar");
-    } finally {
-      setLoading(false);
-    }
+  function configureBrush(context: CanvasRenderingContext2D) {
+    context.globalCompositeOperation = eraser ? "destination-out" : "source-over";
+    context.strokeStyle = color;
+    context.fillStyle = color;
+    context.lineWidth = size;
+    context.lineCap = "round";
+    context.lineJoin = "round";
   }
 
-  function applyLang() {
-    if (!result || result.lang === "unklar") return;
-    try { localStorage.setItem(LS_LANG, result.lang); } catch { /* noop */ }
-    setCurrent(result.lang);
-    try { window.dispatchEvent(new CustomEvent("creahq:lang-change", { detail: { lang: result.lang } })); } catch { /* noop */ }
-    toast(`Sprache umgestellt: ${result.country} (${result.lang.toUpperCase()}). Übersetze Seite …`);
+  function startDrawing(event: React.PointerEvent<HTMLCanvasElement>) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drawingRef.current = true;
+    const context = canvasRef.current?.getContext("2d");
+    if (!context) return;
+    configureBrush(context);
+    const p = point(event);
+    context.beginPath();
+    context.arc(p.x, p.y, size / 2, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.moveTo(p.x, p.y);
   }
 
+  function draw(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!drawingRef.current) return;
+    const context = canvasRef.current?.getContext("2d");
+    if (!context) return;
+    configureBrush(context);
+    const p = point(event);
+    context.lineTo(p.x, p.y);
+    context.stroke();
+  }
+
+  function clearCanvas() {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    context.globalCompositeOperation = "source-over";
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
 
   return (
-    <div className="rounded-3xl border border-border bg-card p-6 sm:p-8">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="font-display text-xl font-black text-brand-ink sm:text-2xl">
-            Sprache per Flagge
-          </h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Zeichne eine Nationalflagge mit den passenden Farben — die KI erkennt sie und stellt die Sprache um.
-          </p>
-        </div>
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-bold text-brand-ink">
-          <Languages className="h-3 w-3" />
-          Aktuell: {current ? current.toUpperCase() : "DE"}
-        </div>
-      </div>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_auto]">
-        <canvas
-          ref={canvasRef}
-          width={720}
-          height={420}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerLeave={up}
-          className="w-full touch-none rounded-2xl border-2 border-border bg-white"
-        />
-
-        {/* Farbpalette rechts */}
-        <div className="flex flex-row flex-wrap items-start gap-2 sm:flex-col sm:gap-2.5">
-          {PALETTE.map((p) => {
-            const active = color === p.hex;
-            return (
-              <button
-                key={p.hex}
-                onClick={() => setColor(p.hex)}
-                aria-label={p.name}
-                title={p.name}
-                className={`h-9 w-9 rounded-xl border-2 transition-all ${
-                  active ? "scale-110 border-brand ring-2 ring-brand/40" : "border-border hover:scale-105"
-                }`}
-                style={{ background: p.hex }}
-              />
-            );
-          })}
-          <div className="mt-1 flex w-full flex-col items-center gap-1 sm:mt-3">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Pinsel</label>
-            <input
-              type="range"
-              min={4}
-              max={40}
-              value={size}
-              onChange={(e) => setSize(Number(e.target.value))}
-              className="w-full accent-brand"
-            />
-            <div className="text-[10px] text-muted-foreground">{size}px</div>
+    <div className="fixed inset-0 z-[100] flex h-[100dvh] flex-col overflow-hidden bg-background">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+            <Languages className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-lg font-black text-brand-ink sm:text-xl">Flagge malen</h1>
+            <p className="text-xs text-muted-foreground">Aktuelle Sprache: {current.toUpperCase()}</p>
           </div>
         </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
-          onClick={recognize}
-          disabled={loading}
-          className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60"
+          type="button"
+          onClick={onClose}
+          className="inline-flex shrink-0 items-center gap-2 rounded-full bg-brand-soft px-4 py-2 text-sm font-bold text-brand-ink hover:bg-brand hover:text-primary-foreground"
         >
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          {loading ? "KI denkt …" : "Flagge erkennen"}
+          <X className="h-4 w-4" />
+          <span className="hidden sm:inline">Schließen</span>
         </button>
-        <button onClick={reset} className="inline-flex items-center gap-2 rounded-full bg-brand-soft px-4 py-2.5 text-sm font-bold text-brand-ink hover:bg-brand hover:text-primary-foreground">
-          <Eraser className="h-4 w-4" /> Neu
-        </button>
-        {result && result.lang !== "unklar" && (
-          <button onClick={applyLang} className="ml-auto inline-flex items-center gap-2 rounded-full border-2 border-brand bg-card px-4 py-2.5 text-sm font-bold text-brand hover:bg-brand hover:text-primary-foreground">
-            <Check className="h-4 w-4" /> {result.country} · {result.lang.toUpperCase()} übernehmen
+      </header>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-3 sm:px-6">
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Farben">
+          {PALETTE.map(([name, hex]) => (
+            <button
+              key={hex}
+              type="button"
+              onClick={() => {
+                setColor(hex);
+                setEraser(false);
+              }}
+              aria-label={name}
+              aria-pressed={!eraser && color === hex}
+              title={name}
+              className={`h-7 w-7 rounded-full border transition ${
+                !eraser && color === hex ? "scale-110 border-brand ring-2 ring-brand/40" : "border-border"
+              }`}
+              style={{ backgroundColor: hex }}
+            />
+          ))}
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setEraser(false)}
+            aria-pressed={!eraser}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-bold ${
+              !eraser ? "bg-brand text-primary-foreground" : "bg-brand-soft text-brand-ink"
+            }`}
+          >
+            <Paintbrush className="h-4 w-4" /> Pinsel
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => setEraser(true)}
+            aria-pressed={eraser}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-bold ${
+              eraser ? "bg-brand text-primary-foreground" : "bg-brand-soft text-brand-ink"
+            }`}
+          >
+            <Eraser className="h-4 w-4" /> Radierer
+          </button>
+        </div>
+        <label className="flex w-full items-center gap-3 text-xs font-semibold text-muted-foreground sm:ml-auto sm:w-56">
+          Größe <input
+            type="range"
+            min={4}
+            max={80}
+            value={size}
+            onChange={(event) => setSize(Number(event.target.value))}
+            className="min-w-0 flex-1 accent-brand"
+          /> {size}px
+        </label>
       </div>
 
-      {result && (
-        <div className="mt-4 rounded-2xl bg-brand-soft/60 p-4 text-sm text-brand-ink">
-          {result.lang === "unklar"
-            ? "Hmm, die Flagge ist noch nicht eindeutig — probier's mit klareren Streifen und Farben."
-            : <>Erkannt: <strong>{result.country}</strong> → Sprache <strong>{result.lang.toUpperCase()}</strong></>}
-        </div>
-      )}
-      {err && <div className="mt-3 rounded-2xl bg-red-500/10 p-3 text-xs text-red-700">{err}</div>}
+      <main className="min-h-0 flex-1 p-2 sm:p-4">
+        <canvas
+          ref={canvasRef}
+          width={1440}
+          height={900}
+          onPointerDown={startDrawing}
+          onPointerMove={draw}
+          onPointerUp={() => { drawingRef.current = false; }}
+          onPointerCancel={() => { drawingRef.current = false; }}
+          className="h-full w-full touch-none rounded-xl border border-border bg-white shadow-inner"
+          aria-label="Zeichenfläche für eine Flagge"
+        />
+      </main>
+
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 sm:px-6">
+        <p className="max-w-3xl text-xs text-muted-foreground">
+          Die automatische Flaggen-Erkennung ist vorübergehend deaktiviert. Deine Sprache kannst du über „Schließen“ manuell auswählen.
+        </p>
+        <button
+          type="button"
+          onClick={clearCanvas}
+          className="rounded-full border border-border px-4 py-2 text-xs font-bold text-brand-ink hover:bg-brand-soft"
+        >
+          Zeichenfläche leeren
+        </button>
+      </footer>
     </div>
   );
 }

@@ -60,7 +60,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const { data: listings, error } = await supabase
       .from("listings")
       .select(
-        "id,title,price_cents,currency,cover_url,seller_id,status,kind,shipping_mode,shipping_price_cents",
+        "id,title,price_cents,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents",
       )
       .in(
         "id",
@@ -68,7 +68,9 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       );
     if (error) return { error: error.message };
 
-    const available = (listings ?? []).filter((listing) => listing.status === "published");
+    const available = (listings ?? []).filter(
+      (listing) => listing.status === "published" && listing.moderation_status === "approved",
+    );
     const lines = data.items
       .map((item) => ({
         item,
@@ -98,7 +100,9 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     if (offerIds.length) {
       const { data: offers, error: offersError } = await supabase
         .from("private_offers")
-        .select("id,listing_id,buyer_id,price_cents,qty,accepted_at,declined_at,expires_at")
+        .select(
+          "id,listing_id,seller_id,buyer_id,created_by,price_cents,qty,accepted_at,declined_at,withdrawn_at,expires_at",
+        )
         .in("id", offerIds);
       if (offersError) return { error: "Das Angebot konnte nicht geprüft werden." };
       for (const line of lines) {
@@ -106,10 +110,15 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         const offer = (offers ?? []).find((candidate) => candidate.id === line.item.offer_id);
         if (
           !offer ||
+          offer.seller_id !== line.listing.seller_id ||
           offer.buyer_id !== userId ||
           offer.listing_id !== line.listing.id ||
+          !offer.created_by ||
+          offer.created_by === userId ||
+          (line.listing.kind === "digital" && offer.qty !== 1) ||
           !offer.accepted_at ||
           offer.declined_at ||
+          offer.withdrawn_at ||
           new Date(offer.expires_at) < new Date()
         ) {
           return { error: `Der Angebotspreis für „${line.listing.title}“ ist nicht mehr gültig.` };

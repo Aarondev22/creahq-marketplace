@@ -1,9 +1,6 @@
 import { LanguageSettings } from "@/components/LanguageSettings";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/PageShell";
-import { FlagLangDoodle } from "@/components/FlagLangDoodle";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 const LS_LANG = "creahq:lang";
 const LANGS = [
