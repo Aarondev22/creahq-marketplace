@@ -23,6 +23,7 @@ export type Database = {
           message: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -51,6 +52,7 @@ export type Database = {
           seller_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           buyer_id: string
           created_at?: string
@@ -94,6 +96,7 @@ export type Database = {
           valid_from: string
           valid_until: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           amount: number
@@ -124,45 +127,6 @@ export type Database = {
         }
         Relationships: []
       }
-      discount_code_reservations: {
-        Row: {
-          created_at: string
-          discount_code_id: string
-          expires_at: string
-          order_id: string
-          stripe_session_id: string | null
-        }
-        Insert: {
-          created_at?: string
-          discount_code_id: string
-          expires_at?: string
-          order_id: string
-          stripe_session_id?: string | null
-        }
-        Update: {
-          created_at?: string
-          discount_code_id?: string
-          expires_at?: string
-          order_id?: string
-          stripe_session_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "discount_code_reservations_discount_code_id_fkey"
-            columns: ["discount_code_id"]
-            isOneToOne: false
-            referencedRelation: "discount_codes"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "discount_code_reservations_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: true
-            referencedRelation: "orders"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       disputes: {
         Row: {
           created_at: string
@@ -174,6 +138,7 @@ export type Database = {
           resolved_at: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -212,6 +177,7 @@ export type Database = {
           shop_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -250,6 +216,7 @@ export type Database = {
           position: number
           shop_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -282,6 +249,7 @@ export type Database = {
           target_user_ids: string[] | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -305,42 +273,28 @@ export type Database = {
       founder_redeem_codes: {
         Row: {
           code: string
-          code_type: string
           created_at: string
-          duration_days: number | null
           grants_role: Database["public"]["Enums"]["app_role"]
           id: string
-          max_uses: number | null
-          valid_until: string | null
           used_at: string | null
           used_by: string | null
-          used_count: number
         }
+        ComputedFields: never
         Insert: {
           code: string
-          code_type?: string
           created_at?: string
-          duration_days?: number | null
           grants_role?: Database["public"]["Enums"]["app_role"]
           id?: string
-          max_uses?: number | null
-          valid_until?: string | null
           used_at?: string | null
           used_by?: string | null
-          used_count?: number
         }
         Update: {
           code?: string
-          code_type?: string
           created_at?: string
-          duration_days?: number | null
           grants_role?: Database["public"]["Enums"]["app_role"]
           id?: string
-          max_uses?: number | null
-          valid_until?: string | null
           used_at?: string | null
           used_by?: string | null
-          used_count?: number
         }
         Relationships: []
       }
@@ -353,6 +307,7 @@ export type Database = {
           listing_id: string
           seller_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_name: string
@@ -410,6 +365,7 @@ export type Database = {
           verification_path: string | null
           verification_status: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           condition?: string | null
@@ -483,6 +439,7 @@ export type Database = {
           read_at: string | null
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           conversation_id: string
@@ -525,6 +482,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           category?: string
@@ -558,9 +516,9 @@ export type Database = {
           order_id: string
           qty: number
           seller_id: string
-          shipping_cents: number
           unit_price_cents: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           fulfilled_at?: string | null
@@ -569,7 +527,6 @@ export type Database = {
           order_id: string
           qty?: number
           seller_id: string
-          shipping_cents?: number
           unit_price_cents: number
         }
         Update: {
@@ -580,7 +537,6 @@ export type Database = {
           order_id?: string
           qty?: number
           seller_id?: string
-          shipping_cents?: number
           unit_price_cents?: number
         }
         Relationships: [
@@ -605,27 +561,18 @@ export type Database = {
           buyer_id: string
           created_at: string
           currency: string
-          discount_cents: number
-          discount_code_id: string | null
-          discount_usage_recorded: boolean
           id: string
-          shipping_address: Json | null
-          shipping_cents: number
           status: Database["public"]["Enums"]["order_status"]
           stripe_session_id: string | null
           total_cents: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           buyer_id: string
           created_at?: string
           currency?: string
-          discount_cents?: number
-          discount_code_id?: string | null
-          discount_usage_recorded?: boolean
           id?: string
-          shipping_address?: Json | null
-          shipping_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
           stripe_session_id?: string | null
           total_cents?: number
@@ -635,12 +582,7 @@ export type Database = {
           buyer_id?: string
           created_at?: string
           currency?: string
-          discount_cents?: number
-          discount_code_id?: string | null
-          discount_usage_recorded?: boolean
           id?: string
-          shipping_address?: Json | null
-          shipping_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
           stripe_session_id?: string | null
           total_cents?: number
@@ -654,6 +596,7 @@ export type Database = {
           physical_enabled: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: number
           physical_enabled?: boolean
@@ -683,6 +626,7 @@ export type Database = {
           redeemed_at: string | null
           seller_id: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           buyer_id: string
@@ -744,17 +688,15 @@ export type Database = {
           highlight_listing_id: string | null
           id: string
           is_pro: boolean
-          pro_expires_at: string | null
-          is_verified: boolean
           onboarding_completed: boolean
-          shop_badges: Json
+          shop_badges: NonNullable<Json>
           shop_sections: string[]
           shop_shipping_default: string | null
-          shop_theme: Json
-          suspended_until: string | null
+          shop_theme: NonNullable<Json>
           theme_color: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           banned?: boolean
@@ -766,14 +708,11 @@ export type Database = {
           highlight_listing_id?: string | null
           id: string
           is_pro?: boolean
-          pro_expires_at?: string | null
-          is_verified?: boolean
           onboarding_completed?: boolean
-          shop_badges?: Json
+          shop_badges?: NonNullable<Json>
           shop_sections?: string[]
           shop_shipping_default?: string | null
-          shop_theme?: Json
-          suspended_until?: string | null
+          shop_theme?: NonNullable<Json>
           theme_color?: string | null
           updated_at?: string
         }
@@ -788,14 +727,11 @@ export type Database = {
           highlight_listing_id?: string | null
           id?: string
           is_pro?: boolean
-          pro_expires_at?: string | null
-          is_verified?: boolean
           onboarding_completed?: boolean
-          shop_badges?: Json
+          shop_badges?: NonNullable<Json>
           shop_sections?: string[]
           shop_shipping_default?: string | null
-          shop_theme?: Json
-          suspended_until?: string | null
+          shop_theme?: NonNullable<Json>
           theme_color?: string | null
           updated_at?: string
         }
@@ -819,6 +755,7 @@ export type Database = {
           target_type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           admin_note?: string | null
           created_at?: string
@@ -867,6 +804,7 @@ export type Database = {
           seller_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           buyer_id: string
@@ -913,6 +851,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           stripe_account_id?: string | null
@@ -938,6 +877,7 @@ export type Database = {
           status: string
           tracking_number: string
         }
+        ComputedFields: never
         Insert: {
           carrier: string
           delivered_at?: string | null
@@ -975,6 +915,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -995,7 +936,7 @@ export type Database = {
     }
     Functions: {
       current_user_roles: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["app_role"][]
       }
       has_role: {
@@ -1003,32 +944,6 @@ export type Database = {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
-        Returns: boolean
-      }
-      is_account_active: {
-        Args: never
-        Returns: boolean
-      }
-      reserve_discount_code: {
-        Args: { _code_id: string; _order_id: string }
-        Returns: boolean
-      }
-      finalize_checkout_order: {
-        Args: {
-          _amount_total: number
-          _currency: string
-          _order_id: string
-          _shipping_address: Json
-          _stripe_session_id: string
-        }
-        Returns: boolean
-      }
-      release_checkout_order: {
-        Args: { _order_id: string; _stripe_session_id: string }
-        Returns: boolean
-      }
-      consume_discount_code: {
-        Args: { _code_id: string }
         Returns: boolean
       }
       redeem_founder_code: {
@@ -1040,7 +955,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "buyer" | "seller" | "admin" | "founder" | "beta_tester"
+      app_role: "buyer" | "seller" | "admin" | "founder"
       listing_kind: "digital" | "service"
       listing_status: "draft" | "published" | "archived"
       order_status: "pending" | "paid" | "fulfilled" | "cancelled" | "refunded"
