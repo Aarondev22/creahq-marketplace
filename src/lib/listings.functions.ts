@@ -71,92 +71,162 @@ export type ListingCard = {
 
 const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at";
 
-export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  const supa = serverPublic();
-  const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-  // Aggregate sales last 7 days
-  const { data: agg } = await supa
-    .from("order_items")
-    .select("listing_id, qty")
-    .gte("created_at", since);
-  if (agg && agg.length > 0) {
-    const counts = new Map<string, number>();
-    for (const r of agg) counts.set(r.listing_id, (counts.get(r.listing_id) ?? 0) + (r.qty ?? 1));
-    const topIds = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([id]) => id);
-    if (topIds.length > 0) {
-      const { data } = await supa.from("listings").select(SAFE_COLS).in("id", topIds).eq("status", "published").eq("moderation_status", "approved");
-      return (data ?? []) as ListingCard[];
-    }
+type PaidOrderItem = {
+  listing_id: string;
+  seller_id: string;
+  qty: number;
+  order_id: string;
+};
+
+async function fetchPaidOrderItems(options: { since?: string; sellerIds?: string[] } = {}): Promise<PaidOrderItem[]> {
+  if (options.sellerIds && options.sellerIds.length === 0) return [];
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const items: PaidOrderItem[] = [];
+
+  for (let from = 0; ; from += 1000) {
+    let query = supabaseAdmin
+      .from("order_items")
+      .select("listing_id,seller_id,qty,order_id")
+      .order("created_at", { ascending: false });
+    if (options.since) query = query.gte("created_at", options.since);
+    if (options.sellerIds) query = query.in("seller_id", options.sellerIds);
+    const { data, error } = await query.range(from, from + 999);
+    if (error) throw new Error("Verkaufsdaten konnten nicht geladen werden.");
+    items.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
   }
-  // Fallback: newest published
-  const { data } = await supa
-    .from("listings")
-    .select(SAFE_COLS)
-    .eq("status", "published").eq("moderation_status", "approved")
-    .order("created_at", { ascending: false })
-    .limit(20);
-  return (data ?? []) as ListingCard[];
-});
 
-export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  const supa = serverPublic();
-  const { data } = await supa
-    .from("listings")
-    .select(SAFE_COLS)
-    .eq("status", "published").eq("moderation_status", "approved")
-    .order("created_at", { ascending: false })
-    .limit(12);
-  return (data ?? []) as ListingCard[];
-});
+  const orderIds = [...new Set(items.map((item) => item.order_id))];
+  const paidOrderIds = new Set<string>();
+  for (let from = 0; from < orderIds.length; from += 500) {
+    const batch = orderIds.slice(from, from + 500);
+    const { data: orders, error } = await supabaseAdmin
+      .from("orders")
+      .select("id")
+      .in("id", batch)
+      .in("status", ["paid", "fulfilled"]);
+    if (error) throw new Error("Bestellstatus konnte nicht geprüft werden.");
+    for (const order of orders ?? []) paidOrderIds.add(order.id);
+  }
 
-export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  const supa = serverPublic();
-  const { data: pros } = await supa
-    .from("profiles")
-    .select("id,is_pro,pro_expires_at")
-    .eq("is_pro", true);
-  const proIds = (pros ?? [])
-    .filter((profile) => isProActive(profile.is_pro, profile.pro_expires_at))
-    .map((profile) => profile.id);
-  if (proIds.length === 0) return [];
-  const hour = Math.floor(Date.now() / (3 * 60 * 60 * 1000));
-  const offset = hour % Math.max(1, proIds.length);
-  const rotatedIds = [...proIds.slice(offset), ...proIds.slice(0, offset)];
-  const { data } = await supa
+  return items.filter((item) => paidOrderIds.has(item.order_id));
+}
+
+export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+  const sales = await fetchPaidOrderItems({ since });
+  const counts = new Map<string, number>();
+  for (const sale of sales) {
+    counts.set(sale.listing_id, (counts.get(sale.listing_id) ?? 0) + sale.qty);
+  }
+  const topIds = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([id]) => id);
+  if (topIds.length) {
+    const { data, error } = await supabaseAdmin
+      .from("listings")
+      .select(SAFE_COLS)
+      .in("id", topIds)
+      .eq("status", "published")
+      .eq("moderation_status", "approved");
+    if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
+    const byId = new Map((data ?? []).map((listing) => [listing.id, listing as ListingCard]));
+    return topIds.map((id) => byId.get(id)).filter((listing): listing is ListingCard => Boolean(listing));
+  }
+
+  const { data, error } = await supabaseAdmin
     .from("listings")
     .select(SAFE_COLS)
-    .in("seller_id", rotatedIds)
     .eq("status", "published")
     .eq("moderation_status", "approved")
     .order("created_at", { ascending: false })
     .limit(10);
+  if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
   return (data ?? []) as ListingCard[];
 });
 
+export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
+    .from("listings")
+    .select(SAFE_COLS)
+    .eq("status", "published")
+    .eq("moderation_status", "approved")
+    .order("created_at", { ascending: false })
+    .limit(10);
+  if (error) throw new Error("Neue Produkte konnten nicht geladen werden.");
+  return (data ?? []) as ListingCard[];
+});
+
+export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: pros, error: profilesError } = await supabaseAdmin
+    .from("profiles")
+    .select("id,is_pro,pro_expires_at")
+    .eq("is_pro", true)
+    .order("id");
+  if (profilesError) throw new Error("Pro-Creator konnten nicht geladen werden.");
+  const proIds = (pros ?? [])
+    .filter((profile) => isProActive(profile.is_pro, profile.pro_expires_at))
+    .map((profile) => profile.id);
+  if (proIds.length === 0) return [];
+  const { data, error } = await supabaseAdmin
+    .from("listings")
+    .select(SAFE_COLS)
+    .in("seller_id", proIds)
+    .eq("status", "published")
+    .eq("moderation_status", "approved")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
+  const bySeller = new Map<string, ListingCard[]>();
+  for (const rawListing of data ?? []) {
+    const listing = rawListing as ListingCard;
+    const creatorListings = bySeller.get(listing.seller_id) ?? [];
+    creatorListings.push(listing);
+    bySeller.set(listing.seller_id, creatorListings);
+  }
+
+  const rotation = Math.floor(Date.now() / (3 * 60 * 60 * 1000));
+  const offset = rotation % proIds.length;
+  const rotatedProIds = [...proIds.slice(offset), ...proIds.slice(0, offset)].filter((id) => bySeller.has(id));
+  const spotlight: ListingCard[] = [];
+  while (spotlight.length < 10 && rotatedProIds.some((id) => bySeller.get(id)!.length > 0)) {
+    for (const id of rotatedProIds) {
+      const listing = bySeller.get(id)?.shift();
+      if (listing) spotlight.push(listing);
+      if (spotlight.length === 10) break;
+    }
+  }
+  return spotlight;
+});
+
 export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  const supa = serverPublic();
-  const { data: candidates } = await supa
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: candidates, error: listingsError } = await supabaseAdmin
     .from("listings")
     .select(SAFE_COLS)
     .eq("status", "published")
     .eq("moderation_status", "approved")
     .order("created_at", { ascending: false })
     .limit(100);
+  if (listingsError) throw new Error("Neue Produkte konnten nicht geladen werden.");
   if (!candidates?.length) return [];
   const listings = candidates as ListingCard[];
-  const listingIds = listings.map((listing) => listing.id);
-  const { data: sales } = await supa
-    .from("order_items")
-    .select("listing_id,qty")
-    .in("listing_id", listingIds);
-  const salesByListing = new Map<string, number>();
-  for (const sale of sales ?? []) {
-    salesByListing.set(sale.listing_id, (salesByListing.get(sale.listing_id) ?? 0) + (sale.qty ?? 1));
+  const sellerIds = [...new Set(listings.map((listing) => listing.seller_id))];
+  const sales = await fetchPaidOrderItems({ sellerIds });
+  const salesBySeller = new Map<string, number>();
+  for (const sale of sales) {
+    salesBySeller.set(sale.seller_id, (salesBySeller.get(sale.seller_id) ?? 0) + sale.qty);
   }
-  return listings
-    .filter((listing) => (salesByListing.get(listing.id) ?? 0) <= 3)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 10);
+  const gems = listings.filter((listing) => (salesBySeller.get(listing.seller_id) ?? 0) <= 3);
+  for (let i = gems.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [gems[i], gems[j]] = [gems[j]!, gems[i]!];
+  }
+  return gems.slice(0, 10);
 });
 
 export type SearchInput = {

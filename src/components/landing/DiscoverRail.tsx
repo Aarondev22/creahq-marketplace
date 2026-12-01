@@ -6,14 +6,13 @@ import { ListingCard } from "./ListingCard";
 type Props = {
   title: string;
   subtitle: string;
-  emptyMessage: string;
   items?: TListing[];
   /** Category slug — the whole title becomes a link to /kategorie/<slug>. */
   slug?: string;
 };
 
-export function DiscoverRail({ title, subtitle, emptyMessage, items, slug }: Props) {
-  const hasItems = items && items.length > 0;
+export function DiscoverRail({ title, subtitle, items, slug }: Props) {
+  if (!items?.length) return null;
 
   const Header = (
     <div className="min-w-0">
@@ -55,55 +54,10 @@ export function DiscoverRail({ title, subtitle, emptyMessage, items, slug }: Pro
 
       <div className="relative">
         <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 no-scrollbar">
-          {hasItems
-            ? items!.map((l) => <ListingCard key={l.id} l={l} />)
-            : Array.from({ length: 10 }).map((_, i) => (
-                <PlaceholderCard key={i} index={i} message={emptyMessage} slug={slug} />
-              ))}
+          {items.map((l) => <ListingCard key={l.id} l={l} />)}
         </div>
         <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-12 bg-gradient-to-l from-surface to-transparent sm:block" />
       </div>
     </section>
-  );
-}
-
-function PlaceholderCard({ index, message, slug }: { index: number; message: string; slug?: string }) {
-  const showMessage = index === 1;
-  const inner = (
-    <>
-      <div className="absolute inset-0 -z-10 bg-gradient-to-br from-brand-soft/40 via-transparent to-amber-100/30" />
-      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-brand/70">
-        <span>Platzhalter</span>
-        <span>#{String(index + 1).padStart(2, "0")}</span>
-      </div>
-      {showMessage ? (
-        <div className="my-auto text-center">
-          <p className="text-xs font-medium leading-relaxed text-brand-ink">{message}</p>
-        </div>
-      ) : (
-        <div className="my-auto space-y-2">
-          <div className="h-3 w-3/4 rounded-full bg-brand/15" />
-          <div className="h-3 w-1/2 rounded-full bg-brand/10" />
-          <div className="mt-4 h-20 rounded-2xl bg-gradient-to-br from-brand/10 to-amber-200/30" />
-        </div>
-      )}
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>Creator gesucht</span>
-        <span className="rounded-full bg-brand/10 px-2 py-0.5 font-bold text-brand">—,— €</span>
-      </div>
-    </>
-  );
-
-  const className =
-    "group relative flex h-60 w-full shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl border-2 border-dashed border-brand/25 bg-card/70 p-5 transition-all hover:-translate-y-0.5 hover:border-brand/60 sm:h-64 sm:w-56";
-
-  // Placeholder cards always link to a placeholder LISTING detail page,
-  // never back to the category — a click on a product card should feel
-  // like opening the product, even when it's still empty.
-  const placeholderId = `beispiel-${slug ?? "shop"}-${index + 1}`;
-  return (
-    <Link to="/listing/$id" params={{ id: placeholderId }} className={className}>
-      {inner}
-    </Link>
   );
 }
