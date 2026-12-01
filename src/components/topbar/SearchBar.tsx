@@ -1,41 +1,43 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-
-const SEARCH_SUGGESTIONS = [
-  "T-Shirts",
-  "Tisch",
-  "Templates",
-  "3D-Druck",
-  "Presets",
-  "Notion",
-  "Schriftarten",
-  "Sticker",
-  "Wallpapers",
-  "Soundeffekte",
-  "Logos",
-  "Illustrationen",
-];
-
-function normalize(value: string) {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/ß/g, "ss")
-    .replace(/[^a-z0-9]/g, "");
-}
+import { useServerFn } from "@tanstack/react-start";
+import { fetchSearchSuggestions } from "@/lib/listings.functions";
 
 export function SearchBar() {
   const navigate = useNavigate();
+  const getSuggestions = useServerFn(fetchSearchSuggestions);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestionsError, setSuggestionsError] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const normalizedQuery = normalize(q.trim());
-  const suggestions = (normalizedQuery
-    ? SEARCH_SUGGESTIONS.filter((term) => normalize(term).startsWith(normalizedQuery))
-    : SEARCH_SUGGESTIONS
-  ).slice(0, 6);
+  const queryParts = q.trim().split(/\s+/).filter(Boolean);
+  const prefix = queryParts[queryParts.length - 1] ?? "";
+  const precedingWords = queryParts.slice(0, -1);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const terms = await getSuggestions({ data: { prefix } });
+        if (active) {
+          setSuggestions(terms);
+          setSuggestionsError(false);
+        }
+      } catch {
+        if (active) {
+          setSuggestions([]);
+          setSuggestionsError(true);
+        }
+      }
+    }, 120);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [getSuggestions, open, prefix]);
 
   function search(query: string) {
     const term = query.trim();
@@ -84,29 +86,36 @@ export function SearchBar() {
           className="absolute left-0 right-0 top-12 z-50 overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
         >
           <div className="px-4 pb-2 pt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            {normalizedQuery ? "Suchvorschläge" : "Beliebte Suchanfragen"}
+            {prefix ? "Begriffe aus Produkten und Kategorien" : "Beliebte Begriffe"}
           </div>
           {suggestions.length ? (
             <ul className="pb-2">
-              {suggestions.map((term) => (
-                <li key={term}>
+              {suggestions.map((term) => {
+                const suggestion = [...precedingWords, term].join(" ");
+                return (
+                  <li key={term}>
                   <button
                     type="button"
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => search(term)}
+                    onClick={() => search(suggestion)}
                     className="flex min-h-10 w-full items-center gap-3 px-4 text-left text-sm font-medium text-brand-ink hover:bg-brand-soft"
                   >
                     <Search className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span>{term}</span>
+                    <span>{suggestion}</span>
                   </button>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
-          ) : normalizedQuery ? (
+          ) : (
             <p className="px-4 pb-3 text-sm text-muted-foreground">
-              Keine Vorschläge – drücke Enter, um alle passenden Produkte und Kategorien zu durchsuchen.
+              {suggestionsError
+                ? "Suchvorschläge sind gerade nicht verfügbar. Du kannst trotzdem Enter drücken, um zu suchen."
+                : prefix
+                  ? "Keine passenden Begriffe gefunden. Drücke Enter, um die Produkte trotzdem zu durchsuchen."
+                  : "Noch keine veröffentlichten Produkte für Suchvorschläge."}
             </p>
-          ) : null}
+          )}
           {q.trim() && (
             <button
               type="button"

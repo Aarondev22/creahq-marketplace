@@ -362,6 +362,72 @@ export type SearchInput = {
   limit?: number;
 };
 
+let searchVocabularyCache: { expiresAt: number; terms: { label: string; count: number }[] } | null = null;
+let searchVocabularyLoad: Promise<{ label: string; count: number }[]> | null = null;
+
+export const fetchSearchSuggestions = createServerFn({ method: "GET" })
+  .inputValidator((d: { prefix?: string }) => ({
+    prefix: String(d?.prefix ?? "").trim().slice(0, 40),
+  }))
+  .handler(async ({ data }) => {
+    const now = Date.now();
+    let terms = searchVocabularyCache && searchVocabularyCache.expiresAt > now
+      ? searchVocabularyCache.terms
+      : null;
+
+    if (!terms) {
+      if (!searchVocabularyLoad) {
+        searchVocabularyLoad = (async () => {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const counts = new Map<string, { label: string; count: number }>();
+          for (let from = 0; ; from += 1000) {
+            const { data: listings, error } = await supabaseAdmin
+              .from("listings")
+              .select("title,category,tags")
+              .eq("status", "published")
+              .eq("moderation_status", "approved")
+              .range(from, from + 999);
+            if (error) throw new Error("Suchvorschläge konnten nicht geladen werden.");
+
+            for (const listing of listings ?? []) {
+              const candidates = [
+                listing.category,
+                ...(listing.tags ?? []),
+                ...(listing.title.match(/[\p{L}\p{N}]+/gu) ?? []),
+              ].filter((value): value is string => Boolean(value?.trim()));
+              const seenForListing = new Set<string>();
+              for (const candidate of candidates) {
+                const label = candidate.trim().replace(/\s+/g, " ");
+                const key = norm(label);
+                if (!key || seenForListing.has(key)) continue;
+                seenForListing.add(key);
+                const previous = counts.get(key);
+                counts.set(key, { label: previous?.label ?? label, count: (previous?.count ?? 0) + 1 });
+              }
+            }
+
+            if (!listings || listings.length < 1000) break;
+          }
+
+          return [...counts.values()].sort(
+            (a, b) => b.count - a.count || a.label.localeCompare(b.label, "de"),
+          );
+        })().finally(() => {
+          searchVocabularyLoad = null;
+        });
+      }
+
+      terms = await searchVocabularyLoad;
+      searchVocabularyCache = { expiresAt: now + 10 * 60 * 1000, terms };
+    }
+
+    const prefix = norm(data.prefix);
+    return terms
+      .filter((term) => !prefix || norm(term.label).startsWith(prefix))
+      .slice(0, 8)
+      .map((term) => term.label);
+  });
+
 export const searchListings = createServerFn({ method: "GET" })
   .inputValidator((d: SearchInput) => ({
     q: String(d?.q ?? "").trim().slice(0, 120),
