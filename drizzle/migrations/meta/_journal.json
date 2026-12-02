@@ -99,6 +99,13 @@
       "when": 1796117028909,
       "tag": "0013_marketplace_evidence_and_privilege_security",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796195683513,
+      "tag": "0014_fix_shop_and_file_details",
+      "breakpoints": true
     }
   ]
 }

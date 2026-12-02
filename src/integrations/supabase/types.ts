@@ -1146,6 +1146,13 @@ export type Database = {
         Returns: boolean
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
+      public_listing_file_info: {
+        Args: { _listing_id: string }
+        Returns: {
+          file_name: string
+          size_bytes: number
+        }[]
+      }
       public_listing_sales: {
         Args: Record<PropertyKey, never>
         Returns: {
