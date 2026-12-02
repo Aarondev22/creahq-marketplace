@@ -551,7 +551,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
   for (const s of sales) {
     const st = escrowState(s.created_at, s.report?.status === "open").state;
     sums[st] +=
-      sellerPayoutCents(
+      s.payout_cents != null ? s.payout_cents + s.shipping_cents : sellerPayoutCents(
         s.unit_price_cents,
         s.seller_is_pro,
         s.listing_kind === "service" ? "physical" : "digital",
@@ -564,7 +564,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
   return (
     <section className="mt-8">
       <div className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 text-sm text-amber-950">
-        Die angezeigten Verkäuferanteile verwenden deinen aktuellen Pro-Status und die vereinbarte CreaHQ-Gebühr. Historische Verkaufskonditionen werden hier noch nicht separat gespeichert. Die 10-Tage-Frist ist eine vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
+        Die angezeigten Beträge sind dein Anteil nach CreaHQ-Gebühr, so wie sie beim Verkauf festgehalten wurde. Die 10-Tage-Frist ist eine vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
       </div>
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>

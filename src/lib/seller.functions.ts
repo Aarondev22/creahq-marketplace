@@ -89,8 +89,8 @@ export const updateListing = createServerFn({ method: "POST" })
     if (title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
     const description = String(data.description ?? "").trim().slice(0, 5000);
     const priceCents = Math.round(Number(data.priceCents));
-    if (!Number.isFinite(priceCents) || (priceCents !== 0 && priceCents < 99)) {
-      throw new Error("Mindestpreis für Bezahlartikel ist 0,99 € oder genau 0,00 €.");
+    if (!Number.isFinite(priceCents) || (priceCents !== 0 && priceCents < 50)) {
+      throw new Error("Mindestpreis für Bezahlartikel ist 0,50 € oder genau 0,00 €.");
     }
     const { data: userRes } = await context.supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
@@ -147,8 +147,8 @@ export const createListing = createServerFn({ method: "POST" })
     if (title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
     const description = String(data.description ?? "").trim().slice(0, 5000);
     const priceCents = Math.round(Number(data.priceCents));
-    if (!Number.isFinite(priceCents) || (priceCents !== 0 && priceCents < 99)) {
-      throw new Error("Mindestpreis für Bezahlartikel ist 0,99 € oder genau 0,00 €.");
+    if (!Number.isFinite(priceCents) || (priceCents !== 0 && priceCents < 50)) {
+      throw new Error("Mindestpreis für Bezahlartikel ist 0,50 € oder genau 0,00 €.");
     }
 
     const { data: userRes } = await supabase.auth.getUser();

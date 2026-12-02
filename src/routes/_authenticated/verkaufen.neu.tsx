@@ -148,7 +148,7 @@ function NewListingPage() {
     if (target > 3) {
       const p = parseFloat(data.price.replace(",", "."));
       if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
-      else if (p > 0 && p < 0.99) e.price = "Mindestpreis für Bezahlartikel ist 0,99 € oder genau 0,00 €.";
+      else if (p > 0 && p < 0.5) e.price = "Mindestpreis für Bezahlartikel ist 0,50 € oder genau 0,00 €.";
       if (data.kind === "digital" && !data.downloadFile && !existingDownload) e.file = "Bitte die Datei hochladen, die Käufer herunterladen.";
       else if (data.kind === "digital" && data.downloadFile?.size === 0) e.file = "Die Datei ist leer (0 KB) – bitte eine gültige Datei hochladen.";
     }
@@ -343,7 +343,7 @@ function NewListingPage() {
           {step === 3 && (
             <div className="space-y-5">
               <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
-              <Field label="Preis in €" hint="0,00 € für kostenlos oder mindestens 0,99 € für Bezahlartikel" required error={errors.price}>
+              <Field label="Preis in €" hint="0,00 € für kostenlos oder mindestens 0,50 € für Bezahlartikel" required error={errors.price}>
                 <input
                   type="number" step="0.01" min="0"
                   value={data.price}

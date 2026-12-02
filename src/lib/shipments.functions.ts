@@ -27,6 +27,8 @@ export type MySale = {
   shipment: { carrier: string; tracking_number: string; status: string } | null;
   report: { reason: string; note: string | null; status: string; created_at: string } | null;
   seller_is_pro: boolean;
+  payout_cents: number | null;
+  platform_fee_cents: number | null;
 };
 
 function parseShippingAddress(value: Json | null): ShippingAddress | null {
@@ -65,7 +67,7 @@ export const fetchMySales = createServerFn({ method: "GET" })
 
     const { data: items, error } = await context.supabase
       .from("order_items")
-      .select("id,order_id,unit_price_cents,shipping_cents,qty,created_at,listings(title,kind)")
+      .select("id,order_id,unit_price_cents,shipping_cents,qty,created_at,payout_cents,platform_fee_cents,listings(title,kind)")
       .eq("seller_id", context.userId)
       .order("created_at", { ascending: false });
     if (error) throw error;
@@ -106,6 +108,8 @@ export const fetchMySales = createServerFn({ method: "GET" })
         const report = (reports ?? []).find((entry) => entry.target_id === item.order_id);
         return {
           order_item_id: item.id,
+          payout_cents: item.payout_cents ?? null,
+          platform_fee_cents: item.platform_fee_cents ?? null,
           order_id: item.order_id,
           listing_title: listing?.title ?? "Unbekannt",
           listing_kind: listing?.kind ?? "",

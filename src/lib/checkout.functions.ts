@@ -24,8 +24,6 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<CheckoutResult> => {
     const secret = process.env["STRIPE_SECRET_KEY"];
-    if (!secret)
-      return { error: "Stripe ist noch nicht verbunden. Bitte den Stripe-Schlüssel hinterlegen." };
     if (data.items.length === 0) return { error: "Dein Warenkorb ist leer." };
     if (!data.waiverAccepted)
       return {
@@ -193,6 +191,8 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         status: "pending",
         discount_code_id: discountCode?.id ?? null,
         discount_cents: discountCents,
+        download_consent_at: new Date().toISOString(),
+        download_consent_version: "2026-12-v1",
       })
       .select("id")
       .single();
@@ -218,6 +218,25 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         .eq("id", orderId);
       if (cancelError) console.error("[checkout] unable to cancel incomplete order", cancelError);
       return { error: "Die Bestellung konnte nicht vorbereitet werden." };
+    }
+
+    // Kostenlose Bestellungen: kein Stripe, direkt freischalten.
+    if (totalCents === 0 && !discountCode) {
+      const { error: freeError } = await supabaseAdmin
+        .from("orders")
+        .update({ status: "paid" })
+        .eq("id", orderId)
+        .eq("status", "pending");
+      if (freeError) {
+        console.error("[checkout] unable to unlock free order", freeError);
+        return { error: "Der kostenlose Download konnte nicht freigeschaltet werden." };
+      }
+      return { url: `${origin}/checkout/erfolg?order=${orderId}` };
+    }
+
+    if (!secret) {
+      await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId).eq("status", "pending");
+      return { error: "Stripe ist noch nicht verbunden. Bitte den Stripe-Schlüssel hinterlegen." };
     }
 
     if (discountCode) {
