@@ -64,18 +64,8 @@ export async function createOffer(input: {
     .single();
   if (error) throw new Error(error.message);
 
-  const offer = data as Offer;
-  await supabase.from("messages").insert({
-    conversation_id: input.conversationId,
-    sender_id: u.user.id,
-    kind: "offer",
-    offer_id: offer.id,
-    body: `Angebot: Gesamtpreis ${(offer.price_cents / 100).toFixed(2)} €${offer.qty > 1 ? ` (${offer.qty} Stück)` : ""}${
-      offer.note ? ` — ${offer.note}` : ""
-    }`,
-  });
-
-  return offer;
+  // The record_offer_event database trigger writes the chat entry for this offer.
+  return data as Offer;
 }
 
 export async function respondToOffer(offerId: string, accept: boolean): Promise<Offer> {
@@ -86,7 +76,7 @@ export async function withdrawOffer(offerId: string): Promise<Offer> {
   return changeOfferState({ data: { offerId, action: "withdraw" } });
 }
 
-const changeOfferState = createServerFn({ method: "POST" })
+export const changeOfferState = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { offerId: string; action: "accept" | "decline" | "withdraw" }) => ({
     offerId: String(data.offerId),
@@ -156,19 +146,6 @@ const changeOfferState = createServerFn({ method: "POST" })
       .select(COLS)
       .maybeSingle();
     if (updateError || !updated) throw new Error("Das Angebot wurde gerade geändert. Bitte aktualisiere den Chat.");
-
-    const body =
-      data.action === "accept"
-        ? `Angebot angenommen: ${updated.qty}× für ${(updated.price_cents / 100).toFixed(2)} €`
-        : data.action === "decline"
-          ? "Angebot abgelehnt"
-          : "Angebot zurückgezogen";
-    const { error: messageError } = await supabaseAdmin.from("messages").insert({
-      conversation_id: updated.conversation_id,
-      sender_id: userId,
-      kind: "text",
-      body,
-    });
-    if (messageError) throw new Error("Das Angebot wurde aktualisiert, aber die Chatnachricht konnte nicht gesendet werden.");
+    // The record_offer_event database trigger writes the status entry into the chat.
     return updated as Offer;
   });

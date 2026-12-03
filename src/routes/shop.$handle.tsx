@@ -69,9 +69,11 @@ function ShopPage() {
   const { profile, listings, rating } = data;
   const initial = (profile.display_name ?? profile.handle ?? "?").slice(0, 1).toUpperCase();
   const highlight = listings.find((l) => l.id === profile.highlight_listing_id);
-  const sections: string[] = Array.isArray(profile.shop_sections) && profile.shop_sections.length > 0
-    ? (profile.shop_sections as string[])
+  const rawSections: string[] = Array.isArray(profile.shop_sections) && profile.shop_sections.length > 0
+    ? (profile.shop_sections as string[]).map((s) => (s === "products" ? "listings" : s))
     : ["highlight", "listings"];
+  // The product grid must always appear, whatever section layout is stored.
+  const sections = [...new Set(rawSections.includes("listings") ? rawSections : [...rawSections, "listings"])];
   const rest = listings.filter((l) => l.id !== highlight?.id);
   const isPro = !!profile.is_pro;
   const theme = parseTheme(profile.shop_theme, isPro);

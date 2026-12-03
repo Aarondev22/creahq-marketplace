@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Truck, Star, MoveLeft, MoveRight, FileDown, Palette } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { createListing, fetchListingForEdit, fetchSellerStatus, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
+import { createListing, fetchListingForEdit, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
 import { fetchMarketplaceSettings } from "@/lib/listings.functions";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
 
@@ -238,12 +238,13 @@ function NewListingPage() {
         const path = `${u.user.id}/${result.id}/${crypto.randomUUID()}-${f.name.replace(/[^\w.-]/g, "_")}`;
         const { error: fErr } = await supabase.storage.from("listing-files").upload(path, f);
         if (fErr) toast.error("Datei konnte nicht hochgeladen werden: " + fErr.message);
-        else await supabase.from("listing_files").insert({
-          listing_id: result.id,
-          seller_id: u.user.id,
-          file_path: path,
-          file_name: f.name,
-        });
+        else {
+          try {
+            await registerListingFile({ data: { listingId: result.id, path, fileName: f.name } });
+          } catch (regErr) {
+            toast.error(regErr instanceof Error ? regErr.message : "Datei konnte nicht gespeichert werden.");
+          }
+        }
       }
       if (result.moderation === "pending") {
         toast.warning("Dein Listing wird kurz von uns geprüft \u2014 danach ist es öffentlich sichtbar.");

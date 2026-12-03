@@ -245,3 +245,58 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
       dailyLimit: isPro ? 10 : 5,
     };
   });
+
+export const registerListingFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { listingId: string; path: string; fileName: string }) => ({
+    listingId: String(d?.listingId ?? ""),
+    path: String(d?.path ?? ""),
+    fileName: String(d?.fileName ?? "").slice(0, 255),
+  }))
+  .handler(async ({ data, context }): Promise<{ sizeBytes: number }> => {
+    const prefix = `${context.userId}/${data.listingId}/`;
+    if (!data.path.startsWith(prefix) || data.path.includes("..")) throw new Error("Ungültiger Dateipfad.");
+    const { data: listing } = await context.supabase
+      .from("listings")
+      .select("id,kind")
+      .eq("id", data.listingId)
+      .eq("seller_id", context.userId)
+      .maybeSingle();
+    if (!listing || listing.kind !== "digital") throw new Error("Produkt nicht gefunden.");
+    const { data: plan } = await context.supabase
+      .from("profiles")
+      .select("is_pro,pro_expires_at")
+      .eq("id", context.userId)
+      .maybeSingle();
+    const isPro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const objectName = data.path.slice(prefix.length);
+    const { data: objects, error: listError } = await supabaseAdmin.storage
+      .from("listing-files")
+      .list(`${context.userId}/${data.listingId}`, { search: objectName, limit: 10 });
+    const object = (objects ?? []).find((o) => o.name === objectName);
+    if (listError || !object) throw new Error("Die hochgeladene Datei wurde nicht gefunden.");
+    const meta = (object.metadata ?? {}) as Record<string, unknown>;
+    const sizeBytes = Math.max(0, Number(meta["size"]) || 0);
+
+    try {
+      validateDigitalFile(
+        { kind: "digital", downloadFileName: data.fileName, downloadFileSize: sizeBytes } as CreateListingInput,
+        isPro,
+      );
+    } catch (error) {
+      await supabaseAdmin.storage.from("listing-files").remove([data.path]);
+      throw error;
+    }
+
+    const { error } = await supabaseAdmin.from("listing_files").insert({
+      listing_id: data.listingId,
+      seller_id: context.userId,
+      file_path: data.path,
+      file_name: data.fileName,
+      size_bytes: sizeBytes,
+    });
+    if (error) throw new Error("Datei konnte nicht gespeichert werden.");
+    return { sizeBytes };
+  });
