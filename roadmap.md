@@ -1,4 +1,12 @@
-# CreaHQ – Gesamtüberarbeitung
+# CreaHQ – Aktueller Auftrag
+- [ ] Letzten Chat-Löschbutton entfernen und Beweissicherung prüfen.
+- [ ] Neukäufe für vom Verkäufer blockierte Käufer sperren.
+- [ ] Rabattierte 0-€-Bestellungen ohne Stripe abschließen.
+- [ ] Euro-Wertgutscheine mit Restguthaben nur im jeweiligen Shop; getrennte Code-Eingaben eindeutig benennen.
+- [ ] Shop-Studio mit großer Leinwand, einklappbarer Leiste und großem Pro-Codeeditor erneuern; Free bleibt Standard-Shop.
+- [ ] Regeln testen und angemeldete Abläufe prüfen.
+
+# Frühere Gesamtüberarbeitung (nicht Teil dieses Auftrags)
 - [ ] Bestehende Datenbank-Reparaturen anwenden; Konto, Chat und Tageslimits korrigieren.
 - [ ] Profilprivilegien, Angebote und unveränderbare Chat-Beweise absichern; Blockieren/Melden und Zurückziehen.
 - [ ] Uploads mit 250 MB Free / 1 GB Pro, Dateiprüfung, unveränderbaren Dateien und Kauf-Snapshots absichern.
@@ -8,4 +16,3 @@
 - [ ] Tests, angemeldete Abläufe, Vorschau und Sicherheitsnachprüfung durchführen.
 - [ ] Externe Voraussetzung: Auszahlungssystem verbinden und Rechtstexte fachlich bestätigen (keine ungeprüften Steuerzusagen).
 
-Emojis bleiben unverändert.

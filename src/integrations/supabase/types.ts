@@ -691,6 +691,7 @@ export type Database = {
           paid_at: string | null
           shipping_address: Json | null
           shipping_cents: number
+          shop_credit_cents: number
           status: Database["public"]["Enums"]["order_status"]
           stripe_session_id: string | null
           total_cents: number
@@ -710,6 +711,7 @@ export type Database = {
           paid_at?: string | null
           shipping_address?: Json | null
           shipping_cents?: number
+          shop_credit_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
           stripe_session_id?: string | null
           total_cents?: number
@@ -728,6 +730,7 @@ export type Database = {
           paid_at?: string | null
           shipping_address?: Json | null
           shipping_cents?: number
+          shop_credit_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
           stripe_session_id?: string | null
           total_cents?: number
@@ -1076,6 +1079,114 @@ export type Database = {
           },
         ]
       }
+      shop_credit_reservations: {
+        Row: {
+          amount_cents: number
+          expires_at: string
+          order_id: string
+          voucher_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          expires_at?: string
+          order_id: string
+          voucher_id: string
+        }
+        Update: {
+          amount_cents?: number
+          expires_at?: string
+          order_id?: string
+          voucher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shop_credit_reservations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shop_credit_reservations_voucher_id_fkey"
+            columns: ["voucher_id"]
+            isOneToOne: false
+            referencedRelation: "shop_vouchers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shop_credit_spends: {
+        Row: {
+          amount_cents: number
+          created_at: string
+          order_id: string
+          voucher_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          created_at?: string
+          order_id: string
+          voucher_id: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string
+          order_id?: string
+          voucher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shop_credit_spends_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shop_credit_spends_voucher_id_fkey"
+            columns: ["voucher_id"]
+            isOneToOne: false
+            referencedRelation: "shop_vouchers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shop_vouchers: {
+        Row: {
+          active: boolean
+          amount_cents: number
+          balance_cents: number
+          buyer_id: string | null
+          code: string
+          created_at: string
+          id: string
+          seller_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          amount_cents: number
+          balance_cents: number
+          buyer_id?: string | null
+          code: string
+          created_at?: string
+          id?: string
+          seller_id: string
+        }
+        Update: {
+          active?: boolean
+          amount_cents?: number
+          balance_cents?: number
+          buyer_id?: string | null
+          code?: string
+          created_at?: string
+          id?: string
+          seller_id?: string
+        }
+        Relationships: []
+      }
       user_blocks: {
         Row: {
           blocked_id: string
@@ -1123,6 +1234,7 @@ export type Database = {
     }
     Functions: {
       chat_allowed: { Args: { _a: string; _b: string }; Returns: boolean }
+      complete_free_checkout: { Args: { _order_id: string }; Returns: boolean }
       consume_discount_code: { Args: { _code_id: string }; Returns: boolean }
       current_user_roles: {
         Args: Record<PropertyKey, never>
@@ -1146,6 +1258,10 @@ export type Database = {
         Returns: boolean
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
+      prepare_shop_credit: {
+        Args: { _code: string; _order_id: string; _use_credit: boolean }
+        Returns: number
+      }
       public_listing_file_info: {
         Args: { _listing_id: string }
         Returns: {
@@ -1168,6 +1284,7 @@ export type Database = {
           success: boolean
         }[]
       }
+      redeem_shop_voucher: { Args: { _code: string }; Returns: boolean }
       release_checkout_order: {
         Args: { _order_id: string; _stripe_session_id: string }
         Returns: boolean

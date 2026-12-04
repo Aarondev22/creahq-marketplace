@@ -1,4 +1,4 @@
-// Eigener Shop-Code (Standard + Pro) und Bausteine (nur Pro). Liegen in profiles.shop_theme.
+// Eigener Shop-Code und Bausteine ausschließlich für aktives Pro. Liegen in profiles.shop_theme.
 
 export type ShopBlock =
   | { type: "heading"; title: string }
@@ -40,6 +40,7 @@ export function parseBlocks(raw: unknown): ShopBlock[] {
 }
 
 export function parseShopCode(raw: unknown, isPro: boolean): ShopCode {
+  if (!isPro) return { mode: "code", html: "", css: "", blocks: [] };
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const mode = isPro && r.mode === "blocks" ? "blocks" : "code";
   return { mode, html: s(r.customHtml, 20000), css: s(r.customCss, 20000), blocks: isPro ? parseBlocks(r.blocks) : [] };

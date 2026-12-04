@@ -113,6 +113,13 @@
       "when": 1796278163312,
       "tag": "0015_listing_file_sizes",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796367550843,
+      "tag": "0016_shop_credit_and_checkout_guards",
+      "breakpoints": true
     }
   ]
 }
