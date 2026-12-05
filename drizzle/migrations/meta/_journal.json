@@ -120,6 +120,13 @@
       "when": 1796367550843,
       "tag": "0016_shop_credit_and_checkout_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796461586629,
+      "tag": "0017_privacy_boundaries_and_moderation",
+      "breakpoints": true
     }
   ]
 }

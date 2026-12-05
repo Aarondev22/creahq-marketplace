@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { validateOfferAction } from "@/lib/security-rules";
 
 export type Offer = {
   id: string;
@@ -80,9 +81,11 @@ export const changeOfferState = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { offerId: string; action: "accept" | "decline" | "withdraw" }) => ({
     offerId: String(data.offerId),
-    action: data.action,
+    action: validateOfferAction(data.action),
   }))
   .handler(async ({ data, context }): Promise<Offer> => {
+    const { data: active, error: activeError } = await context.supabase.rpc("is_account_active");
+    if (activeError || !active) throw new Error("Dein Konto ist derzeit pausiert oder gesperrt.");
     const { data: offer, error: offerError } = await context.supabase
       .from("private_offers")
       .select(COLS)
@@ -111,6 +114,8 @@ export const changeOfferState = createServerFn({ method: "POST" })
     }
 
     const now = new Date();
+    const { data: allowed, error: blockError } = await context.supabase.rpc("chat_allowed", { _a: offer.buyer_id, _b: offer.seller_id });
+    if (blockError || !allowed) throw new Error("Dieser Chat ist gesperrt.");
     if (
       offer.accepted_at ||
       offer.declined_at ||

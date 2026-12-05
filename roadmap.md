@@ -1,4 +1,5 @@
 # CreaHQ – Aktueller Auftrag
+- [ ] Aktueller Folgeauftrag: Checkout und Shop-Guthaben vollständig anbinden, Spotlight neu mischen, konkrete Sicherheitslücken beheben; Rechtstexte und Zahlungs-Livebetrieb bleiben unverändert.
 - [ ] Letzten Chat-Löschbutton entfernen und Beweissicherung prüfen.
 - [ ] Neukäufe für vom Verkäufer blockierte Käufer sperren.
 - [ ] Rabattierte 0-€-Bestellungen ohne Stripe abschließen.

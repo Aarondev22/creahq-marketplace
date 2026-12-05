@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { isProActive } from "@/lib/shopTheme";
+import { canManageRole } from "@/lib/security-rules";
 
 type Ctx = { supabase: SupabaseClient<Database>; userId: string };
 
@@ -225,7 +226,8 @@ export const toggleUserRole = createServerFn({ method: "POST" })
     action: d.action === "remove" ? ("remove" as const) : ("add" as const),
   }))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as Ctx);
+    const roles = await assertAdmin(context as Ctx);
+    if (!["buyer", "seller", "admin", "founder", "beta_tester"].includes(data.role) || !canManageRole(roles, data.role)) throw new Error("Nur Gründer dürfen Admin- oder Gründerrechte verwalten.");
     const me = (context as Ctx).userId;
     if (data.targetUserId === me && data.action === "remove" && (data.role === "admin" || data.role === "founder")) {
       throw new Error("Du kannst dir Admin/Founder nicht selbst entziehen.");
@@ -319,6 +321,7 @@ export const setUserPro = createServerFn({ method: "POST" })
   .inputValidator((d: { userId: string; pro: boolean }) => ({ userId: String(d.userId), pro: Boolean(d.pro) }))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
+    if (data.userId === context.userId) throw new Error("Du kannst deinen eigenen Pro-Status nicht ändern.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("profiles")
@@ -336,6 +339,7 @@ export const setUserVerified = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
+    if (data.userId === context.userId) throw new Error("Du kannst dich nicht selbst verifizieren.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("profiles")
@@ -432,7 +436,8 @@ export const createRedeemCode = createServerFn({ method: "POST" })
     return { code, codeType, maxUses, validDays, durationDays, discountPercent };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as Ctx);
+    const roles = await assertAdmin(context as Ctx);
+    if ((data.codeType === "founder" || data.codeType === "discount") && !roles.includes("founder")) throw new Error("Nur Gründer dürfen Rechte- oder plattformweite Rabattcodes ausstellen.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const code = data.code || `CREAHQ-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     const validUntil = data.validDays === null ? null : new Date(Date.now() + data.validDays * 24 * 60 * 60 * 1000).toISOString();
@@ -444,7 +449,7 @@ export const createRedeemCode = createServerFn({ method: "POST" })
           owner_id: null,
           scope: "global",
           kind: "percent",
-          amount: data.discountPercent!,
+          amount: data.discountPercent ?? 0,
           max_uses: data.maxUses,
           valid_until: validUntil,
         })

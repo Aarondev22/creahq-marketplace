@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { allocateDiscount, requiresPayment, sellerBlocksBuyer } from "@/lib/checkout-rules";
+import { trustedCheckoutOrigin } from "@/lib/security-rules";
 
 export type CheckoutLine = { listing_id: string; qty: number; offer_id?: string };
 
@@ -9,8 +11,9 @@ export type CheckoutResult = { url: string } | { error: string };
 export const createCheckoutSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (d: { items: CheckoutLine[]; waiverAccepted?: boolean; discountCode?: string }) => ({
+    (d: { items: CheckoutLine[]; waiverAccepted?: boolean; discountCode?: string; useShopCredit?: boolean }) => ({
       waiverAccepted: d?.waiverAccepted === true,
+      useShopCredit: d?.useShopCredit === true,
       discountCode: String(d?.discountCode ?? "")
         .trim()
         .toUpperCase()
@@ -47,10 +50,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
     let origin: string;
     try {
-      origin = new URL(getRequest().url).origin;
-      if (new URL(origin).protocol !== "https:" && new URL(origin).hostname !== "localhost") {
-        return { error: "Der Bezahlvorgang konnte nicht sicher gestartet werden." };
-      }
+      origin = trustedCheckoutOrigin(getRequest().url);
     } catch {
       return { error: "Der Bezahlvorgang konnte nicht sicher gestartet werden." };
     }
@@ -64,7 +64,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         "id",
         data.items.map((i) => i.listing_id),
       );
-    if (error) return { error: error.message };
+    if (error) return { error: "Produkte konnten nicht geladen werden." };
 
     const available = (listings ?? []).filter(
       (listing) => listing.status === "published" && listing.moderation_status === "approved",
@@ -91,6 +91,15 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         error: "Produkte mit unterschiedlichen Währungen können nicht gemeinsam bezahlt werden.",
       };
     }
+
+    if (new Set(lines.map(line => line.listing.id)).size !== lines.length || lines.some(line => !Number.isInteger(line.item.qty) || (line.listing.kind === "digital" && line.item.qty !== 1))) {
+      return { error: "Digitale Produkte können nur einmal pro Bestellung gekauft werden." };
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const sellerIds = [...new Set(lines.map(line => line.listing.seller_id))];
+    const { data: blocks, error: blocksError } = await supabaseAdmin.from("user_blocks").select("blocker_id,blocked_id").eq("blocked_id", userId).in("blocker_id", sellerIds);
+    if (blocksError) return { error: "Die Kauferlaubnis konnte nicht geprüft werden." };
+    if (sellerBlocksBuyer(blocks ?? [], sellerIds, userId)) return { error: "Ein oder mehrere Verkäufer in deinem Warenkorb akzeptieren keine Bestellungen von deinem Konto." };
 
     const offerIds = lines
       .map((line) => line.item.offer_id)
@@ -126,7 +135,6 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       }
     }
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const originalProductsTotalCents = lines.reduce(
       (sum, line) => sum + line.listing.price_cents * line.item.qty,
       0,
@@ -140,36 +148,32 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     }));
     const shippingCents = shippingByLine.reduce((sum, line) => sum + line.shippingCents, 0);
     let discountCode: { id: string; amount: number } | null = null;
+    let voucherCode = "";
     if (data.discountCode) {
-      if (!/^[A-Z0-9-]{3,40}$/.test(data.discountCode))
-        return { error: "Der Rabattcode ist ungültig." };
+      if (!/^[A-Z0-9-]{3,40}$/.test(data.discountCode)) return { error: "Der Code ist ungültig." };
       const now = new Date().toISOString();
-      const { data: foundCode, error: discountError } = await supabaseAdmin
-        .from("discount_codes")
-        .select("id,amount,kind")
-        .eq("code", data.discountCode)
-        .eq("active", true)
-        .is("owner_id", null)
-        .eq("scope", "global")
-        .lte("valid_from", now)
-        .or(`valid_until.is.null,valid_until.gt.${now}`)
-        .maybeSingle();
-      if (discountError) return { error: "Der Rabattcode konnte nicht geprüft werden." };
-      if (
-        !foundCode ||
-        foundCode.kind !== "percent" ||
-        !Number.isInteger(foundCode.amount) ||
-        foundCode.amount < 1 ||
-        foundCode.amount > 90
-      ) {
-        return { error: "Der Rabattcode ist ungültig oder abgelaufen." };
-      }
-      discountCode = { id: foundCode.id, amount: foundCode.amount };
-      for (const line of lines) {
-        line.listing = {
-          ...line.listing,
-          price_cents: Math.floor((line.listing.price_cents * (100 - discountCode.amount)) / 100),
-        };
+      const { data: foundCode, error: discountError } = await supabaseAdmin.from("discount_codes")
+        .select("id,amount,kind,owner_id,scope").eq("code", data.discountCode).eq("active", true)
+        .lte("valid_from", now).or(`valid_until.is.null,valid_until.gt.${now}`).maybeSingle();
+      if (discountError) return { error: "Der Code konnte nicht geprüft werden." };
+      if (!foundCode) {
+        // The transactional credit function validates existence, ownership and available balance.
+        voucherCode = data.discountCode;
+      } else {
+        if ((foundCode.kind !== "percent" && foundCode.kind !== "fixed") || foundCode.amount < 1 ||
+          (foundCode.kind === "percent" && foundCode.amount > 100) ||
+          !["global", "shop"].includes(foundCode.scope) || (foundCode.scope === "shop" && !foundCode.owner_id)) return { error: "Der Rabattcode ist ungültig oder abgelaufen." };
+        if (foundCode.scope === "shop" && !sellerIds.includes(foundCode.owner_id ?? "")) return { error: "Dieser Code gilt nur im ausstellenden Shop." };
+        let eligibleSellers = sellerIds;
+        if (foundCode.scope === "global") {
+          const { data: participants, error: participantError } = await supabaseAdmin.from("profiles").select("id").in("id", sellerIds).eq("campaign_opt_in", true);
+          if (participantError) return { error: "Die Aktion konnte nicht geprüft werden." };
+          eligibleSellers = (participants ?? []).map(p => p.id);
+          if (!eligibleSellers.length) return { error: "Die Shops im Warenkorb nehmen an dieser Aktion nicht teil." };
+        }
+        const discounts = allocateDiscount(lines.map(line => ({ seller_id: line.listing.seller_id, total: eligibleSellers.includes(line.listing.seller_id) ? line.listing.price_cents * line.item.qty : 0 })), foundCode.kind, foundCode.amount, foundCode.owner_id);
+        discountCode = { id: foundCode.id, amount: foundCode.amount };
+        lines.forEach((line, index) => { line.listing = { ...line.listing, price_cents: line.listing.price_cents - Math.floor((discounts[index] ?? 0) / line.item.qty) }; });
       }
     }
 
@@ -177,9 +181,11 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       (sum, line) => sum + line.listing.price_cents * line.item.qty,
       0,
     );
-    const totalCents = productsTotalCents + shippingCents;
+    let totalCents = productsTotalCents + shippingCents;
     const discountCents = originalProductsTotalCents - productsTotalCents;
-    const currency = (lines[0]!.listing.currency || "eur").toLowerCase();
+    const firstLine = lines[0];
+    if (!firstLine) return { error: "Dein Warenkorb ist leer." };
+    const currency = (firstLine.listing.currency || "eur").toLowerCase();
 
     const { data: order, error: orderError } = await supabase
       .from("orders")
@@ -197,7 +203,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (orderError || !order)
-      return { error: orderError?.message ?? "Bestellung konnte nicht angelegt werden." };
+      return { error: "Bestellung konnte nicht angelegt werden." };
     const orderId = order.id;
 
     const { error: itemsError } = await supabaseAdmin.from("order_items").insert(
@@ -220,23 +226,22 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       return { error: "Die Bestellung konnte nicht vorbereitet werden." };
     }
 
-    // Kostenlose Bestellungen: kein Stripe, direkt freischalten.
-    if (totalCents === 0 && !discountCode) {
-      const { error: freeError } = await supabaseAdmin
-        .from("orders")
-        .update({ status: "paid" })
-        .eq("id", orderId)
-        .eq("status", "pending");
-      if (freeError) {
-        console.error("[checkout] unable to unlock free order", freeError);
-        return { error: "Der kostenlose Download konnte nicht freigeschaltet werden." };
+    if (voucherCode || data.useShopCredit) {
+      const { error: creditError } = await supabaseAdmin.rpc("prepare_shop_credit", { _order_id: orderId, _code: voucherCode, _use_credit: data.useShopCredit });
+      if (creditError) {
+        await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId);
+        return { error: "Das Shop-Guthaben ist ungültig, reserviert oder gilt nicht für diesen Warenkorb." };
       }
-      return { url: `${origin}/checkout/erfolg?order=${orderId}` };
-    }
-
-    if (!secret) {
-      await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId).eq("status", "pending");
-      return { error: "Stripe ist noch nicht verbunden. Bitte den Stripe-Schlüssel hinterlegen." };
+      const { data: preparedItems, error: preparedError } = await supabaseAdmin.from("order_items").select("listing_id,unit_price_cents").eq("order_id", orderId);
+      if (preparedError || !preparedItems) {
+        await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId);
+        return { error: "Das Guthaben konnte nicht berechnet werden." };
+      }
+      for (const line of lines) {
+        const prepared = preparedItems.find(item => item.listing_id === line.listing.id);
+        if (prepared) line.listing = { ...line.listing, price_cents: prepared.unit_price_cents };
+      }
+      totalCents = lines.reduce((sum, line) => sum + line.listing.price_cents * line.item.qty, shippingCents);
     }
 
     if (discountCode) {
@@ -263,6 +268,20 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
             "Der Rabattcode wurde inzwischen aufgebraucht oder ist abgelaufen. Bitte versuche es erneut.",
         };
       }
+    }
+
+    if (!requiresPayment(totalCents)) {
+      const { data: completed, error: freeError } = await supabaseAdmin.rpc("complete_free_checkout", { _order_id: orderId });
+      if (freeError || !completed) {
+        await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId);
+        return { error: "Der kostenlose Kauf konnte nicht freigeschaltet werden." };
+      }
+      return { url: `${origin}/checkout/erfolg?order=${orderId}` };
+    }
+    if (!secret || totalCents < 50) {
+      await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId);
+      await supabaseAdmin.from("discount_code_reservations").delete().eq("order_id", orderId);
+      return { error: !secret ? "Zahlungen sind derzeit noch nicht verfügbar." : "Der verbleibende Zahlbetrag muss mindestens 0,50 € betragen. Bitte passe den Warenkorb an." };
     }
 
     const { default: Stripe } = await import("stripe");
@@ -297,6 +316,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     try {
       const session = await stripe.checkout.sessions.create({
         mode: "payment",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
         client_reference_id: orderId,
         metadata: {
           order_id: orderId,
@@ -304,7 +324,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
           ...(discountCode ? { discount_code_id: discountCode.id } : {}),
         },
         line_items: [
-          ...lines.map((line) => ({
+          ...lines.filter(line => line.listing.price_cents > 0).map((line) => ({
             quantity: line.item.qty,
             price_data: {
               currency,

@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { applyProSpotlight, isProActive } from "@/lib/shopTheme";
 import { shippingTotalCents } from "@/lib/shipping";
+import { mixSpotlight } from "@/lib/spotlight";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -161,7 +162,7 @@ export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Pr
 });
 
 export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const supabaseAdmin = serverPublic();
   const { data: pros, error: profilesError } = await supabaseAdmin
     .from("profiles")
     .select("id,is_pro,pro_expires_at")
@@ -181,26 +182,7 @@ export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
-  const bySeller = new Map<string, ListingCard[]>();
-  for (const rawListing of data ?? []) {
-    const listing = rawListing as ListingCard;
-    const creatorListings = bySeller.get(listing.seller_id) ?? [];
-    creatorListings.push(listing);
-    bySeller.set(listing.seller_id, creatorListings);
-  }
-
-  const rotation = Math.floor(Date.now() / (3 * 60 * 60 * 1000));
-  const offset = rotation % proIds.length;
-  const rotatedProIds = [...proIds.slice(offset), ...proIds.slice(0, offset)].filter((id) => bySeller.has(id));
-  const spotlight: ListingCard[] = [];
-  while (spotlight.length < 10 && rotatedProIds.some((id) => bySeller.get(id)!.length > 0)) {
-    for (const id of rotatedProIds) {
-      const listing = bySeller.get(id)?.shift();
-      if (listing) spotlight.push(listing);
-      if (spotlight.length === 10) break;
-    }
-  }
-  return spotlight;
+  return mixSpotlight((data ?? []) as ListingCard[]);
 });
 
 export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {

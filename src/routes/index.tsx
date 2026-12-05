@@ -8,7 +8,7 @@ import { fetchTopWeek, fetchFresh, fetchProSpotlight, fetchHiddenGems } from "@/
 
 const topQuery = queryOptions({ queryKey: ["top-week"], queryFn: () => fetchTopWeek() });
 const freshQuery = queryOptions({ queryKey: ["fresh"], queryFn: () => fetchFresh() });
-const proQuery = queryOptions({ queryKey: ["pro-spotlight"], queryFn: () => fetchProSpotlight(), staleTime: 3 * 60 * 60 * 1000 });
+const proQuery = queryOptions({ queryKey: ["pro-spotlight"], queryFn: () => fetchProSpotlight(), staleTime: 0, refetchOnMount: "always", refetchInterval: 60 * 1000 });
 const gemsQuery = queryOptions({ queryKey: ["hidden-gems"], queryFn: () => fetchHiddenGems() });
 
 export const Route = createFileRoute("/")({
