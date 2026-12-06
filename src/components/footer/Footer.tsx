@@ -48,7 +48,7 @@ export function Footer() {
       <div className="relative mx-auto grid w-full max-w-[1920px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.2fr_2.5fr_1fr] lg:px-10 xl:px-12">
         <div>
           <Logo />
-          <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground sm:text-base">
             CreaHQ ist der Marktplatz für Sachen, die Creator selbst gemacht haben — digital, sofort, mit Charakter.
           </p>
           <div className="mt-5 flex gap-2">
@@ -63,11 +63,11 @@ export function Footer() {
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
           {columns.map((col) => (
             <div key={col.title}>
-              <div className="mb-3 text-xs font-bold uppercase tracking-widest text-brand">{col.title}</div>
+              <div className="mb-3 text-sm font-bold uppercase tracking-widest text-brand">{col.title}</div>
               <ul className="space-y-2">
                 {col.items.map((l) => (
                   <li key={l.label}>
-                    <Link to={l.to} search={l.search as never} className="text-sm text-muted-foreground transition-colors hover:text-brand-ink">
+                    <Link to={l.to} search={l.search as never} className="text-base text-muted-foreground transition-colors hover:text-brand-ink">
                       {l.label}
                     </Link>
                   </li>
@@ -78,11 +78,11 @@ export function Footer() {
         </div>
 
         <div>
-          <div className="mb-3 text-xs font-bold uppercase tracking-widest text-brand">Rechtliches</div>
+          <div className="mb-3 text-sm font-bold uppercase tracking-widest text-brand">Rechtliches</div>
           <ul className="space-y-2">
             {legal.map((l) => (
               <li key={l.label}>
-                <Link to={l.to} className="text-sm text-muted-foreground transition-colors hover:text-brand-ink">
+                <Link to={l.to} className="text-base text-muted-foreground transition-colors hover:text-brand-ink">
                   {l.label}
                 </Link>
               </li>
@@ -92,7 +92,7 @@ export function Footer() {
       </div>
 
       <div className="border-t border-border">
-        <div className="mx-auto flex w-full max-w-[1920px] flex-col items-start justify-between gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:px-6 lg:px-10 xl:px-12">
+        <div className="mx-auto flex w-full max-w-[1920px] flex-col items-start justify-between gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:px-6 sm:text-sm lg:px-10 xl:px-12">
           <div>© {new Date().getFullYear()} CreaHQ. Sorgfältig für Creator entwickelt.</div>
           <div>Made for Creators. Powered by Coffee.</div>
         </div>

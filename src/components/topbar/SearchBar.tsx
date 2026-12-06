@@ -62,7 +62,7 @@ export function SearchBar() {
           event.preventDefault();
           search(q);
         }}
-        className="group relative flex h-11 w-full items-center gap-2 rounded-full border border-border bg-card pl-4 pr-1 shadow-sm transition-all focus-within:border-brand focus-within:brand-glow"
+        className="group relative flex h-12 w-full items-center gap-2 rounded-full border border-border bg-card pl-4 pr-1 shadow-sm transition-all focus-within:border-brand focus-within:brand-glow"
       >
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
         <input
@@ -76,7 +76,7 @@ export function SearchBar() {
           aria-label="Produkte und Kategorien suchen"
           aria-expanded={open}
           aria-controls="search-suggestions"
-          className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
         />
       </form>
 

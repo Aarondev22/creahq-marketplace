@@ -4,17 +4,17 @@ import type { ListingCard as TListing } from "@/lib/listings.functions";
 
 export function ListingCard({ l }: { l: TListing }) {
   return (
-    <motion.div whileHover={{ y: -4 }} className="w-full shrink-0 snap-start sm:w-56">
+    <motion.div whileHover={{ y: -4 }} className="w-full shrink-0 snap-start sm:w-64 lg:w-72">
       <Link to="/listing/$id" params={{ id: l.id }} className="block w-full overflow-hidden rounded-2xl border border-border/80 bg-card/95 shadow-[0_12px_32px_-28px_color-mix(in_oklab,var(--brand-ink)_45%,transparent)] transition-shadow hover:shadow-lg">
         <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft via-card to-surface-warm">
           {l.cover_url && <img src={l.cover_url} alt={l.title} className="h-full w-full object-cover" loading="lazy" />}
         </div>
-        <div className="p-3">
-          {l.category && <span className="text-[10px] font-bold uppercase tracking-widest text-brand">{l.category}</span>}
-          <h3 className="mt-0.5 line-clamp-2 font-display text-sm font-bold text-brand-ink">{l.title}</h3>
-          <div className="mt-2 flex items-center justify-between">
-            <span className="rounded-lg bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{(l.price_cents/100).toFixed(2)} €</span>
-            <span className="text-[10px] text-muted-foreground">{l.kind === "digital" ? "Digital" : "Physisch"}</span>
+        <div className="p-4">
+          {l.category && <span className="text-xs font-bold uppercase tracking-widest text-brand">{l.category}</span>}
+          <h3 className="mt-1 line-clamp-2 font-display text-base font-bold text-brand-ink sm:text-lg">{l.title}</h3>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <span className="rounded-lg bg-brand/10 px-2.5 py-1 text-sm font-bold text-brand">{(l.price_cents/100).toFixed(2)} €</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{l.kind === "digital" ? "Digital" : "Physisch"}</span>
           </div>
         </div>
       </Link>
