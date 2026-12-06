@@ -9,7 +9,7 @@ import { PageShell } from "@/components/PageShell";
 export const Route = createFileRoute("/redeem")({
   head: () => ({
     meta: [
-      { title: "Gutschein- oder Aktionscode einlösen — CreaHQ" },
+      { title: "CreaHQ Plattform- & Pro-Aktionscodes — CreaHQ" },
       { name: "description", content: "Gib deinen Aktions-, Partner- oder Einlöse-Code ein" },
     ],
   }),
@@ -46,12 +46,17 @@ function RedeemPage() {
   }
 
   return (
-    <PageShell title="Gutschein- oder Aktionscode einlösen" lead="Gib deinen Aktions-, Partner- oder Einlöse-Code ein">
+    <PageShell title="CreaHQ Plattform- & Pro-Aktionscodes" lead="Löse Plattform-Aktionscodes ein, zum Beispiel für Founder-Status oder kostenlose Pro-Monate.">
       <div className="mx-auto max-w-lg">
+        <div className="mb-4 rounded-2xl border border-border bg-brand-soft/50 p-4 text-sm text-brand-ink">
+          Du hast einen Rabattcode für einen bestimmten Shop? Den kannst du direkt im{" "}
+          <Link to="/warenkorb" className="font-bold text-brand hover:underline">Warenkorb</Link>{" "}
+          bei der Bestellung einlösen.
+        </div>
         <form onSubmit={submit} className="rounded-3xl border border-border bg-card p-8 shadow-sm">
           <Sparkles className="h-6 w-6 text-brand" />
-          <h2 className="mt-3 font-display text-2xl font-black text-brand-ink">Hast du einen Code?</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Gib deinen Aktions-, Partner- oder Einlöse-Code ein.</p>
+          <h2 className="mt-3 font-display text-2xl font-black text-brand-ink">Plattform-Code einlösen</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Diese Seite ist für CreaHQ- und Pro-Aktionscodes, nicht für Shop-Rabatte.</p>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}

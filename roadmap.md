@@ -16,4 +16,3 @@
 - [ ] Shop-Codezugang, Pro-Schutz, Rabatte, Haus-Symbol und Benachrichtigungen prüfen.
 - [ ] Tests, angemeldete Abläufe, Vorschau und Sicherheitsnachprüfung durchführen.
 - [ ] Externe Voraussetzung: Auszahlungssystem verbinden und Rechtstexte fachlich bestätigen (keine ungeprüften Steuerzusagen).
-

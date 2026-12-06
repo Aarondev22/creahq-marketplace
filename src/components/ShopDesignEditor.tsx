@@ -53,7 +53,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [device, setDevice] = useState<"phone" | "desktop">("desktop");
-  const [paletteOpen, setPaletteOpen] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -130,7 +130,8 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
     </header>
     {error ? <p role="alert" className="p-6 text-destructive">{error}</p> : !previewData ? <div className="flex flex-1 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div> :
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
-      {isPro && paletteOpen && <aside aria-label="Shop-Werkzeuge" className={`absolute inset-y-0 left-0 z-10 flex max-w-full flex-col border-r border-border bg-card shadow lg:static lg:shrink-0 ${tab === "code" ? "w-[min(32rem,85vw)] lg:w-[36%]" : "w-80"}`}>
+      {isPro && paletteOpen && <button type="button" aria-label="Werkzeugmenü schließen" onClick={() => setPaletteOpen(false)} className="absolute inset-0 z-10 bg-black/30 lg:hidden" />}
+      {isPro && paletteOpen && <aside aria-label="Shop-Werkzeuge" className={`absolute inset-y-0 left-0 z-20 flex max-w-full flex-col border-r border-border bg-card shadow lg:static lg:shrink-0 ${tab === "code" ? "w-[min(32rem,85vw)] lg:w-[36%]" : "w-80"}`}>
         <div className="flex shrink-0 gap-1 border-b border-border p-2">
           <Button variant={tab === "blocks" ? "secondary" : "ghost"} onClick={() => { setTab("blocks"); setMode("blocks"); change(); }}><Puzzle />Bausteine</Button>
           <Button variant={tab === "code" ? "secondary" : "ghost"} onClick={() => { setTab("code"); setMode("code"); change(); }}><Code2 />Code</Button>

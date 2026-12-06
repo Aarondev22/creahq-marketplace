@@ -249,7 +249,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       {l.status === "draft" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">Pausiert</span>}
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="mt-2 flex flex-wrap gap-2">
                     {l.status === "draft" && (
                       <Action
                         label="Online stellen"

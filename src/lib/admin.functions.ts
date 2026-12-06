@@ -220,15 +220,28 @@ export const clearUserPause = createServerFn({ method: "POST" })
 
 export const toggleUserRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { targetUserId: string; role: string; action: "add" | "remove" }) => ({
-    targetUserId: String(d.targetUserId),
-    role: String(d.role),
-    action: d.action === "remove" ? ("remove" as const) : ("add" as const),
-  }))
+  .inputValidator((d: { targetUserId: string; role: string; action: "add" | "remove" }) => {
+    const allowedRoles = ["buyer", "seller", "admin", "founder", "beta_tester"] as const;
+    if (!allowedRoles.includes(d.role as (typeof allowedRoles)[number])) throw new Error("Ungültige Rolle.");
+    if (d.action !== "add" && d.action !== "remove") throw new Error("Ungültige Aktion.");
+    return {
+      targetUserId: String(d.targetUserId),
+      role: d.role as (typeof allowedRoles)[number],
+      action: d.action,
+    };
+  })
   .handler(async ({ data, context }) => {
-    const roles = await assertAdmin(context as Ctx);
-    if (!["buyer", "seller", "admin", "founder", "beta_tester"].includes(data.role) || !canManageRole(roles, data.role)) throw new Error("Nur Gründer dürfen Admin- oder Gründerrechte verwalten.");
+    const callerRoles = await assertAdmin(context as Ctx);
+    if (
+      !["buyer", "seller", "admin", "founder", "beta_tester"].includes(data.role) ||
+      !canManageRole(callerRoles, data.role)
+    ) {
+      throw new Error("Du darfst diese Rolle nicht verwalten.");
+    }
     const me = (context as Ctx).userId;
+    if (data.role === "founder" && !callerRoles.includes("founder")) {
+      throw new Error("Nur Founder dürfen Founder-Rollen vergeben oder entziehen.");
+    }
     if (data.targetUserId === me && data.action === "remove" && (data.role === "admin" || data.role === "founder")) {
       throw new Error("Du kannst dir Admin/Founder nicht selbst entziehen.");
     }
@@ -236,14 +249,14 @@ export const toggleUserRole = createServerFn({ method: "POST" })
     if (data.action === "add") {
       const { error } = await supabaseAdmin
         .from("user_roles")
-        .upsert({ user_id: data.targetUserId, role: data.role as never }, { onConflict: "user_id,role" });
+        .upsert({ user_id: data.targetUserId, role: data.role }, { onConflict: "user_id,role" });
       if (error) throw new Error(error.message);
     } else {
       const { error } = await supabaseAdmin
         .from("user_roles")
         .delete()
         .eq("user_id", data.targetUserId)
-        .eq("role", data.role as never);
+        .eq("role", data.role);
       if (error) throw new Error(error.message);
     }
     return { ok: true };
@@ -436,8 +449,13 @@ export const createRedeemCode = createServerFn({ method: "POST" })
     return { code, codeType, maxUses, validDays, durationDays, discountPercent };
   })
   .handler(async ({ data, context }) => {
-    const roles = await assertAdmin(context as Ctx);
-    if ((data.codeType === "founder" || data.codeType === "discount") && !roles.includes("founder")) throw new Error("Nur Gründer dürfen Rechte- oder plattformweite Rabattcodes ausstellen.");
+    const callerRoles = await assertAdmin(context as Ctx);
+    if (data.codeType === "founder" && !callerRoles.includes("founder")) {
+      throw new Error("Nur Founder dürfen Founder-Einlösecodes erstellen.");
+    }
+    if (data.codeType === "discount" && !callerRoles.includes("founder")) {
+      throw new Error("Nur Founder dürfen plattformweite Rabattcodes erstellen.");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const code = data.code || `CREAHQ-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     const validUntil = data.validDays === null ? null : new Date(Date.now() + data.validDays * 24 * 60 * 60 * 1000).toISOString();

@@ -1,4 +1,4 @@
-import { feeCents, feeRate, sellerPayoutCents } from "@/lib/fees";
+import { feeForSale } from "@/lib/fees";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
@@ -43,7 +43,7 @@ type WizardData = {
   condition: string;
   stock: string;
   files: File[];
-  downloadFile: File | null;
+  downloadFiles: File[];
   shippingCarrier: (typeof CARRIERS)[number];
   processingTime: (typeof PROCESSING_TIMES)[number];
   acceptedRules: boolean;
@@ -62,15 +62,15 @@ function NewListingPage() {
   const [data, setData] = useState<WizardData>({
     title: "", description: "", category: "", price: "9.00", kind: "digital",
     shippingMode: "digital", shippingPrice: "0",
-    location: "", condition: "neu", stock: "", files: [], downloadFile: null,
+    location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
   });
   const [physicalEnabled, setPhysicalEnabled] = useState(false);
-  const [sellerStatus, setSellerStatus] = useState<{ email: string | null; emailConfirmed: boolean; todayCount: number; dailyLimit: number; isPro: boolean } | null>(null);
+  const [sellerStatus, setSellerStatus] = useState<{ email: string | null; emailConfirmed: boolean; todayCount: number; dailyLimit: number; isPro: boolean; salesThisMonth: number } | null>(null);
   const [sellerStatusError, setSellerStatusError] = useState(false);
   const [resending, setResending] = useState(false);
   const [existingImages, setExistingImages] = useState<string[]>([]);
-  const [existingDownload, setExistingDownload] = useState(false);
+  const [existingDownloadFiles, setExistingDownloadFiles] = useState<{ id: string; file_name: string; size_bytes: number | null }[]>([]);
   const [loadingEdit, setLoadingEdit] = useState(!!editId);
 
   useEffect(() => {
@@ -110,7 +110,7 @@ function NewListingPage() {
           processingTime: PROCESSING_TIMES.includes(listing.processing_time as (typeof PROCESSING_TIMES)[number]) ? listing.processing_time as WizardData["processingTime"] : PROCESSING_TIMES[0],
         }));
         setExistingImages(listing.images);
-        setExistingDownload(listing.has_download);
+        setExistingDownloadFiles(listing.files);
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Listing konnte nicht geladen werden."))
       .finally(() => active && setLoadingEdit(false));
@@ -148,9 +148,9 @@ function NewListingPage() {
     if (target > 3) {
       const p = parseFloat(data.price.replace(",", "."));
       if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
-      else if (p > 0 && p < 0.5) e.price = "Mindestpreis für Bezahlartikel ist 0,50 € oder genau 0,00 €.";
-      if (data.kind === "digital" && !data.downloadFile && !existingDownload) e.file = "Bitte die Datei hochladen, die Käufer herunterladen.";
-      else if (data.kind === "digital" && data.downloadFile?.size === 0) e.file = "Die Datei ist leer (0 KB) – bitte eine gültige Datei hochladen.";
+      else if (p > 0 && p < 0.99) e.price = "Mindestpreis für Bezahlartikel ist 0,99 € oder genau 0,00 €.";
+      if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) e.file = "Bitte mindestens eine Datei hochladen, die Käufer herunterladen.";
+      else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -171,19 +171,19 @@ function NewListingPage() {
 
   async function submit() {
     if (!validate(TOTAL_STEPS + 1)) { setStep(editId ? 2 : 1); return; }
-    if (data.downloadFile) {
-      const extension = data.downloadFile.name.toLowerCase().split(".").pop() ?? "";
+    for (const file of data.downloadFiles) {
+      const extension = file.name.toLowerCase().split(".").pop() ?? "";
       if (BLOCKED_DANGEROUS_EXTENSIONS.has(extension)) {
         toast.error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
         return;
       }
       if (!ALLOWED_DIGITAL_EXTENSIONS.has(extension)) {
-        toast.error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
+        toast.error(`Dateityp nicht erlaubt: ${file.name}`);
         return;
       }
       const limit = sellerStatus?.isPro ? 1024 * 1024 * 1024 : 250 * 1024 * 1024;
-      if (data.downloadFile.size > limit) {
-        toast.error(sellerStatus?.isPro ? "Pro-Dateien dürfen maximal 1 GB groß sein." : "Kostenlose Accounts dürfen Dateien bis 250 MB hochladen.");
+      if (file.size > limit) {
+        toast.error(sellerStatus?.isPro ? `Pro-Dateien dürfen maximal 1 GB groß sein: ${file.name}` : `Kostenlose Accounts dürfen Dateien bis 250 MB hochladen: ${file.name}`);
         return;
       }
     }
@@ -227,22 +227,23 @@ function NewListingPage() {
           acceptedRules: data.acceptedRules,
           shippingCarrier: data.shippingCarrier,
           processingTime: data.processingTime,
-          downloadFileName: data.downloadFile?.name,
-          downloadFileSize: data.downloadFile?.size,
+          downloadFiles: data.downloadFiles.map(({ name, size }) => ({ name, size })),
         };
       const result = editId
         ? await updateListing({ data: { ...listingData, id: editId } })
         : await createListing({ data: listingData });
-      if (data.kind === "digital" && data.downloadFile) {
-        const f = data.downloadFile;
-        const path = `${u.user.id}/${result.id}/${crypto.randomUUID()}-${f.name.replace(/[^\w.-]/g, "_")}`;
-        const { error: fErr } = await supabase.storage.from("listing-files").upload(path, f);
-        if (fErr) toast.error("Datei konnte nicht hochgeladen werden: " + fErr.message);
-        else {
+      if (data.kind === "digital") {
+        for (const f of data.downloadFiles) {
+          const path = `${u.user.id}/${result.id}/${crypto.randomUUID()}-${f.name.replace(/[^\w.-]/g, "_")}`;
+          const { error: fErr } = await supabase.storage.from("listing-files").upload(path, f);
+          if (fErr) throw new Error(`Datei ${f.name} konnte nicht hochgeladen werden: ${fErr.message}`);
           try {
-            await registerListingFile({ data: { listingId: result.id, path, fileName: f.name } });
-          } catch (regErr) {
-            toast.error(regErr instanceof Error ? regErr.message : "Datei konnte nicht gespeichert werden.");
+            await registerListingFile({
+              data: { listingId: result.id, path, fileName: f.name },
+            });
+          } catch (error) {
+            await supabase.storage.from("listing-files").remove([path]);
+            throw error;
           }
         }
       }
@@ -364,9 +365,12 @@ function NewListingPage() {
                 }
                 const isPro = sellerStatus.isPro;
                 const feeKind = data.kind === "digital" ? "digital" : "physical";
-                const rate = feeRate(feeKind, 0, isPro);
-                const platformFee = feeCents(c, isPro, feeKind);
-                const sellerPayout = sellerPayoutCents(c, isPro, feeKind);
+                const { feeRate: rate, feeCents: platformFee, payoutCents: sellerPayout } = feeForSale({
+                  kind: feeKind,
+                  priceCents: c,
+                  salesThisMonth: sellerStatus.salesThisMonth,
+                  isPro,
+                });
                 return (
                   <div className="space-y-2 rounded-2xl border border-border bg-card p-4 text-sm text-brand-ink">
                     <p>
@@ -375,7 +379,7 @@ function NewListingPage() {
                       Dein Auszahlungsanteil: <b className="text-brand">{(sellerPayout / 100).toFixed(2)} €</b>
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Diese Vorschau zeigt die Startprovision; mögliche monatliche Staffelrabatte sind nicht eingerechnet. Der angezeigte Auszahlungsbetrag wird erst nach Abschluss der 10-Tage-Treuhandfrist und Auszahlung verfügbar.
+                      Deine {sellerStatus.salesThisMonth} bezahlten Verkäufe in diesem Monat sind in der Staffel berücksichtigt. Der angezeigte Auszahlungsbetrag wird erst nach Abschluss der 10-Tage-Treuhandfrist und Auszahlung verfügbar.
                     </p>
                   </div>
                 );
@@ -386,15 +390,41 @@ function NewListingPage() {
                   <p className="rounded-2xl bg-brand-soft/60 p-4 text-sm text-brand-ink">
                     Digitale Produkte brauchen keinen Versand — Käufer laden die Datei direkt nach dem Kauf herunter.
                   </p>
-                  <Field label="Datei zum Herunterladen (PDF, ZIP, Bild …)" required error={errors.file}>
+                  <Field label="Dateien zum Herunterladen (PDF, ZIP, Bild …)" required error={errors.file}>
+                    {existingDownloadFiles.length > 0 && (
+                      <div className="mb-3 rounded-2xl border border-border bg-card p-4 text-sm">
+                        <p className="mb-2 font-semibold text-brand-ink">🔒 Bereits hochgeladene Dateien bleiben zum Käuferschutz erhalten</p>
+                        <ul className="space-y-1 text-muted-foreground">
+                          {existingDownloadFiles.map((file) => (
+                            <li key={file.id} className="flex flex-wrap justify-between gap-2">
+                              <span>{file.file_name}</span>
+                              <span>{file.size_bytes ? `${(file.size_bytes / (1024 * 1024)).toFixed(1)} MB` : "Größe nicht hinterlegt"}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     <label className="flex min-h-14 cursor-pointer items-center justify-center rounded-2xl border-2 border-dashed border-brand/40 bg-surface px-4 text-sm font-bold text-brand hover:bg-brand-soft/40">
-                      {data.downloadFile ? data.downloadFile.name : existingDownload ? "Vorhandene Datei bleibt erhalten" : <><FileDown className="mr-2 inline h-4 w-4" /> Datei auswählen</>}
-                      <input type="file" className="hidden" onChange={(e) => {
-                        const f = e.target.files?.[0] ?? null;
-                        if (f && f.size === 0) { toast.error("Die Datei ist leer (0 KB) – bitte eine gültige Datei hochladen."); return; }
-                        update("downloadFile", f);
+                      <><FileDown className="mr-2 inline h-4 w-4" /> + Weitere Datei zum Bundle hinzufügen</>
+                      <input type="file" multiple className="hidden" onChange={(e) => {
+                        const selected = Array.from(e.target.files ?? []);
+                        if (selected.some((file) => file.size === 0)) { toast.error("Eine Datei ist leer (0 KB) – bitte gültige Dateien auswählen."); return; }
+                        update("downloadFiles", [...data.downloadFiles, ...selected]);
+                        e.target.value = "";
                       }} />
                     </label>
+                    {data.downloadFiles.length > 0 && (
+                      <ul className="mt-3 space-y-2">
+                        {data.downloadFiles.map((file, index) => (
+                          <li key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-3 rounded-xl bg-card px-3 py-2 text-sm">
+                            <span className="min-w-0 truncate text-brand-ink">{file.name} · {(file.size / (1024 * 1024)).toFixed(1)} MB</span>
+                            <button type="button" onClick={() => update("downloadFiles", data.downloadFiles.filter((_, fileIndex) => fileIndex !== index))} className="shrink-0 rounded-full p-2 text-red-600 hover:bg-red-50" aria-label={`${file.name} entfernen`}>
+                              <X className="h-4 w-4" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </Field>
                 </div>
               ) : (
