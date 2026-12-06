@@ -20,19 +20,23 @@ export type CreateListingInput = {
   processingTime?: string;
   downloadFileName?: string;
   downloadFileSize?: number;
+  downloadFiles?: { name: string; size: number }[];
 };
 
 const ALLOWED = new Set(["zip","rar","7z","stl","obj","blend","pdf","png","jpg","jpeg","svg","mp3","wav","midi","epub"]);
 const BLOCKED = new Set(["exe","bat","cmd","msi","vbs","js","sh","php"]);
 
 function validateDigitalFile(input: CreateListingInput, isPro: boolean) {
-  if (input.kind !== "digital" || !input.downloadFileName) return;
-  const extension = input.downloadFileName.toLowerCase().split(".").pop() ?? "";
-  if (BLOCKED.has(extension)) throw new Error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
-  if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
-  const size = Math.max(0, Number(input.downloadFileSize) || 0);
+  if (input.kind !== "digital") return;
+  const files = input.downloadFiles ?? (input.downloadFileName ? [{ name: input.downloadFileName, size: input.downloadFileSize ?? 0 }] : []);
   const limit = isPro ? 1024 * 1024 * 1024 : 250 * 1024 * 1024;
-  if (size > limit) throw new Error(isPro ? "Pro-Dateien dürfen maximal 1 GB groß sein." : "Kostenlose Accounts dürfen Dateien bis 250 MB hochladen.");
+  for (const file of files) {
+    const extension = file.name.toLowerCase().split(".").pop() ?? "";
+    if (BLOCKED.has(extension)) throw new Error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
+    if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
+    const size = Math.max(0, Number(file.size) || 0);
+    if (size > limit) throw new Error(isPro ? "Pro-Dateien dürfen maximal 1 GB groß sein." : "Kostenlose Accounts dürfen Dateien bis 250 MB hochladen.");
+  }
 }
 
 export type CreateListingResult = {
@@ -57,6 +61,7 @@ export type EditableListing = {
   shipping_carrier: string | null;
   processing_time: string | null;
   has_download: boolean;
+  files: { id: string; file_name: string; file_size: number | null }[];
 };
 
 export const fetchListingForEdit = createServerFn({ method: "GET" })
@@ -71,13 +76,75 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!listing) return null;
-    const { count, error: fileError } = await context.supabase
+    const { data: files, error: fileError } = await context.supabase
       .from("listing_files")
-      .select("id", { count: "exact", head: true })
+      .select("id,file_name,file_size")
       .eq("listing_id", data.id)
       .eq("seller_id", context.userId);
     if (fileError) throw new Error(fileError.message);
-    return { ...listing, has_download: (count ?? 0) > 0 } as EditableListing;
+    return { ...listing, files: files ?? [], has_download: (files?.length ?? 0) > 0 } as EditableListing;
+  });
+
+export const registerListingFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { listingId: string; filePath: string; fileName: string }) => ({
+    listingId: String(d.listingId),
+    filePath: String(d.filePath),
+    fileName: String(d.fileName).slice(0, 255),
+  }))
+  .handler(async ({ data, context }) => {
+    const { data: listing, error: listingError } = await context.supabase
+      .from("listings")
+      .select("id,kind")
+      .eq("id", data.listingId)
+      .eq("seller_id", context.userId)
+      .maybeSingle();
+    if (listingError) throw new Error("Das Listing konnte nicht geprüft werden.");
+    if (!listing || listing.kind !== "digital") throw new Error("Digitales Listing nicht gefunden.");
+
+    const prefix = `${context.userId}/${data.listingId}/`;
+    if (!data.filePath.startsWith(prefix)) throw new Error("Ungültiger Datei-Pfad.");
+    const storedName = data.filePath.slice(prefix.length);
+    if (!storedName || storedName.includes("/")) throw new Error("Ungültiger Datei-Pfad.");
+
+    const extension = data.fileName.toLowerCase().split(".").pop() ?? "";
+    if (BLOCKED.has(extension)) throw new Error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
+    if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
+
+    const { data: profile, error: profileError } = await context.supabase
+      .from("profiles")
+      .select("is_pro,pro_expires_at")
+      .eq("id", context.userId)
+      .maybeSingle();
+    if (profileError || !profile) throw new Error("Dein Tarif konnte nicht geprüft werden.");
+    const isPro = isProActive(!!profile.is_pro, profile.pro_expires_at);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: objects, error: objectError } = await supabaseAdmin.storage
+      .from("listing-files")
+      .list(`${context.userId}/${data.listingId}`, { search: storedName });
+    if (objectError) throw new Error("Die hochgeladene Datei konnte nicht geprüft werden.");
+    const storedObject = (objects ?? []).find((object) => object.name === storedName);
+    const actualSize = Number(storedObject?.metadata?.size);
+    if (!Number.isSafeInteger(actualSize) || actualSize <= 0) throw new Error("Die hochgeladene Datei ist leer oder ungültig.");
+    const maxSize = isPro ? 1024 * 1024 * 1024 : 250 * 1024 * 1024;
+    if (actualSize > maxSize) {
+      throw new Error(isPro ? "Pro-Dateien dürfen maximal 1 GB groß sein." : "Kostenlose Accounts dürfen Dateien bis 250 MB hochladen.");
+    }
+
+    const { data: registered, error: registerError } = await context.supabase
+      .from("listing_files")
+      .insert({
+        listing_id: data.listingId,
+        seller_id: context.userId,
+        file_path: data.filePath,
+        file_name: data.fileName,
+        file_size: actualSize,
+      })
+      .select("id")
+      .single();
+    if (registerError) throw new Error("Datei konnte nicht zum Bundle hinzugefügt werden.");
+    return { id: registered.id };
   });
 
 export const updateListing = createServerFn({ method: "POST" })
@@ -116,6 +183,9 @@ export const updateListing = createServerFn({ method: "POST" })
         description,
         category: String(data.category ?? "").slice(0, 80) || null,
         kind: data.kind,
+        status: "draft",
+        moderation_status: "pending",
+        moderation_note: null,
         price_cents: priceCents,
         shipping_mode: data.kind === "digital" ? "digital" : data.shippingMode === "extra" ? "extra" : "included",
         shipping_price_cents: data.kind === "digital" ? 0 : Math.max(0, Math.round(Number(data.shippingPriceCents) || 0)),
@@ -133,7 +203,7 @@ export const updateListing = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!row) throw new Error("Listing nicht gefunden oder keine Berechtigung zum Bearbeiten.");
-    return { id: row.id, moderation: "approved", note: null };
+    return { id: row.id, moderation: "pending", note: "Dein Listing wird vor der Veröffentlichung geprüft." };
   });
 
 export const createListing = createServerFn({ method: "POST" })
@@ -168,7 +238,7 @@ export const createListing = createServerFn({ method: "POST" })
       if (settingError) throw new Error("Verkaufsfreigabe konnte nicht geprüft werden.");
       shipping = validatePhysicalShipping(setting?.physical_enabled === true, data);
     } else if (data.kind !== "digital") throw new Error("Ungültige Produktart.");
-    const moderation_status = "approved";
+    const moderation_status = "pending";
 
     await supabase.from("user_roles").insert({ user_id: userId, role: "seller" });
 
@@ -191,7 +261,7 @@ export const createListing = createServerFn({ method: "POST" })
         location: String(data.location ?? "").slice(0, 120) || null,
         condition: String(data.condition ?? "").slice(0, 40) || null,
         stock: data.stock == null ? null : Math.max(0, Math.round(data.stock)),
-        status: "published",
+        status: "draft",
         moderation_status,
         moderation_note: null,
       })
@@ -227,15 +297,33 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
     const { data: userRes } = await context.supabase.auth.getUser();
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const [{ count }, { data: profile, error: profileError }] = await Promise.all([
+    const monthStart = new Date();
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const [{ count }, { data: profile, error: profileError }, { data: soldItems, error: salesError }] = await Promise.all([
       context.supabase
       .from("listings")
       .select("id", { count: "exact", head: true })
       .eq("seller_id", context.userId)
       .gte("created_at", today.toISOString()),
       context.supabase.from("profiles").select("is_pro,pro_expires_at").eq("id", context.userId).maybeSingle(),
+      context.supabase.from("order_items").select("order_id,qty").eq("seller_id", context.userId).gte("created_at", monthStart.toISOString()),
     ]);
     if (profileError) throw new Error(profileError.message);
+    if (salesError) throw new Error("Deine Verkäufe für die Gebührenvorschau konnten nicht geladen werden.");
+    const orderIds = [...new Set((soldItems ?? []).map((item) => item.order_id))];
+    let salesThisMonth = 0;
+    if (orderIds.length) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: paidOrders, error: ordersError } = await supabaseAdmin
+        .from("orders")
+        .select("id")
+        .in("id", orderIds)
+        .in("status", ["paid", "fulfilled"]);
+      if (ordersError) throw new Error("Der Bestellstatus für deine Gebührenvorschau konnte nicht geladen werden.");
+      const paidOrderIds = new Set((paidOrders ?? []).map((order) => order.id));
+      salesThisMonth = (soldItems ?? []).reduce((total, item) => total + (paidOrderIds.has(item.order_id) ? item.qty : 0), 0);
+    }
     const isPro = isProActive(!!profile?.is_pro, profile?.pro_expires_at);
     return {
       email: userRes.user?.email ?? null,
@@ -243,5 +331,6 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
       todayCount: count ?? 0,
       isPro,
       dailyLimit: isPro ? 10 : 5,
+      salesThisMonth,
     };
   });

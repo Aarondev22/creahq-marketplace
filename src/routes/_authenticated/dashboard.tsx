@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil } from "lucide-react";
+import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -12,8 +12,9 @@ import { createReview } from "@/lib/reviews";
 import { createOrderDownloadUrl, fetchOrderDownloads } from "@/lib/order-downloads.functions";
 import { escrowState } from "@/lib/escrow";
 import { sellerPayoutCents, feeForSale } from "@/lib/fees";
+import { ShopCodes } from "@/components/ShopCodes";
 
-const TABS = ["overview", "listings", "favorites", "orders", "sales"] as const;
+const TABS = ["overview", "listings", "favorites", "orders", "sales", "vouchers"] as const;
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -49,7 +50,7 @@ function trackingUrl(carrier: string, nr: string) {
   }
 }
 type FavRow = { id: string; listing: { id: string; title: string; price_cents: number; cover_url: string | null } | null };
-type Tab = "overview" | "listings" | "favorites" | "orders" | "sales";
+type Tab = "overview" | "listings" | "favorites" | "orders" | "sales" | "vouchers";
 
 const ROLE_LABELS: Record<string, string> = { buyer: "Käufer", seller: "Verkäufer", admin: "Admin", founder: "Founder" };
 
@@ -192,12 +193,13 @@ function Dashboard() {
       )}
 
 
-      <div className="no-scrollbar mt-10 flex max-w-full touch-pan-x gap-1 overflow-x-auto rounded-full border border-border bg-card p-1 w-fit">
+      <div className="mt-10 flex max-w-full flex-wrap gap-1 rounded-3xl border border-border bg-card p-1 w-fit">
         <TabBtn label="Übersicht" active={tab === "overview"} onClick={() => setTab("overview")} />
         <TabBtn label="Meine Listings" active={tab === "listings"} onClick={() => setTab("listings")} />
         <TabBtn label={`Favoriten (${favorites.length})`} active={tab === "favorites"} onClick={() => setTab("favorites")} />
         <TabBtn label="Meine Bestellungen" active={tab === "orders"} onClick={() => setTab("orders")} />
         <TabBtn label="Meine Verkäufe" active={tab === "sales"} onClick={() => setTab("sales")} />
+        <TabBtn label={<><Tag className="mr-1 inline h-4 w-4" /> Gutscheine & Rabatte</>} active={tab === "vouchers"} onClick={() => setTab("vouchers")} />
       </div>
 
 
@@ -326,6 +328,7 @@ function Dashboard() {
 
       {tab === "orders" && <OrdersTab orders={orders} />}
       {tab === "sales" && <SalesTab sales={sales} onUpdated={load} />}
+      {tab === "vouchers" && <ShopCodes creator={roles.includes("seller")} />}
     </div>
   );
 }
@@ -666,7 +669,7 @@ function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string
   );
 }
 
-function TabBtn({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+function TabBtn({ label, active, onClick }: { label: ReactNode; active: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition-colors ${active ? "bg-brand text-primary-foreground" : "text-brand-ink hover:bg-brand-soft"}`}>
       {label}

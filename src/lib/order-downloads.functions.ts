@@ -25,6 +25,20 @@ export type OrderDownload = {
   file_name: string;
 };
 
+export async function createSignedDownloadUrl(
+  sign: (
+    path: string,
+    expiresIn: number,
+    options: { download: string },
+  ) => Promise<{ data: { signedUrl: string } | null; error: unknown | null }>,
+  filePath: string,
+  fileName: string,
+) {
+  const { data: signed, error } = await sign(filePath, 300, { download: fileName });
+  if (error || !signed) throw new Error("Download-Link konnte nicht erstellt werden.");
+  return signed.signedUrl;
+}
+
 export const createFreeOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { listingId: string }) => ({ listingId: String(d?.listingId ?? "") }))
@@ -53,7 +67,7 @@ export const createFreeOrder = createServerFn({ method: "POST" })
         total_cents: 0,
         shipping_cents: 0,
         currency: "eur",
-        status: "paid",
+        status: "pending",
       })
       .select("id")
       .single();
@@ -67,7 +81,30 @@ export const createFreeOrder = createServerFn({ method: "POST" })
       shipping_cents: 0,
       qty: 1,
     });
-    if (itemError) throw new Error("Download-Berechtigung konnte nicht angelegt werden.");
+    if (itemError) {
+      const { error: cancelError } = await supabaseAdmin
+        .from("orders")
+        .update({ status: "cancelled" })
+        .eq("id", order.id)
+        .eq("status", "pending");
+      if (cancelError) console.error("[free-order] unable to cancel order without items", cancelError);
+      throw new Error("Download-Berechtigung konnte nicht angelegt werden.");
+    }
+
+    const { data: completed, error: completionError } = await supabaseAdmin.rpc(
+      "complete_free_checkout_order",
+      { _order_id: order.id },
+    );
+    if (completionError || completed !== true) {
+      if (completionError) console.error("[free-order] unable to complete order", completionError);
+      const { error: cancelError } = await supabaseAdmin
+        .from("orders")
+        .update({ status: "cancelled" })
+        .eq("id", order.id)
+        .eq("status", "pending");
+      if (cancelError) console.error("[free-order] unable to cancel incomplete order", cancelError);
+      throw new Error("Die kostenlose Bestellung konnte nicht abgeschlossen werden.");
+    }
     return { orderId: order.id };
   });
 
@@ -147,9 +184,11 @@ export const createOrderDownloadUrl = createServerFn({ method: "POST" })
       throw new Error("Diese Datei gehört nicht zu deiner Bestellung.");
     }
 
-    const { data: signed, error: signedError } = await supabaseAdmin.storage
-      .from("listing-files")
-      .createSignedUrl(file.file_path, 300, { download: file.file_name });
-    if (signedError || !signed) throw new Error("Download-Link konnte nicht erstellt werden.");
-    return { url: signed.signedUrl };
+    const url = await createSignedDownloadUrl(
+      (path, expiresIn, options) =>
+        supabaseAdmin.storage.from("listing-files").createSignedUrl(path, expiresIn, options),
+      file.file_path,
+      file.file_name,
+    );
+    return { url };
   });

@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { Code2, Puzzle, Plus, Trash2, Check, Crown, GripVertical, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { toast } from "sonner";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import {
   parseTheme, parseBadges, TEMPLATES, CARD_FX_OPTIONS, BG_OPTIONS, BADGE_STYLES, FREE_BADGES, PRO_BADGES,
@@ -47,6 +55,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
   const [step, setStep] = useState(1);
   const [device, setDevice] = useState<"phone" | "desktop">("desktop");
   const [paletteOpen, setPaletteOpen] = useState(true);
+  const [paletteDrawerOpen, setPaletteDrawerOpen] = useState(false);
 
   useEffect(() => {
     void supabase.from("profiles").select("is_pro,pro_expires_at,shop_theme,shop_badges").eq("id", userId).maybeSingle().then(({ data }) => {
@@ -180,7 +189,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
         </div>
       ) : (
         <div className={`grid min-w-0 gap-3 ${paletteOpen ? "lg:grid-cols-[14rem_minmax(0,1fr)]" : "grid-cols-1"}`}>
-          <aside className={`rounded-2xl border border-border bg-surface p-3 ${paletteOpen ? "" : "hidden"}`}>
+          <aside className={`rounded-2xl border border-border bg-surface p-3 ${paletteOpen ? "hidden lg:block" : "hidden"}`}>
             <h3 className="font-bold text-brand-ink">Bausteine</h3>
             <p className="mt-1 text-xs text-muted-foreground">Zieh einen Baustein in die Arbeitsfläche oder tippe darauf.</p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
@@ -206,7 +215,37 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
 
           <div className="min-w-0 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <button type="button" onClick={() => setPaletteOpen((open) => !open)} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-3 text-xs font-bold">
+              <Sheet open={paletteDrawerOpen} onOpenChange={setPaletteDrawerOpen}>
+                <SheetTrigger asChild>
+                  <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-3 text-xs font-bold lg:hidden">
+                    <PanelLeftOpen className="h-4 w-4" /> Bausteine öffnen
+                  </button>
+                </SheetTrigger>
+                <SheetContent side="left" className="w-[88vw] max-w-[360px] overflow-y-auto bg-background">
+                  <SheetHeader className="text-left">
+                    <SheetTitle>Bausteine</SheetTitle>
+                    <SheetDescription>Tippe auf einen Baustein, um ihn zur Arbeitsfläche hinzuzufügen.</SheetDescription>
+                  </SheetHeader>
+                  <div className="mt-5 grid gap-2">
+                    {(Object.keys(NEW_BLOCK) as ShopBlock["type"][]).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => {
+                          addBlock(type);
+                          setPaletteDrawerOpen(false);
+                        }}
+                        disabled={blocks.length >= MAX_BLOCKS}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-3 text-left text-sm font-semibold text-brand-ink hover:border-brand disabled:opacity-50"
+                      >
+                        <Plus className="h-4 w-4 text-brand" /> {BLOCK_LABEL[type]}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-xs text-muted-foreground">{blocks.length}/{MAX_BLOCKS} Bausteine</p>
+                </SheetContent>
+              </Sheet>
+              <button type="button" onClick={() => setPaletteOpen((open) => !open)} className="hidden min-h-10 items-center gap-2 rounded-full border border-border px-3 text-xs font-bold lg:inline-flex">
                 {paletteOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
                 {paletteOpen ? "Bausteinmenü einklappen" : "Bausteine öffnen"}
               </button>

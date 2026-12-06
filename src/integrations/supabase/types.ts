@@ -347,6 +347,7 @@ export type Database = {
       listing_files: {
         Row: {
           created_at: string
+          file_size: number | null
           file_name: string
           file_path: string
           id: string
@@ -355,6 +356,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          file_size?: number | null
           file_name: string
           file_path: string
           id?: string
@@ -363,6 +365,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          file_size?: number | null
           file_name?: string
           file_path?: string
           id?: string
@@ -971,6 +974,69 @@ export type Database = {
           },
         ]
       }
+      shop_gift_vouchers: {
+        Row: {
+          active: boolean
+          balance_cents: number
+          buyer_id: string | null
+          code: string
+          created_at: string
+          creator_id: string
+          id: string
+          initial_cents: number
+        }
+        Insert: {
+          active?: boolean
+          balance_cents: number
+          buyer_id?: string | null
+          code: string
+          created_at?: string
+          creator_id: string
+          id?: string
+          initial_cents: number
+        }
+        Update: {
+          active?: boolean
+          balance_cents?: number
+          buyer_id?: string | null
+          code?: string
+          created_at?: string
+          creator_id?: string
+          id?: string
+          initial_cents?: number
+        }
+        Relationships: []
+      }
+      shop_gift_voucher_reservations: {
+        Row: {
+          amount_cents: number
+          buyer_id: string
+          created_at: string
+          expires_at: string
+          order_id: string
+          stripe_session_id: string | null
+          voucher_id: string
+        }
+        Insert: {
+          amount_cents: number
+          buyer_id: string
+          created_at?: string
+          expires_at: string
+          order_id: string
+          stripe_session_id?: string | null
+          voucher_id: string
+        }
+        Update: {
+          amount_cents?: number
+          buyer_id?: string
+          created_at?: string
+          expires_at?: string
+          order_id?: string
+          stripe_session_id?: string | null
+          voucher_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -1014,6 +1080,19 @@ export type Database = {
       }
       reserve_discount_code: {
         Args: { _code_id: string; _order_id: string }
+        Returns: boolean
+      }
+      reserve_shop_gift_voucher: {
+        Args: {
+          _amount_cents: number
+          _buyer_id: string
+          _order_id: string
+          _voucher_id: string
+        }
+        Returns: boolean
+      }
+      complete_free_checkout_order: {
+        Args: { _order_id: string }
         Returns: boolean
       }
       finalize_checkout_order: {

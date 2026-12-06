@@ -11,7 +11,11 @@ export const Route = createFileRoute("/warenkorb")({
   head: () => ({
     meta: [
       { title: "Warenkorb — CreaHQ" },
-      { name: "description", content: "Dein CreaHQ-Warenkorb: Produkte prüfen, Menge anpassen und sicher über Stripe bezahlen." },
+      {
+        name: "description",
+        content:
+          "Dein CreaHQ-Warenkorb: Produkte prüfen, Menge anpassen und sicher über Stripe bezahlen.",
+      },
       { property: "og:title", content: "Warenkorb — CreaHQ" },
       { property: "og:description", content: "Produkte prüfen und sicher bezahlen." },
       { property: "og:type", content: "website" },
@@ -28,6 +32,7 @@ function CartPage() {
   const [busy, setBusy] = useState(false);
   const [waiver, setWaiver] = useState(false);
   const [discountCode, setDiscountCode] = useState("");
+  const [useShopCredit, setUseShopCredit] = useState(false);
   const [shippingCents, setShippingCents] = useState<number | null>(null);
   const [shippingLoading, setShippingLoading] = useState(false);
 
@@ -35,7 +40,9 @@ function CartPage() {
     let active = true;
     if (!items.length) {
       setShippingCents(0);
-      return () => { active = false; };
+      return () => {
+        active = false;
+      };
     }
 
     setShippingLoading(true);
@@ -48,13 +55,17 @@ function CartPage() {
       .catch((error: unknown) => {
         if (!active) return;
         setShippingCents(null);
-        toast.error(error instanceof Error ? error.message : "Versandkosten konnten nicht berechnet werden.");
+        toast.error(
+          error instanceof Error ? error.message : "Versandkosten konnten nicht berechnet werden.",
+        );
       })
       .finally(() => {
         if (active) setShippingLoading(false);
       });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [items]);
 
   async function checkout() {
@@ -63,7 +74,10 @@ function CartPage() {
       navigate({ to: "/auth", search: { mode: "signin" as const } });
       return;
     }
-    if (!waiver) { toast.error("Bitte bestätige zuerst den Download-Hinweis."); return; }
+    if (!waiver) {
+      toast.error("Bitte bestätige zuerst den Download-Hinweis.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await createCheckoutSession({
@@ -71,6 +85,7 @@ function CartPage() {
           items: items.map((i) => ({ listing_id: i.id, qty: i.qty, offer_id: i.offer_id })),
           waiverAccepted: waiver,
           discountCode: discountCode.trim().toUpperCase() || undefined,
+          useShopCredit,
         },
       });
       if ("url" in res) {
@@ -91,8 +106,12 @@ function CartPage() {
         <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-brand-soft text-brand">
           <ShoppingBag className="h-9 w-9" />
         </div>
-        <h1 className="mt-6 font-display text-3xl font-black text-brand-ink">Dein Warenkorb ist leer.</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Stöbere durch die Listings und leg was rein.</p>
+        <h1 className="mt-6 font-display text-3xl font-black text-brand-ink">
+          Dein Warenkorb ist leer.
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Stöbere durch die Listings und leg was rein.
+        </p>
         <Link
           to="/browse"
           search={{ q: "", kind: "", cat: "", min: "", max: "", sort: "new" }}
@@ -110,23 +129,42 @@ function CartPage() {
 
       <ul className="mt-8 space-y-3">
         {items.map((item) => (
-          <li key={item.id} className="flex flex-wrap items-center gap-4 rounded-[1.75rem] border border-border bg-card p-4 transition-colors hover:border-brand/40">
+          <li
+            key={item.id}
+            className="flex flex-wrap items-center gap-4 rounded-[1.75rem] border border-border bg-card p-4 transition-colors hover:border-brand/40"
+          >
             <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-soft to-amber-100/40">
-              {item.cover_url && <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover" />}
+              {item.cover_url && (
+                <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover" />
+              )}
             </div>
             <div className="min-w-0 flex-1">
-              <Link to="/listing/$id" params={{ id: item.id }} className="truncate font-semibold text-brand-ink hover:text-brand">
+              <Link
+                to="/listing/$id"
+                params={{ id: item.id }}
+                className="truncate font-semibold text-brand-ink hover:text-brand"
+              >
                 {item.title}
               </Link>
-              <div className="mt-1 text-sm text-muted-foreground">{(item.price_cents / 100).toFixed(2)} € · Stück</div>
+              <div className="mt-1 text-sm text-muted-foreground">
+                {(item.price_cents / 100).toFixed(2)} € · Stück
+              </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <button aria-label="Weniger" onClick={() => setQty(item.id, item.qty - 1)} className="grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-brand-soft">
+              <button
+                aria-label="Weniger"
+                onClick={() => setQty(item.id, item.qty - 1)}
+                className="grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-brand-soft"
+              >
                 <Minus className="h-4 w-4" />
               </button>
               <span className="w-6 text-center text-sm font-black">{item.qty}</span>
               {item.kind !== "digital" && (
-                <button aria-label="Mehr" onClick={() => setQty(item.id, item.qty + 1)} className="grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-brand-soft">
+                <button
+                  aria-label="Mehr"
+                  onClick={() => setQty(item.id, item.qty + 1)}
+                  className="grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-brand-soft"
+                >
                   <Plus className="h-4 w-4" />
                 </button>
               )}
@@ -134,7 +172,11 @@ function CartPage() {
             <div className="w-20 shrink-0 text-right text-sm font-black text-brand">
               {((item.price_cents * item.qty) / 100).toFixed(2)} €
             </div>
-            <button aria-label="Entfernen" onClick={() => removeItem(item.id)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-red-50 text-red-600 hover:bg-red-100">
+            <button
+              aria-label="Entfernen"
+              onClick={() => removeItem(item.id)}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-red-50 text-red-600 hover:bg-red-100"
+            >
               <Trash2 className="h-4 w-4" />
             </button>
           </li>
@@ -161,7 +203,7 @@ function CartPage() {
       </div>
 
       <label className="mt-4 block rounded-3xl border border-border bg-card p-5 text-sm font-semibold text-brand-ink">
-        Rabattcode
+        Shop-Gutschein oder Rabattcode
         <input
           value={discountCode}
           onChange={(event) => setDiscountCode(event.target.value.toUpperCase())}
@@ -169,13 +211,36 @@ function CartPage() {
           placeholder="Code eingeben"
           className="mt-2 min-h-12 w-full rounded-2xl border border-border bg-background px-4 font-mono text-sm"
         />
-        <span className="mt-1 block text-xs font-normal text-muted-foreground">Der Rabatt wird vor der Zahlung geprüft und im Checkout abgezogen.</span>
+        <span className="mt-1 block text-xs font-normal text-muted-foreground">
+          Gib hier deinen Creator-Rabattcode oder Euro-Wertgutschein für diesen Shop ein.
+          Plattform-Upgrades gehören unter Mein Konto → Code einlösen.
+        </span>
+        <span className="mt-1 block text-xs font-normal text-muted-foreground">
+          Der Rabatt wird vor der Zahlung geprüft und im Checkout abgezogen.
+        </span>
+      </label>
+
+      <label className="mt-3 flex items-start gap-3 rounded-3xl border border-border bg-card p-5 text-sm text-brand-ink">
+        <input
+          type="checkbox"
+          checked={useShopCredit}
+          onChange={(event) => setUseShopCredit(event.target.checked)}
+          className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand,#7c3aed)]"
+        />
+        <span>Vorhandenes Shop-Guthaben für diesen Kauf nutzen</span>
       </label>
 
       <label className="mt-4 flex items-start gap-3 rounded-3xl border border-border bg-surface p-5">
-        <input type="checkbox" checked={waiver} onChange={(e) => setWaiver(e.target.checked)} className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--brand,#7c3aed)]" />
+        <input
+          type="checkbox"
+          checked={waiver}
+          onChange={(e) => setWaiver(e.target.checked)}
+          className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--brand,#7c3aed)]"
+        />
         <span className="text-sm text-brand-ink">
-          Ich stimme ausdrücklich zu, dass mit der Ausführung des Vertrags vor Ablauf der Widerrufsfrist begonnen wird. Mir ist bekannt, dass ich dadurch mein Widerrufsrecht verliere.
+          Ich stimme ausdrücklich zu, dass mit der Ausführung des Vertrags vor Ablauf der
+          Widerrufsfrist begonnen wird. Mir ist bekannt, dass ich dadurch mein Widerrufsrecht
+          verliere.
         </span>
       </label>
 
@@ -187,7 +252,9 @@ function CartPage() {
         {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <CreditCard className="h-5 w-5" />}
         {busy ? "Checkout wird geöffnet …" : "Sicher bezahlen"}
       </button>
-      <p className="mt-2 text-center text-xs text-muted-foreground">Zahlung läuft verschlüsselt über Stripe.</p>
+      <p className="mt-2 text-center text-xs text-muted-foreground">
+        Zahlung läuft verschlüsselt über Stripe.
+      </p>
     </div>
   );
 }
