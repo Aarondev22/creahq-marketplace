@@ -23,9 +23,9 @@ const topics = [
 
 export function FaqStickerBoard() {
   return <section aria-labelledby="faq-heading" className="relative overflow-hidden border-y border-brand/20 bg-brand-soft/40 py-14 sm:py-20">
-    <div className="mx-auto max-w-6xl px-4 sm:px-6">
+    <div className="mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-10 xl:px-12">
       <span className="inline-flex rounded-full bg-brand px-3 py-1 text-xs font-bold text-primary-foreground">CreaHQ · Gut zu wissen</span>
-      <h2 id="faq-heading" className="mt-3 font-display text-3xl font-bold text-brand-ink sm:text-4xl">Fragen & Antworten</h2>
+      <h2 id="faq-heading" className="mt-3 font-display text-2xl font-bold text-brand-ink sm:text-3xl lg:text-4xl">Fragen & Antworten</h2>
       <Tabs defaultValue="buyers" className="mt-8">
         <TabsList className="no-scrollbar h-auto w-full max-w-full touch-pan-x justify-start gap-1 overflow-x-auto rounded-full border border-brand/20 bg-card p-1 sm:w-auto">
           {topics.map(t => <TabsTrigger key={t.id} value={t.id} className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-bold data-[state=active]:bg-brand data-[state=active]:text-primary-foreground">{t.label}</TabsTrigger>)}

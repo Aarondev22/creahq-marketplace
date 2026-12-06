@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 export function SellerInvite() {
   return (
-    <section id="verkaufen" className="mx-auto max-w-7xl px-4 sm:px-6 py-14">
+    <section id="verkaufen" className="mx-auto w-full max-w-[1920px] px-4 py-14 sm:px-6 lg:px-10 xl:px-12">
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -22,7 +22,7 @@ export function SellerInvite() {
               <Store className="h-3.5 w-3.5" />
               Für Creator
             </div>
-            <h2 className="mt-4 font-display text-3xl font-black leading-tight text-brand-ink sm:text-4xl md:text-5xl">
+            <h2 className="mt-4 font-display text-3xl font-black leading-tight text-brand-ink sm:text-3xl md:text-4xl xl:text-5xl">
               Du machst Sachen?<br />
               <span className="text-brand">Mach daraus Umsatz.</span>
             </h2>

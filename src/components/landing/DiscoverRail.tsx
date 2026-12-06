@@ -27,7 +27,7 @@ export function DiscoverRail({ title, subtitle, items, slug }: Props) {
   );
 
   return (
-    <section className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
+    <section className="relative mx-auto w-full max-w-[1920px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       <div className="mb-5 flex items-end justify-between gap-4">
         {slug ? (
           <Link

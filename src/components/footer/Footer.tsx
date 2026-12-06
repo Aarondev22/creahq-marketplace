@@ -45,7 +45,7 @@ export function Footer() {
   return (
     <footer className="relative mt-20 overflow-hidden border-t border-border/70 bg-surface-warm/85 backdrop-blur">
       <span className="paint-splash -right-16 top-8 rotate-[22deg] bg-paint-cyan/15" aria-hidden="true" />
-      <div className="relative mx-auto grid max-w-7xl gap-10 px-6 py-12 md:grid-cols-[1.2fr_2.5fr_1fr]">
+      <div className="relative mx-auto grid w-full max-w-[1920px] gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.2fr_2.5fr_1fr] lg:px-10 xl:px-12">
         <div>
           <Logo />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
@@ -92,7 +92,7 @@ export function Footer() {
       </div>
 
       <div className="border-t border-border">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2 px-6 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center">
+        <div className="mx-auto flex w-full max-w-[1920px] flex-col items-start justify-between gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:px-6 lg:px-10 xl:px-12">
           <div>© {new Date().getFullYear()} CreaHQ. Sorgfältig für Creator entwickelt.</div>
           <div>Made for Creators. Powered by Coffee.</div>
         </div>
