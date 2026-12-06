@@ -23,7 +23,7 @@ const topics = [
 
 export function FaqStickerBoard() {
   return <section aria-labelledby="faq-heading" className="relative overflow-hidden border-y border-brand/20 bg-brand-soft/40 py-14 sm:py-20">
-    <div className="mx-auto max-w-6xl px-4 sm:px-6">
+    <div className="mx-auto max-w-[1760px] px-4 sm:px-6">
       <span className="inline-flex rounded-full bg-brand px-3 py-1 text-xs font-bold text-primary-foreground">CreaHQ · Gut zu wissen</span>
       <h2 id="faq-heading" className="mt-3 font-display text-3xl font-bold text-brand-ink sm:text-4xl">Fragen & Antworten</h2>
       <Tabs defaultValue="buyers" className="mt-8">
