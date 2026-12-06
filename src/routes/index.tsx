@@ -32,7 +32,7 @@ export const Route = createFileRoute("/")({
   },
   component: Index,
   pendingComponent: () => (
-    <div className="mx-auto max-w-[1760px] space-y-6 px-4 py-16">
+    <div className="w-full space-y-6 px-3 py-16 sm:px-4 lg:px-0">
       <div className="h-56 animate-pulse rounded-3xl bg-muted" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 8 }).map((_, i) => (

@@ -17,17 +17,17 @@ export function DiscoverRail({ title, subtitle, items, slug }: Props) {
   const Header = (
     <div className="min-w-0">
       <div className="flex items-center gap-2">
-        <h2 className="truncate font-display text-2xl font-black text-brand-ink transition-colors group-hover/rail:text-brand sm:text-3xl">
+        <h2 className="truncate font-display text-3xl font-black text-brand-ink transition-colors group-hover/rail:text-brand sm:text-4xl">
           {title}
         </h2>
         {slug && <ArrowRight className="h-4 w-4 shrink-0 text-brand opacity-0 transition-all group-hover/rail:translate-x-1 group-hover/rail:opacity-100" />}
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+      <p className="mt-2 text-base text-muted-foreground sm:text-lg">{subtitle}</p>
     </div>
   );
 
   return (
-    <section className="relative mx-auto max-w-[1760px] px-4 py-8 sm:px-6 lg:px-12 sm:py-10">
+    <section className="relative w-full px-3 py-9 sm:px-4 sm:py-12 lg:px-0">
       <div className="mb-5 flex items-end justify-between gap-4">
         {slug ? (
           <Link
@@ -45,7 +45,7 @@ export function DiscoverRail({ title, subtitle, items, slug }: Props) {
           <Link
             to="/kategorie/$slug"
             params={{ slug }}
-            className="hidden min-h-10 shrink-0 items-center gap-1 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-brand-ink transition-colors hover:border-brand hover:text-brand sm:inline-flex"
+            className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2 text-sm font-bold text-brand-ink transition-colors hover:border-brand hover:text-brand sm:inline-flex"
           >
             Alle ansehen <ArrowRight className="h-3 w-3" />
           </Link>

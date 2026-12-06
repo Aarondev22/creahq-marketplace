@@ -23,21 +23,21 @@ const topics = [
 
 export function FaqStickerBoard() {
   return <section aria-labelledby="faq-heading" className="relative overflow-hidden border-y border-brand/20 bg-brand-soft/40 py-14 sm:py-20">
-    <div className="mx-auto max-w-[1760px] px-4 sm:px-6">
-      <span className="inline-flex rounded-full bg-brand px-3 py-1 text-xs font-bold text-primary-foreground">CreaHQ · Gut zu wissen</span>
-      <h2 id="faq-heading" className="mt-3 font-display text-3xl font-bold text-brand-ink sm:text-4xl">Fragen & Antworten</h2>
+<div className="w-full px-3 sm:px-4 lg:px-0">
+      <span className="inline-flex rounded-full bg-brand px-4 py-1.5 text-sm font-bold text-primary-foreground">CreaHQ · Gut zu wissen</span>
+      <h2 id="faq-heading" className="mt-4 font-display text-4xl font-bold text-brand-ink sm:text-5xl">Fragen & Antworten</h2>
       <Tabs defaultValue="buyers" className="mt-8">
         <TabsList className="no-scrollbar h-auto w-full max-w-full touch-pan-x justify-start gap-1 overflow-x-auto rounded-full border border-brand/20 bg-card p-1 sm:w-auto">
-          {topics.map(t => <TabsTrigger key={t.id} value={t.id} className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-bold data-[state=active]:bg-brand data-[state=active]:text-primary-foreground">{t.label}</TabsTrigger>)}
+          {topics.map(t => <TabsTrigger key={t.id} value={t.id} className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-5 text-base font-bold data-[state=active]:bg-brand data-[state=active]:text-primary-foreground">{t.label}</TabsTrigger>)}
         </TabsList>
         {topics.map(t => <TabsContent key={t.id} value={t.id} className="mt-6">
-          <div className="grid gap-4 sm:grid-cols-2">{t.questions.map(([q, a]) => <article key={q} className="rounded-3xl border border-brand/20 bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand/50">
-            <h3 className="font-display text-lg font-bold leading-snug text-brand-ink">{q}</h3>
-            <p className="mt-3 text-sm leading-7 text-muted-foreground">{a}</p>
+          <div className="grid gap-4 sm:grid-cols-2">{t.questions.map(([q, a]) => <article key={q} className="rounded-3xl border border-brand/20 bg-card p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-brand/50">
+            <h3 className="font-display text-xl font-bold leading-snug text-brand-ink">{q}</h3>
+            <p className="mt-3 text-base leading-8 text-muted-foreground">{a}</p>
           </article>)}</div>
         </TabsContent>)}
       </Tabs>
-      <div className="mt-8 flex flex-wrap gap-6 text-sm"><Link to="/gebuehren" className="font-medium text-foreground underline underline-offset-4">Gebührenübersicht</Link><Link to="/kontakt" className="font-medium text-foreground underline underline-offset-4">Kontakt</Link></div>
+      <div className="mt-8 flex flex-wrap gap-6 text-base"><Link to="/gebuehren" className="font-medium text-foreground underline underline-offset-4">Gebührenübersicht</Link><Link to="/kontakt" className="font-medium text-foreground underline underline-offset-4">Kontakt</Link></div>
     </div>
   </section>;
 }
