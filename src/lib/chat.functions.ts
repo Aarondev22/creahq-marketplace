@@ -125,32 +125,19 @@ export async function sendMessage(conversationId: string, body: string): Promise
   return data as ChatMessage;
 }
 
-export async function deleteOwnMessage(messageId: string): Promise<void> {
-  const me = await myId();
-  const { error } = await supabase
-    .from("messages")
-    .delete()
-    .eq("id", messageId)
-    .eq("sender_id", me)
-    .eq("kind", "text");
-  if (error) throw new Error(error.message);
-}
-
 export async function blockUser(blockedUserId: string): Promise<void> {
   const me = await myId();
   if (me === blockedUserId) throw new Error("Du kannst dich nicht selbst blockieren.");
   type BlockTable = {
-    upsert: (
+    insert: (
       value: { blocker_id: string; blocked_id: string },
-      options: { onConflict: string },
-    ) => Promise<{ error: { message: string } | null }>;
+    ) => Promise<{ error: { message: string; code: string } | null }>;
   };
   const blocks = supabase.from("user_blocks" as never) as unknown as BlockTable;
-  const { error } = await blocks.upsert(
+  const { error } = await blocks.insert(
     { blocker_id: me, blocked_id: blockedUserId },
-    { onConflict: "blocker_id,blocked_id" },
   );
-  if (error) throw new Error(error.message);
+  if (error && error.code !== "23505") throw new Error(error.message);
 }
 
 /** Chat immer pro Produkt: findet oder erstellt die Konversation zu einem Listing. */

@@ -70,7 +70,7 @@ function NewListingPage() {
   const [sellerStatusError, setSellerStatusError] = useState(false);
   const [resending, setResending] = useState(false);
   const [existingImages, setExistingImages] = useState<string[]>([]);
-  const [existingDownloadFiles, setExistingDownloadFiles] = useState<{ id: string; file_name: string; file_size: number | null }[]>([]);
+  const [existingDownloadFiles, setExistingDownloadFiles] = useState<{ id: string; file_name: string; size_bytes: number | null }[]>([]);
   const [loadingEdit, setLoadingEdit] = useState(!!editId);
 
   useEffect(() => {
@@ -239,7 +239,7 @@ function NewListingPage() {
           if (fErr) throw new Error(`Datei ${f.name} konnte nicht hochgeladen werden: ${fErr.message}`);
           try {
             await registerListingFile({
-              data: { listingId: result.id, filePath: path, fileName: f.name },
+              data: { listingId: result.id, path, fileName: f.name },
             });
           } catch (error) {
             await supabase.storage.from("listing-files").remove([path]);
@@ -345,7 +345,7 @@ function NewListingPage() {
           {step === 3 && (
             <div className="space-y-5">
               <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
-              <Field label="Preis in €" hint="0,00 € für kostenlos oder mindestens 0,99 € für Bezahlartikel" required error={errors.price}>
+              <Field label="Preis in €" hint="0,00 € für kostenlos oder mindestens 0,50 € für Bezahlartikel" required error={errors.price}>
                 <input
                   type="number" step="0.01" min="0"
                   value={data.price}
@@ -398,7 +398,7 @@ function NewListingPage() {
                           {existingDownloadFiles.map((file) => (
                             <li key={file.id} className="flex flex-wrap justify-between gap-2">
                               <span>{file.file_name}</span>
-                              <span>{file.file_size ? `${(file.file_size / (1024 * 1024)).toFixed(1)} MB` : "Größe nicht hinterlegt"}</span>
+                              <span>{file.size_bytes ? `${(file.size_bytes / (1024 * 1024)).toFixed(1)} MB` : "Größe nicht hinterlegt"}</span>
                             </li>
                           ))}
                         </ul>

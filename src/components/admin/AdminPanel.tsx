@@ -43,6 +43,10 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [pq, setPq] = useState("");
   const [pf, setPf] = useState("all");
   const [loading, setLoading] = useState(false);
+  const [dpq, setDpq] = useState("");
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setDpq(pq), 350); return () => clearTimeout(t); }, [pq]);
+  useEffect(() => { const t = setTimeout(() => setSubmittedQ(q), 350); return () => clearTimeout(t); }, [q]);
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 24, y: 80 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
 
@@ -89,15 +93,16 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
     try {
       if (tab === "reports") setReports(await getReports());
       else if (tab === "queue") setQueue(await getQueue());
-      else if (tab === "products") setProducts(await getAll({ data: { q: pq, filter: pf } }));
+      else if (tab === "products") setProducts(await getAll({ data: { q: dpq, filter: pf } }));
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Laden fehlgeschlagen");
     } finally {
       setLoading(false);
+      setLoadedOnce(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, pq, pf, submittedQ]);
+  }, [tab, dpq, pf, submittedQ]);
 
   useEffect(() => {
     if (open) void load();
@@ -178,7 +183,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       </div>
 
       <div className="max-h-[60vh] overflow-y-auto p-3">
-        {loading ? (
+        {loading && !loadedOnce ? (
           <div className="space-y-2">
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-16 animate-pulse rounded-2xl bg-brand-soft/50" />

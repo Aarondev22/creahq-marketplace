@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { canManageRole, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
+
+describe("Sicherheitsgrenzen", () => {
+  it("verwirft unbekannte Angebotsaktionen statt fremde Angebote zurückzuziehen", () => {
+    expect(() => validateOfferAction("delete")).toThrow();
+    expect(validateOfferAction("withdraw")).toBe("withdraw");
+  });
+  it("verhindert Admin-Eskalation zu Gründer oder weiterem Admin", () => {
+    expect(canManageRole(["admin"], "founder")).toBe(false);
+    expect(canManageRole(["admin"], "admin")).toBe(false);
+    expect(canManageRole(["founder"], "admin")).toBe(true);
+  });
+  it("verhindert fremde Zahlungs-Rücksprungadressen", () => {
+    expect(() => trustedCheckoutOrigin("https://attacker.example/checkout")).toThrow();
+    expect(trustedCheckoutOrigin("https://creahq.lovable.app/warenkorb")).toBe("https://creahq.lovable.app");
+  });
+});

@@ -6,6 +6,10 @@ export const Route = createFileRoute("/pro")({
     meta: [
       { title: "CreaHQ Pro — Mehr Möglichkeiten für deinen Shop" },
       { name: "description", content: "Vergleiche CreaHQ Standard und Pro für Creator-Shops." },
+      { property: "og:title", content: "CreaHQ Pro — Mehr Möglichkeiten für deinen Shop" },
+      { property: "og:description", content: "Standard-Shop oder Pro mit Bausteinen und HTML/CSS-Editor." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: ProPage,
@@ -21,7 +25,7 @@ const plans = [
       "15 % Startprovision + 0,40 € (Mindestgebühr 0,60 €)",
       "Bis zu 8 Produktbilder",
       "Basis-Shop-Design",
-      "HTML/CSS-Editor",
+      "Standard-Shop mit Schaufenster",
     ],
     pro: false,
   },
@@ -93,9 +97,7 @@ function ProPage() {
           );
         })}
       </section>
-      <p className="mx-auto mt-5 max-w-3xl text-center text-sm text-muted-foreground">
-        CreaHQ berechnet Free 15 % + 0,40 €, mindestens 0,60 €, und Pro 10 % + 0,30 €, mindestens 0,50 €. <Link to="/gebuehren" className="font-semibold text-brand underline underline-offset-2">Gebühren und Beispiel ansehen</Link>
-      </p>
+
     </main>
   );
 }

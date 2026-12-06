@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { validateOfferAction } from "@/lib/security-rules";
 
 export type Offer = {
   id: string;
@@ -64,18 +65,8 @@ export async function createOffer(input: {
     .single();
   if (error) throw new Error(error.message);
 
-  const offer = data as Offer;
-  await supabase.from("messages").insert({
-    conversation_id: input.conversationId,
-    sender_id: u.user.id,
-    kind: "offer",
-    offer_id: offer.id,
-    body: `Angebot: Gesamtpreis ${(offer.price_cents / 100).toFixed(2)} €${offer.qty > 1 ? ` (${offer.qty} Stück)` : ""}${
-      offer.note ? ` — ${offer.note}` : ""
-    }`,
-  });
-
-  return offer;
+  // The record_offer_event database trigger writes the chat entry for this offer.
+  return data as Offer;
 }
 
 export async function respondToOffer(offerId: string, accept: boolean): Promise<Offer> {
@@ -86,13 +77,15 @@ export async function withdrawOffer(offerId: string): Promise<Offer> {
   return changeOfferState({ data: { offerId, action: "withdraw" } });
 }
 
-const changeOfferState = createServerFn({ method: "POST" })
+export const changeOfferState = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { offerId: string; action: "accept" | "decline" | "withdraw" }) => ({
     offerId: String(data.offerId),
-    action: data.action,
+    action: validateOfferAction(data.action),
   }))
   .handler(async ({ data, context }): Promise<Offer> => {
+    const { data: active, error: activeError } = await context.supabase.rpc("is_account_active");
+    if (activeError || !active) throw new Error("Dein Konto ist derzeit pausiert oder gesperrt.");
     const { data: offer, error: offerError } = await context.supabase
       .from("private_offers")
       .select(COLS)
@@ -121,6 +114,8 @@ const changeOfferState = createServerFn({ method: "POST" })
     }
 
     const now = new Date();
+    const { data: allowed, error: blockError } = await context.supabase.rpc("chat_allowed", { _a: offer.buyer_id, _b: offer.seller_id });
+    if (blockError || !allowed) throw new Error("Dieser Chat ist gesperrt.");
     if (
       offer.accepted_at ||
       offer.declined_at ||
@@ -156,19 +151,6 @@ const changeOfferState = createServerFn({ method: "POST" })
       .select(COLS)
       .maybeSingle();
     if (updateError || !updated) throw new Error("Das Angebot wurde gerade geändert. Bitte aktualisiere den Chat.");
-
-    const body =
-      data.action === "accept"
-        ? `Angebot angenommen: ${updated.qty}× für ${(updated.price_cents / 100).toFixed(2)} €`
-        : data.action === "decline"
-          ? "Angebot abgelehnt"
-          : "Angebot zurückgezogen";
-    const { error: messageError } = await supabaseAdmin.from("messages").insert({
-      conversation_id: updated.conversation_id,
-      sender_id: userId,
-      kind: "text",
-      body,
-    });
-    if (messageError) throw new Error("Das Angebot wurde aktualisiert, aber die Chatnachricht konnte nicht gesendet werden.");
+    // The record_offer_event database trigger writes the status entry into the chat.
     return updated as Offer;
   });

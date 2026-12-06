@@ -4,9 +4,9 @@ export function ShopCustomContent({ code }: { code: ShopCode }) {
   if (code.mode === "blocks") {
     if (code.blocks.length === 0) return null;
     return (
-      <section className="mt-10 grid gap-4">
+      <section className="grid gap-4 py-5">
         {code.blocks.map((b, i) => (
-          <div key={i} className="rounded-3xl border border-border bg-card p-5">
+          <div key={i} className="min-w-0 break-words px-5 py-3">
             {b.type === "heading" && <h2 className="font-display text-2xl font-black text-brand-ink">{b.title}</h2>}
             {b.type === "text" && (
               <>
@@ -54,7 +54,7 @@ export function CodeFrame({ html, css }: { html: string; css: string }) {
       title="Shop-Bereich"
       sandbox=""
       srcDoc={buildSandboxDoc(html, css)}
-      className="mt-10 h-96 w-full rounded-3xl border border-border bg-card"
+      className="mt-6 min-h-[600px] w-full resize-y border-0 bg-card"
     />
   );
 }

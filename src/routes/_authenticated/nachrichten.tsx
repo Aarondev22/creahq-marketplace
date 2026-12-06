@@ -1,12 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessagesSquare, Send, Store, Trash2 } from "lucide-react";
+import { MessagesSquare, Send, Store } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   fetchConversations,
   fetchMessages,
   sendMessage,
-  deleteOwnMessage,
   type Conversation,
   type ChatMessage,
 } from "@/lib/chat.functions";
@@ -275,17 +274,6 @@ function MessagesPage() {
                             {timeShort(m.created_at)}
                           </p>
                         </div>
-                        {mine && m.kind === "text" && (
-                          <button
-                            type="button"
-                            aria-label="Nachricht löschen"
-                            title="Nachricht löschen"
-                            onClick={() => void deleteOwnMessage(m.id).then(() => setMessages((prev) => prev.filter((item) => item.id !== m.id))).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Nachricht konnte nicht gelöscht werden."))}
-                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
                       </div>
                     </div>
                   );

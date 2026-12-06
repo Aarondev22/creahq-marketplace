@@ -92,7 +92,7 @@ export const createFreeOrder = createServerFn({ method: "POST" })
     }
 
     const { data: completed, error: completionError } = await supabaseAdmin.rpc(
-      "complete_free_checkout_order",
+      "complete_free_checkout",
       { _order_id: order.id },
     );
     if (completionError || completed !== true) {

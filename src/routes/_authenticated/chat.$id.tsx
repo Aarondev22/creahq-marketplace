@@ -1,7 +1,7 @@
 import { detectChatRisk } from "@/lib/chatGuard";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Send, Store, Tag, Check, X, Repeat, Trash2 } from "lucide-react";
+import { ArrowLeft, Send, Store, Tag, Check, X, Repeat } from "lucide-react";
 import { fetchOffers, createOffer, respondToOffer, withdrawOffer, type Offer } from "@/lib/offers.functions";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,7 +11,6 @@ import {
   fetchConversations,
   fetchMessages,
   sendMessage,
-  deleteOwnMessage,
   type ChatMessage,
   type Conversation,
   blockUser,
@@ -59,6 +58,12 @@ function ChatRoute() {
   const [offerQty, setOfferQty] = useState("1");
   const [offerNote, setOfferNote] = useState("");
   const [counterOf, setCounterOf] = useState<Offer | null>(null);
+
+  const firstOfferMessage = useMemo(() => {
+    const first = new Map<string, string>();
+    for (const msg of messages) if (msg.offer_id && !first.has(msg.offer_id)) first.set(msg.offer_id, msg.id);
+    return first;
+  }, [messages]);
 
   const reloadOffers = () => fetchOffers(id).then(setOffers).catch(() => {});
   useEffect(() => { reloadOffers(); }, [id]);
@@ -248,12 +253,21 @@ function ChatRoute() {
             <div className="py-10 text-center text-sm text-muted-foreground">Noch keine Nachrichten.</div>
           ) : (
             messages.map((m) => {
-              const mine = m.sender_id === myId;
               const offer = m.offer_id ? offers.find((o) => o.id === m.offer_id) : undefined;
+              if (m.offer_id && firstOfferMessage.get(m.offer_id) !== m.id) {
+                return (
+                  <div key={m.id} className="flex justify-center">
+                    <span className="rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-muted-foreground">
+                      {m.body} · {timeShort(m.created_at)}
+                    </span>
+                  </div>
+                );
+              }
+              const mine = offer ? offer.created_by === myId : m.sender_id === myId;
               if (offer) {
                 const expired = new Date(offer.expires_at) < new Date();
                 const state = offer.withdrawn_at ? "Zurückgezogen" : offer.accepted_at ? "Angenommen" : offer.declined_at ? "Abgelehnt" : expired ? "Abgelaufen" : "Offen";
-                const canAnswer = !mine && !offer.accepted_at && !offer.declined_at && !expired;
+                const canAnswer = !!myId && !!offer.created_by && offer.created_by !== myId && state === "Offen";
                 return (
                   <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                     <div className="w-full max-w-sm rounded-3xl border-2 border-brand/40 bg-brand-soft/40 p-4 shadow-sm">
@@ -306,17 +320,6 @@ function ChatRoute() {
                         {timeShort(m.created_at)}
                       </p>
                     </div>
-                    {mine && m.kind === "text" && (
-                      <button
-                        type="button"
-                        aria-label="Nachricht löschen"
-                        title="Nachricht löschen"
-                        onClick={() => void deleteOwnMessage(m.id).then(() => setMessages((prev) => prev.filter((item) => item.id !== m.id))).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Nachricht konnte nicht gelöscht werden."))}
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
                   </div>
                 </div>
               );

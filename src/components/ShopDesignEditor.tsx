@@ -1,21 +1,14 @@
-import { useEffect, useState } from "react";
-import { Code2, Puzzle, Plus, Trash2, Check, Crown, GripVertical, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useEffect, useState, useDeferredValue } from "react";
+import { Link } from "@tanstack/react-router";
+import { Code2, Puzzle, Plus, Trash2, Check, Crown, PanelLeftClose, PanelLeftOpen, Monitor, Smartphone, ArrowLeft, ArrowUp, ArrowDown, Palette, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  parseTheme, parseBadges, TEMPLATES, CARD_FX_OPTIONS, BG_OPTIONS, BADGE_STYLES, FREE_BADGES, PRO_BADGES,
-  type ShopTheme, type ShopBadge, isProActive,
-} from "@/lib/shopTheme";
+import { parseTheme, parseBadges, TEMPLATES, CARD_FX_OPTIONS, BADGE_STYLES, PRO_BADGES, type ShopTheme, type ShopBadge, isProActive } from "@/lib/shopTheme";
 import { parseShopCode, CODE_CHEATSHEET, MAX_BLOCKS, type ShopBlock } from "@/lib/shopCode";
-import { CodeFrame, ShopCustomContent } from "./ShopCustomContent";
+import { ShopCustomContent } from "./ShopCustomContent";
+import { ShopView, type ShopViewData } from "./ShopView";
+import { fetchShopByHandle } from "@/lib/listings.functions";
 
 const NEW_BLOCK: Record<ShopBlock["type"], ShopBlock> = {
   heading: { type: "heading", title: "Überschrift" },
@@ -39,311 +32,151 @@ const BLOCK_LABEL: Record<ShopBlock["type"], string> = {
   divider: "Trennlinie",
   spacer: "Abstand",
 };
-const STEPS = ["Style & Thema", "Badges & Laufband", "Code / Bausteine", "Vorschau & Live"];
-const field = "w-full rounded-2xl border border-border bg-background px-3 py-2 text-sm text-brand-ink focus:border-brand focus:outline-none";
+const field = "w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none";
 
 export function ShopDesignEditor({ userId }: { userId: string }) {
   const [isPro, setIsPro] = useState(false);
+  const [data, setData] = useState<ShopViewData | null>(null);
   const [raw, setRaw] = useState<Record<string, unknown>>({});
   const [theme, setTheme] = useState<ShopTheme | null>(null);
   const [badges, setBadges] = useState<ShopBadge[]>([]);
-  const [mode, setMode] = useState<"code" | "blocks">("code");
+  const [mode, setMode] = useState<"code" | "blocks">("blocks");
+  const [tab, setTab] = useState<"blocks" | "code" | "design">("blocks");
+  const [language, setLanguage] = useState<"html" | "css">("html");
   const [html, setHtml] = useState("");
   const [css, setCss] = useState("");
+  const liveHtml = useDeferredValue(html);
+  const liveCss = useDeferredValue(css);
   const [blocks, setBlocks] = useState<ShopBlock[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const [step, setStep] = useState(1);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState("");
   const [device, setDevice] = useState<"phone" | "desktop">("desktop");
-  const [paletteOpen, setPaletteOpen] = useState(true);
-  const [paletteDrawerOpen, setPaletteDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
-    void supabase.from("profiles").select("is_pro,pro_expires_at,shop_theme,shop_badges").eq("id", userId).maybeSingle().then(({ data }) => {
-    const pro = isProActive(!!data?.is_pro, data?.pro_expires_at);
-      const r = (data?.shop_theme && typeof data.shop_theme === "object" ? data.shop_theme : {}) as Record<string, unknown>;
-      setIsPro(pro); setRaw(r);
-      setTheme(parseTheme(r, pro));
-      setBadges(parseBadges(data?.shop_badges, pro));
+    let active = true;
+    async function load() {
+      const { data: profile, error: profileError } = await supabase.from("profiles").select("handle,is_pro,pro_expires_at,shop_theme,shop_badges").eq("id", userId).single();
+      if (profileError || !profile?.handle) throw new Error("Dein Shop konnte nicht geladen werden.");
+      const shop = await fetchShopByHandle({ data: { handle: profile.handle } });
+      if (!shop) throw new Error("Dein Shop konnte nicht geladen werden.");
+      if (!active) return;
+      const pro = isProActive(profile.is_pro, profile.pro_expires_at);
+      const r = (profile.shop_theme && typeof profile.shop_theme === "object" ? profile.shop_theme : {}) as Record<string, unknown>;
       const c = parseShopCode(r, pro);
-      setMode(c.mode); setHtml(c.html); setCss(c.css); setBlocks(c.blocks);
-    });
+      setIsPro(pro); setRaw(r); setData(shop); setTheme(parseTheme(r, pro)); setBadges(parseBadges(profile.shop_badges, pro));
+      setMode(c.html ? c.mode : "blocks"); setTab(c.html ? "code" : "blocks"); setHtml(c.html); setCss(c.css); setBlocks(c.blocks);
+    }
+    void load().catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Shop konnte nicht geladen werden."); });
+    return () => { active = false; };
   }, [userId]);
 
-  if (!theme) return <div className="mt-6 h-40 animate-pulse rounded-3xl bg-brand-soft/50" />;
-  const maxBadges = isPro ? PRO_BADGES : FREE_BADGES;
+  useEffect(() => {
+    function guard(event: BeforeUnloadEvent) { if (dirty) event.preventDefault(); }
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [dirty]);
 
+  const change = () => setDirty(true);
   async function save() {
-    if (!theme) return;
+    if (!theme || !isPro) return;
     setSaving(true);
-    const shop_theme = { ...raw, ...theme, mode, customHtml: html, customCss: css, blocks: isPro ? blocks : [] };
-    const { error } = await supabase.from("profiles").update({ shop_theme, shop_badges: badges.slice(0, maxBadges) }).eq("id", userId);
-    setSaving(false);
-    if (error) toast.error(error.message); else toast.success("Design gespeichert.");
+    try {
+      const shop_theme = { ...raw, ...theme, mode, customHtml: html, customCss: css, blocks };
+      const safeBadges = parseBadges(badges, true);
+      const { error } = await supabase.from("profiles").update({ shop_theme, shop_badges: safeBadges }).eq("id", userId);
+      if (error) throw error;
+      setDirty(false); toast.success("Shop veröffentlicht.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Speichern fehlgeschlagen."); }
+    finally { setSaving(false); }
   }
-
-  const setB = (i: number, b: ShopBlock) => setBlocks(blocks.map((x, j) => (j === i ? b : x)));
-  const addBlock = (type: ShopBlock["type"]) => {
-    if (blocks.length >= MAX_BLOCKS) return;
-    setBlocks((current) => [...current, { ...NEW_BLOCK[type] }]);
-  };
+  const setB = (i: number, b: ShopBlock) => { change(); setBlocks((current) => current.map((x, j) => j === i ? b : x)); };
+  function addBlock(type: ShopBlock["type"], index = blocks.length) {
+    if (!isPro || blocks.length >= MAX_BLOCKS) return;
+    change(); setMode("blocks"); setTab("blocks");
+    setBlocks((current) => { const next = [...current]; next.splice(index, 0, { ...NEW_BLOCK[type] }); return next; }); setSelected(index);
+  }
   function moveBlock(from: number, to: number) {
-    if (from === to || from < 0 || from >= blocks.length) return;
-    setBlocks((current) => {
-      const next = [...current];
-      const [moved] = next.splice(from, 1);
-      next.splice(Math.max(0, Math.min(to, next.length)), 0, moved!);
-      return next;
-    });
+    if (from === to || from < 0 || to < 0 || to >= blocks.length) return;
+    change(); setBlocks((current) => { const next = [...current]; const moved = next.splice(from, 1)[0]; if (!moved) return current; next.splice(to, 0, moved); return next; }); setSelected(to);
   }
+  function drop(event: React.DragEvent, index: number) {
+    event.preventDefault(); event.stopPropagation();
+    const type = event.dataTransfer.getData("application/x-creahq-block");
+    if (Object.prototype.hasOwnProperty.call(NEW_BLOCK, type)) { addBlock(type as ShopBlock["type"], index); return; }
+    const source = event.dataTransfer.getData("application/x-creahq-index");
+    if (source && Number.isInteger(Number(source))) moveBlock(Number(source), Math.min(index, blocks.length - 1));
+  }
+  const b = selected === null ? null : blocks[selected];
+  const previewData = data && theme ? { ...data, profile: { ...data.profile, shop_theme: { ...raw, ...theme }, shop_badges: badges } } : null;
 
-  return (
-    <section className="mt-6 space-y-5 rounded-3xl border border-border bg-card p-6 sm:p-8">
-      <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
-        Shop-Design {isPro ? <span className="inline-flex items-center gap-1 rounded-full bg-brand px-3 py-1 text-xs text-primary-foreground"><Crown className="h-3 w-3" /> Pro</span> : <span className="rounded-full bg-muted px-3 py-1 text-xs">Standard</span>}
-      </h2>
-
-      <ol className="flex flex-wrap items-center gap-2">
-        {STEPS.map((label, i) => (
-          <li key={label} className="flex items-center gap-2">
-            <button type="button" onClick={() => setStep(i + 1)} className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold ${step === i + 1 ? "bg-brand text-primary-foreground" : step > i + 1 ? "bg-brand-soft text-brand-ink" : "border border-border text-muted-foreground"}`}>
-              <span className="grid h-6 w-6 place-items-center rounded-full bg-background/30 text-xs">{step > i + 1 ? "✓" : i + 1}</span>{label}
-            </button>
-            {i < STEPS.length - 1 && <span className="h-0.5 w-4 bg-border" />}
-          </li>
-        ))}
-      </ol>
-
-      {step === 1 && (<>
-      {isPro && (
-        <div>
-          <p className="mb-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">1-Klick-Designs</p>
-          <div className="flex flex-wrap gap-2">
-            {TEMPLATES.map((t) => (
-              <button key={t.key} type="button" onClick={() => setTheme({ ...theme, ...t.theme, template: t.key, marquee: t.marquee })}
-                className={`min-h-11 rounded-full border px-4 text-sm font-bold ${theme.template === t.key ? "border-brand bg-brand-soft" : "border-border"}`}>{t.label}</button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Akzentfarbe
-          <input type="color" value={theme.accent} onChange={(e) => setTheme({ ...theme, accent: e.target.value, template: null })} className="mt-1.5 h-12 w-full rounded-2xl" />
-        </label>
-        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Hintergrund
-          <select value={theme.bg} onChange={(e) => setTheme({ ...theme, bg: e.target.value as ShopTheme["bg"] })} className={`${field} mt-1.5 min-h-12`}>
-            {BG_OPTIONS.filter((o) => o.key !== "image").map((o) => <option key={o.key} value={o.key} disabled={o.pro && !isPro}>{o.label}{o.pro && !isPro ? " (Pro)" : ""}</option>)}
-          </select>
-        </label>
-        <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Animation
-          <select value={theme.cardFx} onChange={(e) => setTheme({ ...theme, cardFx: e.target.value as ShopTheme["cardFx"] })} className={`${field} mt-1.5 min-h-12`}>
-            {CARD_FX_OPTIONS.map((o) => <option key={o.key} value={o.key} disabled={o.pro && !isPro}>{o.label}{o.pro && !isPro ? " (Pro)" : ""}</option>)}
-          </select>
-        </label>
+  return <section aria-label="Shop-Studio" className="fixed inset-0 z-50 flex min-w-0 flex-col bg-background text-foreground">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-3">
+      <div className="flex min-w-0 items-center gap-2">
+        <Button variant="ghost" size="icon" asChild title="Zurück zu deinem Shop"><Link to="/einstellungen" search={{ section: "shop" }} onClick={(e) => { if (dirty && !window.confirm("Ungespeicherte Änderungen verwerfen?")) e.preventDefault(); }}><ArrowLeft /></Link></Button>
+        {isPro && <Button variant="ghost" size="icon" aria-label={paletteOpen ? "Menü einklappen" : "Menü öffnen"} title={paletteOpen ? "Menü einklappen" : "Menü öffnen"} onClick={() => setPaletteOpen(!paletteOpen)}>{paletteOpen ? <PanelLeftClose /> : <PanelLeftOpen />}</Button>}
+        <h1 className="truncate text-lg font-semibold">Shop-Studio</h1>
+        {isPro && <Crown className="h-4 w-4 shrink-0 text-gold-foreground" />}
       </div>
-      </>)}
-
-      {step === 2 && (<>
-      <label className="block text-xs font-bold uppercase tracking-widest text-muted-foreground">Laufband-Text
-        <input value={theme.marquee} maxLength={120} onChange={(e) => setTheme({ ...theme, marquee: e.target.value })} className={`${field} mt-1.5 min-h-12`} placeholder="Neue Produkte jeden Freitag" />
-      </label>
-
-      <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">Badges ({badges.length}/{maxBadges})</p>
-        <div className="space-y-2">
-          {badges.map((b, i) => (
-            <div key={i} className="flex gap-2">
-              <input value={b.text} maxLength={32} onChange={(e) => setBadges(badges.map((x, j) => j === i ? { ...x, text: e.target.value } : x))} className={field} />
-              <select value={b.style} onChange={(e) => setBadges(badges.map((x, j) => j === i ? { ...x, style: e.target.value as ShopBadge["style"] } : x))} className={`${field} w-32`}>
-                {BADGE_STYLES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-              </select>
-              <button type="button" aria-label="Badge löschen" onClick={() => setBadges(badges.filter((_, j) => j !== i))} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-muted"><Trash2 className="h-4 w-4" /></button>
-            </div>
-          ))}
-          {badges.length < maxBadges && (
-            <button type="button" onClick={() => setBadges([...badges, { emoji: "", text: "Handgemacht", style: "pill" }])} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-dashed border-brand/50 px-4 text-sm font-bold text-brand-ink"><Plus className="h-4 w-4" /> Badge</button>
-          )}
+      <div className="flex items-center gap-2">
+        <div className="flex items-center rounded-md border border-border p-0.5" aria-label="Vorschaugröße">
+          <Button variant={device === "desktop" ? "secondary" : "ghost"} size="icon" aria-label="Desktop-Vorschau" title="Desktop" onClick={() => setDevice("desktop")}><Monitor /></Button>
+          <Button variant={device === "phone" ? "secondary" : "ghost"} size="icon" aria-label="Handy-Vorschau" title="Handy" onClick={() => { setDevice("phone"); setPaletteOpen(false); }}><Smartphone /></Button>
         </div>
+        {isPro ? <Button onClick={save} disabled={saving || !data || !dirty}>{saving ? <Loader2 className="animate-spin" /> : <Check />}<span>{saving ? "Speichert …" : "Veröffentlichen"}</span></Button> : <Button asChild variant="outline"><Link to="/einstellungen" search={{ section: "shop" }}>Shop bearbeiten</Link></Button>}
       </div>
-      </>)}
-
-      {step === 3 && (<>
-      <div className="flex gap-2">
-        <button type="button" onClick={() => setMode("code")} className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold ${mode === "code" ? "bg-brand text-primary-foreground" : "border border-border"}`}><Code2 className="h-4 w-4" /> Eigener Code</button>
-        <button type="button" onClick={() => isPro ? setMode("blocks") : toast("Bausteine sind mit Pro verfügbar.")} className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold ${mode === "blocks" ? "bg-brand text-primary-foreground" : "border border-border"} ${!isPro ? "opacity-60" : ""}`}><Puzzle className="h-4 w-4" /> Bausteine {!isPro && "(Pro)"}</button>
-      </div>
-
-      {mode === "code" ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            {CODE_CHEATSHEET.map((c) => (
-              <button key={c.label} type="button" onClick={() => c.code.startsWith("<") ? setHtml(html + "\n" + c.code) : setCss(css + "\n" + c.code)} className="rounded-full bg-muted px-3 py-1.5 text-xs font-bold">+ {c.label}</button>
-            ))}
-          </div>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <textarea value={html} onChange={(e) => setHtml(e.target.value)} rows={8} placeholder="HTML …" className={`${field} font-mono`} spellCheck={false} />
-            <textarea value={css} onChange={(e) => setCss(e.target.value)} rows={8} placeholder="CSS …" className={`${field} font-mono`} spellCheck={false} />
-          </div>
-          <p className="text-xs text-muted-foreground">Live-Vorschau · Skripte sind aus Sicherheitsgründen gesperrt.</p>
-          <CodeFrame html={html} css={css} />
+    </header>
+    {error ? <p role="alert" className="p-6 text-destructive">{error}</p> : !previewData ? <div className="flex flex-1 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div> :
+    <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      {isPro && paletteOpen && <button type="button" aria-label="Werkzeugmenü schließen" onClick={() => setPaletteOpen(false)} className="absolute inset-0 z-10 bg-black/30 lg:hidden" />}
+      {isPro && paletteOpen && <aside aria-label="Shop-Werkzeuge" className={`absolute inset-y-0 left-0 z-20 flex max-w-full flex-col border-r border-border bg-card shadow lg:static lg:shrink-0 ${tab === "code" ? "w-[min(32rem,85vw)] lg:w-[36%]" : "w-80"}`}>
+        <div className="flex shrink-0 gap-1 border-b border-border p-2">
+          <Button variant={tab === "blocks" ? "secondary" : "ghost"} onClick={() => { setTab("blocks"); setMode("blocks"); change(); }}><Puzzle />Bausteine</Button>
+          <Button variant={tab === "code" ? "secondary" : "ghost"} onClick={() => { setTab("code"); setMode("code"); change(); }}><Code2 />Code</Button>
+          <Button variant={tab === "design" ? "secondary" : "ghost"} size="icon" title="Design & Badges" aria-label="Design & Badges" onClick={() => setTab("design")}><Palette /></Button>
         </div>
-      ) : (
-        <div className={`grid min-w-0 gap-3 ${paletteOpen ? "lg:grid-cols-[14rem_minmax(0,1fr)]" : "grid-cols-1"}`}>
-          <aside className={`rounded-2xl border border-border bg-surface p-3 ${paletteOpen ? "hidden lg:block" : "hidden"}`}>
-            <h3 className="font-bold text-brand-ink">Bausteine</h3>
-            <p className="mt-1 text-xs text-muted-foreground">Zieh einen Baustein in die Arbeitsfläche oder tippe darauf.</p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-              {(Object.keys(NEW_BLOCK) as ShopBlock["type"][]).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  draggable={blocks.length < MAX_BLOCKS}
-                  onClick={() => addBlock(type)}
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData("application/x-creahq-block", type);
-                    event.dataTransfer.effectAllowed = "copy";
-                  }}
-                  disabled={blocks.length >= MAX_BLOCKS}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-3 text-left text-sm font-semibold text-brand-ink hover:border-brand disabled:opacity-50"
-                >
-                  <Plus className="h-4 w-4 text-brand" /> {BLOCK_LABEL[type]}
-                </button>
-              ))}
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">{blocks.length}/{MAX_BLOCKS} Bausteine</p>
-          </aside>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {tab === "code" && <div className="flex min-h-full flex-col gap-3">
+            <div className="flex gap-2"><Button variant={language === "html" ? "secondary" : "ghost"} onClick={() => setLanguage("html")}>HTML</Button><Button variant={language === "css" ? "secondary" : "ghost"} onClick={() => setLanguage("css")}>CSS</Button></div>
+            <textarea aria-label={`${language.toUpperCase()}-Code`} value={language === "html" ? html : css} maxLength={20000} onChange={(e) => { change(); if (language === "html") setHtml(e.target.value); else setCss(e.target.value); }} className={`${field} min-h-[min(60vh,600px)] flex-1 resize-none font-mono leading-6`} spellCheck={false} />
+            <div className="flex flex-wrap gap-1">{CODE_CHEATSHEET.map((c) => <Button key={c.label} size="sm" variant="outline" onClick={() => { change(); if (c.code.startsWith("<")) { setLanguage("html"); setHtml((v) => v + "\n" + c.code); } else { setLanguage("css"); setCss((v) => v + "\n" + c.code); } }}><Plus />{c.label}</Button>)}</div>
+          </div>}
+          {tab === "blocks" && <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-2">{(Object.keys(NEW_BLOCK) as ShopBlock["type"][]).map((type) => <Button key={type} variant="outline" className="h-12 justify-start whitespace-normal text-left" draggable={blocks.length < MAX_BLOCKS} onDragStart={(e) => { e.dataTransfer.setData("application/x-creahq-block", type); e.dataTransfer.effectAllowed = "copy"; }} disabled={blocks.length >= MAX_BLOCKS} onClick={() => addBlock(type)}><Plus />{BLOCK_LABEL[type]}</Button>)}</div>
+            <p className="text-xs text-muted-foreground">{blocks.length} / {MAX_BLOCKS}</p>
+            {b && selected !== null && <div className="space-y-3 border-t border-border pt-4">
+              <h2 className="font-semibold">{BLOCK_LABEL[b.type]}</h2>
+                  {b.type === "heading" && <input value={b.title} onChange={(e) => setB(selected, { ...b, title: e.target.value })} className={field} placeholder="Überschrift" />}
+                  {b.type === "text" && (<><input value={b.title} onChange={(e) => setB(selected, { ...b, title: e.target.value })} className={field} placeholder="Titel" /><textarea value={b.body} onChange={(e) => setB(selected, { ...b, body: e.target.value })} className={field} rows={3} placeholder="Text" /></>)}
+                  {b.type === "banner" && (<><input value={b.title} onChange={(e) => setB(selected, { ...b, title: e.target.value })} className={field} placeholder="Banner-Titel" /><textarea value={b.body} onChange={(e) => setB(selected, { ...b, body: e.target.value })} className={field} rows={3} placeholder="Banner-Text" /></>)}
+                  {b.type === "quote" && (<><textarea value={b.text} onChange={(e) => setB(selected, { ...b, text: e.target.value })} className={field} rows={2} placeholder="Zitat" /><input value={b.author} onChange={(e) => setB(selected, { ...b, author: e.target.value })} className={field} placeholder="Name" /></>)}
+                  {b.type === "faq" && (<><input value={b.q} onChange={(e) => setB(selected, { ...b, q: e.target.value })} className={field} placeholder="Frage" /><textarea value={b.a} onChange={(e) => setB(selected, { ...b, a: e.target.value })} className={field} rows={2} placeholder="Antwort" /></>)}
+                  {b.type === "image" && <input value={b.url} onChange={(e) => setB(selected, { ...b, url: e.target.value })} className={field} placeholder="https://… Bild-Link" />}
+                  {b.type === "button" && (<><input value={b.label} onChange={(e) => setB(selected, { ...b, label: e.target.value })} className={field} placeholder="Button-Text" /><input value={b.url} onChange={(e) => setB(selected, { ...b, url: e.target.value })} className={field} placeholder="https://… Ziel-Link" /></>)}
+                  {b.type === "spacer" && <label className="block text-xs text-muted-foreground">Abstand in Pixeln<input type="number" min={8} max={128} value={b.height} onChange={(e) => setB(selected, { ...b, height: Number(e.target.value) })} className={`${field} mt-1`} /></label>}
 
-          <div className="min-w-0 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <Sheet open={paletteDrawerOpen} onOpenChange={setPaletteDrawerOpen}>
-                <SheetTrigger asChild>
-                  <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-3 text-xs font-bold lg:hidden">
-                    <PanelLeftOpen className="h-4 w-4" /> Bausteine öffnen
-                  </button>
-                </SheetTrigger>
-                <SheetContent side="left" className="w-[88vw] max-w-[360px] overflow-y-auto bg-background">
-                  <SheetHeader className="text-left">
-                    <SheetTitle>Bausteine</SheetTitle>
-                    <SheetDescription>Tippe auf einen Baustein, um ihn zur Arbeitsfläche hinzuzufügen.</SheetDescription>
-                  </SheetHeader>
-                  <div className="mt-5 grid gap-2">
-                    {(Object.keys(NEW_BLOCK) as ShopBlock["type"][]).map((type) => (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() => {
-                          addBlock(type);
-                          setPaletteDrawerOpen(false);
-                        }}
-                        disabled={blocks.length >= MAX_BLOCKS}
-                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-3 text-left text-sm font-semibold text-brand-ink hover:border-brand disabled:opacity-50"
-                      >
-                        <Plus className="h-4 w-4 text-brand" /> {BLOCK_LABEL[type]}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-3 text-xs text-muted-foreground">{blocks.length}/{MAX_BLOCKS} Bausteine</p>
-                </SheetContent>
-              </Sheet>
-              <button type="button" onClick={() => setPaletteOpen((open) => !open)} className="hidden min-h-10 items-center gap-2 rounded-full border border-border px-3 text-xs font-bold lg:inline-flex">
-                {paletteOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-                {paletteOpen ? "Bausteinmenü einklappen" : "Bausteine öffnen"}
-              </button>
-              <span className="text-xs text-muted-foreground">Arbeitsfläche · Bausteine hier ablegen</span>
-            </div>
-            <div
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.preventDefault();
-                const paletteType = event.dataTransfer.getData("application/x-creahq-block");
-                if (isShopBlockType(paletteType)) {
-                  setBlocks((current) => current.length >= MAX_BLOCKS ? current : [...current, { ...NEW_BLOCK[paletteType] }]);
-                  return;
-                }
-                const from = Number(event.dataTransfer.getData("application/x-creahq-index"));
-                if (Number.isInteger(from)) moveBlock(from, blocks.length - 1);
-              }}
-              className="min-h-48 space-y-3 rounded-2xl border-2 border-dashed border-brand/30 bg-background p-3 sm:p-4"
-            >
-              {blocks.length === 0 ? (
-                <div className="grid min-h-40 place-items-center text-center text-sm text-muted-foreground">
-                  Baustein links auswählen oder hierher ziehen.
-                </div>
-              ) : blocks.map((b, i) => (
-                <div
-                  key={`${b.type}-${i}`}
-                  draggable
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData("application/x-creahq-index", String(i));
-                    event.dataTransfer.effectAllowed = "move";
-                  }}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    const from = Number(event.dataTransfer.getData("application/x-creahq-index"));
-                    if (Number.isInteger(from)) moveBlock(from, i);
-                    const paletteType = event.dataTransfer.getData("application/x-creahq-block");
-                    if (isShopBlockType(paletteType)) {
-                      setBlocks((current) => {
-                        if (current.length >= MAX_BLOCKS) return current;
-                        const next = [...current];
-                        next.splice(i, 0, { ...NEW_BLOCK[paletteType] });
-                        return next;
-                      });
-                    }
-                  }}
-                  className="space-y-2 rounded-2xl border border-border bg-card p-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold"><GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" />{BLOCK_LABEL[b.type]}</span>
-                    <button type="button" aria-label="Baustein löschen" onClick={() => setBlocks((current) => current.filter((_, j) => j !== i))} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-muted"><Trash2 className="h-4 w-4" /></button>
-                  </div>
-                  {b.type === "heading" && <input value={b.title} onChange={(e) => setB(i, { ...b, title: e.target.value })} className={field} placeholder="Überschrift" />}
-                  {b.type === "text" && (<><input value={b.title} onChange={(e) => setB(i, { ...b, title: e.target.value })} className={field} placeholder="Titel" /><textarea value={b.body} onChange={(e) => setB(i, { ...b, body: e.target.value })} className={field} rows={3} placeholder="Text" /></>)}
-                  {b.type === "banner" && (<><input value={b.title} onChange={(e) => setB(i, { ...b, title: e.target.value })} className={field} placeholder="Banner-Titel" /><textarea value={b.body} onChange={(e) => setB(i, { ...b, body: e.target.value })} className={field} rows={3} placeholder="Banner-Text" /></>)}
-                  {b.type === "quote" && (<><textarea value={b.text} onChange={(e) => setB(i, { ...b, text: e.target.value })} className={field} rows={2} placeholder="Zitat" /><input value={b.author} onChange={(e) => setB(i, { ...b, author: e.target.value })} className={field} placeholder="Name" /></>)}
-                  {b.type === "faq" && (<><input value={b.q} onChange={(e) => setB(i, { ...b, q: e.target.value })} className={field} placeholder="Frage" /><textarea value={b.a} onChange={(e) => setB(i, { ...b, a: e.target.value })} className={field} rows={2} placeholder="Antwort" /></>)}
-                  {b.type === "image" && <input value={b.url} onChange={(e) => setB(i, { ...b, url: e.target.value })} className={field} placeholder="https://… Bild-Link" />}
-                  {b.type === "button" && (<><input value={b.label} onChange={(e) => setB(i, { ...b, label: e.target.value })} className={field} placeholder="Button-Text" /><input value={b.url} onChange={(e) => setB(i, { ...b, url: e.target.value })} className={field} placeholder="https://… Ziel-Link" /></>)}
-                  {b.type === "spacer" && <label className="block text-xs text-muted-foreground">Abstand in Pixeln<input type="number" min={8} max={128} value={b.height} onChange={(e) => setB(i, { ...b, height: Number(e.target.value) })} className={`${field} mt-1`} /></label>}
-                  {(b.type === "divider" || b.type === "spacer") && <p className="text-xs text-muted-foreground">Baustein kann per Drag-and-drop verschoben werden.</p>}
-                </div>
-              ))}
-            </div>
-            <ShopCustomContent code={{ mode: "blocks", html: "", css: "", blocks }} />
-          </div>
+              <div className="flex gap-2"><Button size="icon" variant="outline" title="Nach oben" aria-label="Baustein nach oben" disabled={selected === 0} onClick={() => moveBlock(selected, selected - 1)}><ArrowUp /></Button><Button size="icon" variant="outline" title="Nach unten" aria-label="Baustein nach unten" disabled={selected === blocks.length - 1} onClick={() => moveBlock(selected, selected + 1)}><ArrowDown /></Button><Button size="icon" variant="destructive" title="Baustein löschen" aria-label="Baustein löschen" onClick={() => { change(); setBlocks((c) => c.filter((_, i) => i !== selected)); setSelected(null); }}><Trash2 /></Button></div>
+            </div>}
+          </div>}
+          {tab === "design" && <div className="space-y-5">
+            <label className="block text-sm font-medium">Akzentfarbe<input type="color" value={theme?.accent} onChange={(e) => { if (theme) { change(); setTheme({ ...theme, accent: e.target.value, template: null }); } }} className="mt-2 h-11 w-full" /></label>
+            <label className="block text-sm font-medium">Produktanimation<select value={theme?.cardFx} className={`${field} mt-2`} onChange={(e) => { if (theme) { change(); setTheme({ ...theme, cardFx: e.target.value as ShopTheme["cardFx"] }); } }}>{CARD_FX_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
+            <label className="block text-sm font-medium">Shop-Mitteilung<input value={theme?.marquee} maxLength={120} className={`${field} mt-2`} onChange={(e) => { if (theme) { change(); setTheme({ ...theme, marquee: e.target.value }); } }} /></label>
+            <div className="flex flex-wrap gap-2">{TEMPLATES.map((t) => <Button key={t.key} variant="outline" onClick={() => { if (theme) { change(); setTheme({ ...theme, ...t.theme, template: t.key, marquee: t.marquee }); } }}>{t.label}</Button>)}</div>
+            <h2 className="text-sm font-semibold">Badges ({badges.length}/{PRO_BADGES})</h2>
+            {badges.map((badge, i) => <div key={i} className="flex flex-wrap gap-2"><input aria-label={`Badge ${i + 1}`} maxLength={32} className={field} value={badge.text} onChange={(e) => { change(); setBadges((c) => c.map((x, j) => j === i ? { ...x, text: e.target.value } : x)); }} /><select aria-label="Badge-Stil" className={`${field} flex-1`} value={badge.style} onChange={(e) => { change(); setBadges((c) => c.map((x, j) => j === i ? { ...x, style: e.target.value as ShopBadge["style"] } : x)); }}>{BADGE_STYLES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select><Button size="icon" variant="ghost" aria-label="Badge löschen" onClick={() => { change(); setBadges((c) => c.filter((_, j) => j !== i)); }}><Trash2 /></Button></div>)}
+            <Button variant="outline" disabled={badges.length >= PRO_BADGES} onClick={() => { change(); setBadges((c) => [...c, { emoji: "", text: "", style: "minimal" }]); }}><Plus />Badge</Button>
+          </div>}
         </div>
-      )}
-      </>)}
-
-      {step === 4 && (
-        <div className="space-y-3">
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setDevice("phone")} className={`min-h-11 rounded-full px-4 text-sm font-bold ${device === "phone" ? "bg-brand text-primary-foreground" : "border border-border"}`}>Handy</button>
-            <button type="button" onClick={() => setDevice("desktop")} className={`min-h-11 rounded-full px-4 text-sm font-bold ${device === "desktop" ? "bg-brand text-primary-foreground" : "border border-border"}`}>Desktop</button>
-          </div>
-          <div className={`mx-auto overflow-hidden rounded-3xl border-4 border-border bg-background p-4 ${device === "phone" ? "max-w-[380px]" : "w-full"}`} style={{ borderColor: theme.accent }}>
-            {theme.marquee && <div className="mb-3 truncate rounded-full px-4 py-2 text-sm font-bold text-primary-foreground" style={{ background: theme.accent }}>{theme.marquee}</div>}
-            {badges.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{badges.slice(0, maxBadges).map((b, i) => <span key={i} className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-ink">{b.text}</span>)}</div>}
-            <ShopCustomContent code={{ mode, html, css, blocks: isPro ? blocks : [] }} />
-          </div>
-          <p className="text-xs text-muted-foreground">So sehen Käufer deinen Shop. Erst nach „Veröffentlichen" ist es live.</p>
+        <div className="border-t border-border p-3 text-xs text-muted-foreground" role="status">{dirty ? "Ungespeicherte Änderungen" : "Alles gespeichert"}</div>
+      </aside>}
+      <main aria-label="Live-Shop" className="min-w-0 flex-1 overflow-y-auto bg-card" onDragOver={(e) => { if (isPro && mode === "blocks") e.preventDefault(); }} onDrop={(e) => { if (isPro && mode === "blocks") drop(e, blocks.length); }}>
+        <div className={`mx-auto min-h-full ${device === "phone" ? "w-full max-w-[390px] border-x border-border" : "w-full"}`}>
+          <ShopView data={previewData} editingContent={isPro && mode === "blocks" ? <section className="mt-8 min-h-24" aria-label="Shop-Bausteine">{blocks.map((block, i) => <div key={i} className={`group relative cursor-pointer border-2 ${selected === i ? "border-brand" : "border-transparent hover:border-border"}`} draggable onDragStart={(e) => e.dataTransfer.setData("application/x-creahq-index", String(i))} onDrop={(e) => drop(e, i)} onDragOver={(e) => e.preventDefault()} onClick={() => { setSelected(i); setTab("blocks"); setPaletteOpen(true); }}><ShopCustomContent code={{ mode: "blocks", html: "", css: "", blocks: [block] }} /></div>)}</section> : isPro ? <ShopCustomContent code={{ mode: "code", html: liveHtml, css: liveCss, blocks: [] }} /> : <></>} />
         </div>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        {step > 1 && <button type="button" onClick={() => setStep(step - 1)} className="min-h-12 rounded-full border border-border px-6 text-sm font-bold">← Zurück</button>}
-        {step < 4 && <button type="button" onClick={() => setStep(step + 1)} className="min-h-12 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground">Weiter →</button>}
-      </div>
-
-      {step === 4 && <button type="button" onClick={save} disabled={saving} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground disabled:opacity-60">
-        <Check className="h-4 w-4" /> {saving ? "Speichere …" : "Shop-Design veröffentlichen"}
-      </button>}
-    </section>
-  );
-}
-
-function isShopBlockType(value: string): value is ShopBlock["type"] {
-  return Object.prototype.hasOwnProperty.call(NEW_BLOCK, value);
+      </main>
+    </div>}
+  </section>;
 }

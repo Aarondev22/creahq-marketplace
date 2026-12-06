@@ -57,6 +57,76 @@
       "when": 1794127180874,
       "tag": "0007_physical_listing_shipping_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796116844364,
+      "tag": "0008_add_beta_tester_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796116859178,
+      "tag": "0009_admin_codes_and_creator_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796116874973,
+      "tag": "0010_admin_code_chat_delete_repair",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796116893939,
+      "tag": "0011_marketplace_controls_and_discounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796116948034,
+      "tag": "0012_checkout_and_account_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796117028909,
+      "tag": "0013_marketplace_evidence_and_privilege_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796195683513,
+      "tag": "0014_fix_shop_and_file_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796278163312,
+      "tag": "0015_listing_file_sizes",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796367550843,
+      "tag": "0016_shop_credit_and_checkout_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796461586629,
+      "tag": "0017_privacy_boundaries_and_moderation",
+      "breakpoints": true
     }
   ]
 }

@@ -118,24 +118,11 @@ function ListingView({
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      supabase
-        .from("listing_files")
-        .select("file_name,file_path")
-        .eq("listing_id", l.id),
-      supabase.storage.from("listing-files").list(`${l.seller_id}/${l.id}`),
-    ])
-      .then(([filesResult, storageResult]) => {
+    supabase
+      .rpc("public_listing_file_info", { _listing_id: l.id })
+      .then(({ data }) => {
         if (!active) return;
-        const storageFiles = storageResult.data ?? [];
-        setFileInfo(
-          (filesResult.data ?? []).map((file) => {
-            const name = file.file_name;
-            const storageName = file.file_path.split("/").pop();
-            const match = storageFiles.find((item) => item.name === storageName);
-            return { name, size: match?.metadata?.size };
-          }),
-        );
+        setFileInfo((data ?? []).map((f) => ({ name: f.file_name, size: f.size_bytes ?? undefined })));
       });
     return () => { active = false; };
   }, [l.id]);
