@@ -11,7 +11,10 @@ export type Conversation = {
   other_handle: string | null;
   listing_title: string | null;
   listing_cover: string | null;
+  listing_price_cents: number | null;
   listing_kind: "digital" | "service" | null;
+  last_message_preview: string | null;
+  has_unread: boolean;
 };
 
 export type ChatMessage = {
@@ -45,15 +48,27 @@ export async function fetchConversations(): Promise<Conversation[]> {
   const otherIds = [...new Set(rows.map((c) => (c.buyer_id === me ? c.seller_id : c.buyer_id)))];
   const listingIds = [...new Set(rows.map((c) => c.listing_id).filter(Boolean))] as string[];
 
-  const [{ data: profiles }, { data: listings }] = await Promise.all([
+  const [profilesResult, listingsResult, latestMessagesResult, unreadMessagesResult] = await Promise.all([
     supabase.from("profiles").select("id,display_name,handle").in("id", otherIds),
     listingIds.length
-      ? supabase.from("listings").select("id,title,cover_url,kind").in("id", listingIds)
-      : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null; kind: "digital" | "service" }[] }),
+      ? supabase.from("listings").select("id,title,cover_url,kind,price_cents").in("id", listingIds)
+      : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null; kind: "digital" | "service"; price_cents: number }[], error: null }),
+    supabase.from("messages").select("conversation_id,body").in("conversation_id", rows.map((row) => row.id)).order("created_at", { ascending: false }).limit(1000),
+    supabase.from("messages").select("conversation_id").in("conversation_id", rows.map((row) => row.id)).neq("sender_id", me).is("read_at", null).limit(1000),
   ]);
 
-  const pMap = new Map((profiles ?? []).map((p) => [p.id, p]));
-  const lMap = new Map((listings ?? []).map((l) => [l.id, l]));
+  if (profilesResult.error || listingsResult.error || latestMessagesResult.error || unreadMessagesResult.error) {
+    throw new Error("Chatübersicht konnte nicht vollständig geladen werden.");
+  }
+  const pMap = new Map((profilesResult.data ?? []).map((p) => [p.id, p]));
+  const lMap = new Map((listingsResult.data ?? []).map((l) => [l.id, l]));
+  const latestMessageByConversation = new Map<string, string>();
+  for (const message of latestMessagesResult.data ?? []) {
+    if (!latestMessageByConversation.has(message.conversation_id)) {
+      latestMessageByConversation.set(message.conversation_id, message.body);
+    }
+  }
+  const unreadConversationIds = new Set((unreadMessagesResult.data ?? []).map((message) => message.conversation_id));
 
   return rows.map((c) => {
     const otherId = c.buyer_id === me ? c.seller_id : c.buyer_id;
@@ -66,9 +81,23 @@ export async function fetchConversations(): Promise<Conversation[]> {
       other_handle: p?.handle ?? null,
       listing_title: l?.title ?? null,
       listing_cover: l?.cover_url ?? null,
+      listing_price_cents: l?.price_cents ?? null,
       listing_kind: l?.kind ?? null,
+      last_message_preview: latestMessageByConversation.get(c.id) ?? null,
+      has_unread: unreadConversationIds.has(c.id),
     } as Conversation;
   });
+}
+
+export async function markConversationRead(conversationId: string): Promise<void> {
+  const me = await myId();
+  const { error } = await supabase
+    .from("messages")
+    .update({ read_at: new Date().toISOString() })
+    .eq("conversation_id", conversationId)
+    .neq("sender_id", me)
+    .is("read_at", null);
+  if (error) throw new Error("Nachrichten konnten nicht als gelesen markiert werden.");
 }
 
 export async function fetchMessages(conversationId: string): Promise<ChatMessage[]> {
@@ -97,7 +126,7 @@ async function notifyRecipient(conversationId: string, senderId: string) {
       category: "message",
       title: "Neue Nachricht",
       body: "Du hast eine neue Nachricht erhalten.",
-      link: `/chat/${conversationId}`,
+      link: `/nachrichten?c=${encodeURIComponent(conversationId)}`,
     });
   } catch {
     /* Benachrichtigung ist optional */

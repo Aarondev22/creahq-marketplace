@@ -10,12 +10,17 @@ export const ORDER_PROBLEM_REASONS = [
 ] as const;
 
 export const REPORT_REASONS = [
-  { value: "spam", label: "Spam oder Betrug" },
-  { value: "illegal", label: "Illegaler Inhalt" },
-  { value: "counterfeit", label: "Fälschung" },
-  { value: "abuse", label: "Beleidigung / Belästigung" },
+  { value: "copyright", label: "Urheberrechtsverletzung / Plagiat" },
+  { value: "sexual_content", label: "Sexuelle / jugendgefährdende Inhalte" },
+  { value: "illegal_goods", label: "Verbotene Waren" },
+  { value: "hate_or_abuse", label: "Hassrede oder Belästigung" },
+  { value: "fraud_or_spam", label: "Betrug / Spam" },
   { value: "other", label: "Sonstiges" },
 ] as const;
+
+export function reportReasonLabel(reason: string) {
+  return REPORT_REASONS.find((item) => item.value === reason)?.label ?? reason;
+}
 
 export async function createReport(input: {
   targetType: ReportTarget;

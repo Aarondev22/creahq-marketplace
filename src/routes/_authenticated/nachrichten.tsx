@@ -6,6 +6,7 @@ import {
   fetchConversations,
   fetchMessages,
   sendMessage,
+  markConversationRead,
   type Conversation,
   type ChatMessage,
 } from "@/lib/chat.functions";
@@ -82,6 +83,9 @@ function MessagesPage() {
         (payload) => {
           const incoming = payload.new as ChatMessage;
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+              setConvs((current) => current.map((conv) => conv.id === c
+                ? { ...conv, last_message_at: incoming.created_at, last_message_preview: incoming.body, has_unread: incoming.sender_id !== myId }
+                : conv));
         },
       )
       .on(
@@ -97,7 +101,14 @@ function MessagesPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [c]);
+  }, [c, myId]);
+
+  useEffect(() => {
+    if (!c || !myId) return;
+    markConversationRead(c)
+      .then(() => setConvs((current) => current.map((conv) => conv.id === c ? { ...conv, has_unread: false } : conv)))
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Nachrichten konnten nicht als gelesen markiert werden."));
+  }, [c, myId]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -114,9 +125,9 @@ function MessagesPage() {
       const saved = await sendMessage(c, text);
       setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
       setConvs((prev) =>
-        [...prev].sort((a, b) =>
-          a.id === c ? -1 : b.id === c ? 1 : b.last_message_at.localeCompare(a.last_message_at),
-        ),
+        [...prev]
+          .map((conv) => conv.id === c ? { ...conv, last_message_at: saved.created_at, last_message_preview: text, has_unread: false } : conv)
+          .sort((a, b) => a.id === c ? -1 : b.id === c ? 1 : b.last_message_at.localeCompare(a.last_message_at)),
       );
     } catch (err) {
       setDraft(text);
@@ -130,7 +141,7 @@ function MessagesPage() {
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <h1 className="mb-4 font-display text-3xl font-black text-brand-ink">Nachrichten</h1>
 
-      <div className="grid gap-4 md:grid-cols-[20rem_1fr]">
+      <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_16rem]">
         {/* Chatliste */}
         <aside className={`${c ? "hidden md:block" : "block"} rounded-[2rem] border border-border bg-card p-2`}>
           {convsLoading ? (
@@ -181,9 +192,10 @@ function MessagesPage() {
                             isActive ? "opacity-90" : "text-muted-foreground"
                           }`}
                         >
-                          {conv.listing_title ?? "Allgemeiner Chat"}
+                          {conv.last_message_preview ?? conv.listing_title ?? "Allgemeiner Chat"}
                         </span>
                       </span>
+                      {conv.has_unread && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${isActive ? "bg-primary-foreground" : "bg-brand"}`} aria-label="Ungelesene Nachricht" />}
                     </button>
                   </li>
                 );
@@ -299,6 +311,24 @@ function MessagesPage() {
             </form>
           </section>
         )}
+        <aside className={`${c ? "block" : "hidden"} rounded-[2rem] border border-border bg-card p-4 lg:block`}>
+          {active?.listing_id ? (
+            <div className="space-y-3">
+              <span className="grid aspect-square place-items-center overflow-hidden rounded-2xl bg-brand-soft">
+                {active.listing_cover ? <img src={active.listing_cover} alt="" className="h-full w-full object-cover" /> : <Store className="h-8 w-8 text-brand" />}
+              </span>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Besprochener Artikel</p>
+                <h2 className="mt-1 font-display font-bold text-brand-ink">{active.listing_title ?? "Produkt"}</h2>
+                {active.listing_price_cents !== null && <p className="mt-2 text-lg font-black text-brand">{(active.listing_price_cents / 100).toFixed(2)} €</p>}
+              </div>
+              <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-10 items-center justify-center rounded-full border border-border px-3 text-center text-xs font-bold text-brand-ink hover:border-brand">Zum Produkt</Link>
+              <Link to="/chat/$id" params={{ id: active.id }} search={{ offer: 1 }} className="flex min-h-10 items-center justify-center rounded-full bg-brand px-3 text-center text-xs font-bold text-primary-foreground">Preisvorschlag</Link>
+            </div>
+          ) : (
+            <p className="py-6 text-center text-sm text-muted-foreground">Wähle einen Produkt-Chat, um Artikeldetails und Preisvorschläge zu sehen.</p>
+          )}
+        </aside>
       </div>
     </div>
   );

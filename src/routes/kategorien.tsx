@@ -1,23 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageShell } from "@/components/PageShell";
-
-const cats = [
-  { slug: "illustration", label: "Illustration & Grafik" },
-  { slug: "musik", label: "Musik & Sound" },
-  { slug: "3d", label: "3D & Druck" },
-  { slug: "templates", label: "Templates & UI" },
-  { slug: "presets", label: "Presets & Filter" },
-  { slug: "schrift", label: "Fonts & Typografie" },
-  { slug: "code", label: "Code & Snippets" },
-  { slug: "fotovideo", label: "Foto & Video" },
-];
+import { PRODUCT_CATEGORIES } from "@/lib/categories";
 
 export const Route = createFileRoute("/kategorien")({
   head: () => ({ meta: [{ title: "Kategorien — CreaHQ" }] }),
   component: () => (
     <PageShell eyebrow="Stöbern" title="Alle Kategorien" lead="Klick rein. Wir filtern für dich.">
       <div className="not-prose grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {cats.map((c) => (
+        {PRODUCT_CATEGORIES.map((c) => (
           <Link
             key={c.slug}
             to="/browse"

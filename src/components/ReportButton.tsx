@@ -15,18 +15,29 @@ export function ReportButton({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<string>(REPORT_REASONS[0].value);
+  const [reason, setReason] = useState<string>("fraud_or_spam");
   const [note, setNote] = useState("");
+  const [evidenceUrl, setEvidenceUrl] = useState("");
   const [sending, setSending] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (reason === "copyright" && !/^https?:\/\/\S+$/i.test(evidenceUrl.trim())) {
+      return toast.error("Bitte füge einen Link zu deinem Original hinzu.");
+    }
     setSending(true);
     try {
-      await createReport({ targetType, targetId, reason, note });
+      await createReport({
+        targetType,
+        targetId,
+        reason,
+        note,
+        evidenceUrl: reason === "copyright" ? evidenceUrl.trim() : undefined,
+      });
       toast.success("Danke. Unser Team schaut sich das an.");
       setOpen(false);
       setNote("");
+      setEvidenceUrl("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Melden fehlgeschlagen");
     } finally {
@@ -45,7 +56,11 @@ export function ReportButton({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
           <form
             onSubmit={submit}
             className="w-full max-w-md space-y-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
@@ -79,6 +94,20 @@ export function ReportButton({
                 placeholder="Was ist passiert?"
               />
             </label>
+            {reason === "copyright" && (
+              <label className="block text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Link zum Original
+                <input
+                  type="url"
+                  required
+                  value={evidenceUrl}
+                  onChange={(e) => setEvidenceUrl(e.target.value)}
+                  maxLength={500}
+                  placeholder="https://…"
+                  className="mt-1.5 min-h-11 w-full rounded-2xl border border-border bg-background px-4 text-sm font-normal text-brand-ink"
+                />
+              </label>
+            )}
             <div className="flex gap-2">
               <button
                 type="submit"

@@ -6,17 +6,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { AdminPanel } from "@/components/admin/AdminPanel";
-
-const categories = [
-  { label: "Illustration & Grafik", slug: "illustration" },
-  { label: "Musik & Sound", slug: "musik" },
-  { label: "3D & Druck", slug: "3d" },
-  { label: "Templates & UI", slug: "templates" },
-  { label: "Presets & Filter", slug: "presets" },
-  { label: "Fonts & Typografie", slug: "schrift" },
-  { label: "Code & Snippets", slug: "code" },
-  { label: "Foto & Video", slug: "fotovideo" },
-];
+import { PRODUCT_CATEGORIES } from "@/lib/categories";
 
 const themen = [
   { label: "Perfekt für daheim", q: "daheim" },
@@ -30,6 +20,7 @@ const legal = [
   { label: "Impressum", to: "/impressum" },
   { label: "AGB", to: "/agb" },
   { label: "Datenschutz", to: "/datenschutz" },
+  { label: "Widerruf", to: "/widerruf" },
   { label: "Cookies", to: "/cookies" },
 ];
 
@@ -59,7 +50,7 @@ export function BurgerMenu() {
 
         <Section icon={<Tag className="h-4 w-4" />} title="Kategorien">
           <div className="flex flex-wrap gap-2">
-            {categories.map((c) => (
+            {PRODUCT_CATEGORIES.map((c) => (
               <button
                 key={c.slug}
                 onClick={() => { close(); navigate({ to: "/browse", search: { cat: c.slug } as never }); }}
@@ -71,24 +62,6 @@ export function BurgerMenu() {
           </div>
           <Link to="/kategorien" onClick={close} className="mt-3 inline-block text-xs font-semibold text-brand hover:underline">
             Alle Kategorien →
-          </Link>
-        </Section>
-
-        <Section icon={<Ticket className="h-4 w-4" />} title="Codes">
-          <ul className="space-y-1.5">
-            <li>
-              <button
-                onClick={() => { close(); navigate({ to: "/redeem" }); }}
-                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-brand-ink transition-colors hover:bg-brand-soft"
-              >
-                <Ticket className="h-4 w-4" /> Code einlösen
-              </button>
-            </li>
-          </ul>
-        </Section>
-        <Section icon={<Crown className="h-4 w-4" />} title="CreaHQ Pro">
-          <Link to="/pro" onClick={close} className="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-brand-ink transition-colors hover:bg-brand-soft">
-            Tarife vergleichen <span aria-hidden>→</span>
           </Link>
         </Section>
 
@@ -107,8 +80,21 @@ export function BurgerMenu() {
           </ul>
         </Section>
 
+        <Section icon={<Ticket className="h-4 w-4" />} title="Codes einlösen">
+          <button
+            onClick={() => { close(); navigate({ to: "/redeem" }); }}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-brand-ink transition-colors hover:bg-brand-soft"
+          >
+            <Ticket className="h-4 w-4" /> Code einlösen
+          </button>
+        </Section>
+        <Section icon={<Crown className="h-4 w-4" />} title="CreaHQ Pro">
+          <Link to="/pro" onClick={close} className="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-brand-ink transition-colors hover:bg-brand-soft">
+            Tarife vergleichen <span aria-hidden>→</span>
+          </Link>
+        </Section>
 
-        <Section icon={<FileText className="h-4 w-4" />} title="Rechtliches">
+        <Section icon={<FileText className="h-4 w-4" />} title="Hilfe & Rechtliches">
           <ul className="space-y-1 text-sm">
             {legal.map((l) => (
               <li key={l.label}>

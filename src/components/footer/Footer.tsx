@@ -30,6 +30,7 @@ const legal: Item[] = [
   { label: "Impressum", to: "/impressum" },
   { label: "AGB", to: "/agb" },
   { label: "Datenschutz", to: "/datenschutz" },
+  { label: "Widerruf", to: "/widerruf" },
   { label: "Cookies", to: "/cookies" },
   { label: "Regeln", to: "/regeln" },
 ];

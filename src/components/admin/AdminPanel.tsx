@@ -28,6 +28,7 @@ import {
   setPhysicalEnabled,
   deleteListingAdmin,
 } from "@/lib/admin.functions";
+import { reportReasonLabel } from "@/lib/reports";
 
 type Tab = "reports" | "queue" | "products" | "users" | "codes" | "ai" | "system";
 const POS_KEY = "creahq.adminPanel.pos";
@@ -159,7 +160,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
         </button>
       </header>
 
-      <div className="no-scrollbar flex touch-pan-x gap-1.5 overflow-x-auto border-b border-border px-3 py-2">
+      <div className="grid grid-cols-3 gap-1.5 border-b border-border px-3 py-2 sm:grid-cols-4">
         {([
           ["reports", "Meldungen", <Flag key="a" className="h-4 w-4" />],
           ["queue", "Moderation", <ShieldCheck key="b" className="h-4 w-4" />],
@@ -173,7 +174,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-bold transition ${
+            className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[10px] font-bold transition sm:text-[11px] ${
               tab === key ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"
             }`}
           >
@@ -203,9 +204,10 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               {reports.map((r) => (
                 <li key={r.id} className="rounded-2xl border border-border p-3">
                   <div className="text-sm font-bold text-brand-ink">
-                    {r.reason} · <span className="text-muted-foreground">{r.target_type}</span>
+                    {reportReasonLabel(r.reason)} · <span className="text-muted-foreground">{r.target_type}</span>
                   </div>
                   {r.note && <p className="mt-1 text-xs text-muted-foreground">{r.note}</p>}
+                  {r.evidence_url && /^https?:\/\//i.test(r.evidence_url) && <a href={r.evidence_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-brand underline">Nachweis / Original-Link ansehen</a>}
                   <p className="mt-1 text-[10px] text-muted-foreground">Status: {r.status}</p>
                   {r.status === "open" && (
                     <div className="mt-2 flex gap-2">
@@ -309,7 +311,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               {([["all","Alle"],["approved","Freigegeben"],["pending","Prüfen"],["rejected","Gesperrt"],["paused","Pausiert"]] as const).map(([k,l]) => (
                 <button key={k} type="button" onClick={() => setPf(k)} className={`min-h-9 rounded-full px-3 text-xs font-bold ${pf === k ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}>{l}</button>
               ))}
-              {([["illustration","Illustration"],["musik","Musik"],["3d","3D"],["templates","Templates"],["presets","Presets"],["schrift","Fonts"],["code","Code"],["fotovideo","Foto & Video"]] as const).map(([k,l]) => (
+              {([["illustration","Illustration"],["audio","Audio"],["3d","3D"],["templates","Templates"],["presets","Presets"],["schrift","Fonts"],["code","Code"],["fotovideo","Foto & Video"],["weiteres","Weiteres"]] as const).map(([k,l]) => (
                 <button key={k} type="button" onClick={() => setPf(k)} className={`min-h-9 rounded-full px-3 text-xs font-bold ${pf === k ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}>{l}</button>
               ))}
             </div>

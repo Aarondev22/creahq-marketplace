@@ -17,15 +17,15 @@ export const Route = createFileRoute("/pro")({
 
 const plans = [
   {
-    name: "CreaHQ Standard",
+    name: "Free",
     price: "Kostenlos",
     description: "Alles, um deinen Shop aufzubauen und Produkte zu verkaufen.",
     icon: Store,
     features: [
-      "15 % Startprovision + 0,40 €",
+      "15 % + 0,40 € Provision pro Verkauf",
       "Bis zu 8 Produktbilder",
-      "Basis-Shop-Design",
-      "Standard-Shop mit Schaufenster",
+      "Schaufenster mit Profilbild, Banner, Bio und Produkten",
+      "Kein HTML/CSS-Editor und keine Bausteine",
     ],
     pro: false,
   },
@@ -36,13 +36,15 @@ const plans = [
     description: "Mehr Sichtbarkeit und erweiterte Gestaltungsmöglichkeiten.",
     icon: Crown,
     features: [
-      "10 % Startprovision + 0,30 €",
+      "10 % + 0,30 € Provision pro Verkauf",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
       "Bis zu 15 Produktbilder",
-      "Visueller Baukasten und Code-Option",
+      "Visueller Baustein-Baukasten und HTML/CSS-Code-Option",
+      "5 Designs mit einem Klick",
       "10 Animationen",
       "Bis zu 5 exklusive Shop-Badges",
       "Goldenes Pro-Badge am Shop",
+      "Monatliche Rabattstaffel: −1 Prozentpunkt je 25 Verkäufe, maximal −4 Prozentpunkte",
     ],
     pro: true,
   },
