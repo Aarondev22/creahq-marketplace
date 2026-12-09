@@ -1,5 +1,6 @@
 import { feeForSale } from "@/lib/fees";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Truck, Star, MoveLeft, MoveRight, FileDown, Palette } from "lucide-react";
@@ -341,7 +342,11 @@ function NewListingPage() {
                 />
               </Field>
               <Field label="Kategorie" hint="z.B. Prints, Templates, Verpackung">
-                <input value={data.category} onChange={(e) => update("category", e.target.value)} placeholder="Kategorie" className={inputCls(false)} />
+                <select value={data.category} onChange={(e) => update("category", e.target.value)} className={inputCls(false)}>
+                  <option value="">Kategorie wählen</option>
+                  {data.category && !PRODUCT_CATEGORIES.some((category) => category.label === data.category) && <option value={data.category}>{data.category}</option>}
+                  {PRODUCT_CATEGORIES.map((category) => <option key={category.slug} value={category.label}>{category.label}</option>)}
+                </select>
               </Field>
             </div>
           )}

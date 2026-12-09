@@ -5,14 +5,14 @@ import type { ListingCard as TListing } from "@/lib/listings.functions";
 export function ListingCard({ l }: { l: TListing }) {
   return (
     <motion.div whileHover={{ y: -4 }} className="w-full shrink-0 snap-start sm:w-64 lg:w-72">
-      <Link to="/listing/$id" params={{ id: l.id }} className="block w-full overflow-hidden rounded-2xl border border-border/80 bg-card/95 shadow-[0_12px_32px_-28px_color-mix(in_oklab,var(--brand-ink)_45%,transparent)] transition-shadow hover:shadow-lg">
+      <Link to="/listing/$id" params={{ id: l.id }} className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/95 shadow-[0_12px_32px_-28px_color-mix(in_oklab,var(--brand-ink)_45%,transparent)] transition-shadow hover:shadow-lg">
         <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft via-card to-surface-warm">
           {l.cover_url && <img src={l.cover_url} alt={l.title} className="h-full w-full object-cover" loading="lazy" />}
         </div>
-        <div className="p-4">
-          {l.category && <span className="text-xs font-bold uppercase tracking-widest text-brand">{l.category}</span>}
-          <h3 className="mt-1 line-clamp-2 font-display text-base font-bold text-brand-ink sm:text-lg">{l.title}</h3>
-          <div className="mt-3 flex items-center justify-between gap-2">
+        <div className="flex flex-1 flex-col p-4">
+          <span className="min-h-4 truncate text-xs font-bold uppercase tracking-widest text-brand">{l.category ?? "\u00a0"}</span>
+          <h3 className="mt-1 min-h-12 line-clamp-2 font-display text-base font-bold text-brand-ink sm:text-lg">{l.title}</h3>
+          <div className="mt-auto flex items-center justify-between gap-2 pt-3">
             <span className="rounded-lg bg-brand/10 px-2.5 py-1 text-sm font-bold text-brand">{(l.price_cents/100).toFixed(2)} €</span>
             <span className="shrink-0 text-xs text-muted-foreground">{l.kind === "digital" ? "Digital" : "Physisch"}</span>
           </div>

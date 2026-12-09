@@ -3,6 +3,7 @@ import { useSuspenseQuery, useQuery, queryOptions } from "@tanstack/react-query"
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { searchListings, fetchCategories, fetchMarketplaceSettings, type SearchInput } from "@/lib/listings.functions";
 import { ListingGridCard } from "@/components/ListingGridCard";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type Sort = "new" | "price_asc" | "price_desc";
 type Kind = "" | "digital" | "service";
@@ -75,68 +76,56 @@ function BrowsePage() {
       <h1 className="font-display text-3xl font-extrabold text-brand-ink sm:text-5xl">
         {search.q ? <>Ergebnisse für „<span className="text-brand">{search.q}</span>"</> : "Alles auf einen Blick"}
       </h1>
-      <p className="mt-2 max-w-xl text-muted-foreground">
-        {items.length} {items.length === 1 ? "Treffer" : "Treffer"}.
-      </p>
-
-      {/* Filterleiste */}
-      <div className="creative-panel mt-6 rounded-2xl p-3 backdrop-blur sm:p-4">
-        <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-          <SlidersHorizontal className="h-3.5 w-3.5" /> Filter
-          {hasFilters && (
-            <button
-              onClick={() => set({ kind: "", cat: "", min: "", max: "", sort: "new" })}
-               className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-xl bg-brand-soft px-3 text-[11px] font-bold text-brand-ink hover:bg-brand hover:text-primary-foreground"
-            >
-              <X className="h-3 w-3" /> Zurücksetzen
-            </button>
-          )}
-        </div>
-
-        <div className="no-scrollbar flex touch-pan-x gap-2 overflow-x-auto">
-          <Chip label="Alles" active={search.kind === ""} onClick={() => set({ kind: "" })} />
-          <Chip label="Digital" active={search.kind === "digital"} onClick={() => set({ kind: "digital" })} />
-          <Chip label={settings?.physicalEnabled ? "Physisch" : "Physisch · Noch nicht freigeschaltet"} active={search.kind === "service"} onClick={() => set({ kind: "service" })} />
-        </div>
-
-        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
-          <select
-            value={search.cat}
-            onChange={(e) => set({ cat: e.target.value })}
-            className="min-h-11 rounded-xl border border-border bg-surface px-3 text-sm font-medium text-brand-ink"
-          >
-            <option value="">Alle Kategorien</option>
-            {(categories ?? []).map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <input
-            type="number"
-            min={0}
-            inputMode="decimal"
-            value={search.min}
-            onChange={(e) => set({ min: e.target.value })}
-            placeholder="Preis ab €"
-            className="min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm sm:w-32"
-          />
-          <input
-            type="number"
-            min={0}
-            inputMode="decimal"
-            value={search.max}
-            onChange={(e) => set({ max: e.target.value })}
-            placeholder="bis €"
-            className="min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm sm:w-28"
-          />
-          <select
-            value={search.sort}
-            onChange={(e) => set({ sort: e.target.value as Sort })}
-            className="min-h-11 rounded-xl border border-border bg-surface px-3 text-sm font-medium text-brand-ink"
-          >
-            <option value="new">Neueste zuerst</option>
-            <option value="price_asc">Preis aufsteigend</option>
-            <option value="price_desc">Preis absteigend</option>
-          </select>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-soft px-4 py-3">
+        <p className="font-bold text-brand-ink">{items.length} {items.length === 1 ? "Produkt" : "Produkte"}</p>
+        <div className="inline-flex max-w-full items-center rounded-full border border-brand/20 bg-card p-1 shadow-sm">
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-sm font-bold text-brand-ink hover:bg-brand-soft">
+                <SlidersHorizontal className="h-4 w-4" /> Filter{hasFilters ? " · aktiv" : ""}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[min(22rem,calc(100vw-2rem))] space-y-4 rounded-2xl border-border bg-card p-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-bold text-brand-ink">Produkte filtern</h2>
+                {hasFilters && (
+                  <button type="button" onClick={() => set({ kind: "", cat: "", min: "", max: "", sort: "new" })} className="inline-flex min-h-9 items-center gap-1 text-xs font-bold text-brand hover:underline">
+                    <X className="h-3.5 w-3.5" /> Zurücksetzen
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <Chip label="Alles" active={search.kind === ""} onClick={() => set({ kind: "" })} />
+                <Chip label="Digital" active={search.kind === "digital"} onClick={() => set({ kind: "digital" })} />
+                <Chip label={settings?.physicalEnabled ? "Physisch" : "Physisch · aus"} active={search.kind === "service"} onClick={() => set({ kind: "service" })} />
+              </div>
+              <label className="block text-xs font-bold text-muted-foreground">
+                Kategorie
+                <select value={search.cat} onChange={(e) => set({ cat: e.target.value })} className="mt-1.5 min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm font-medium text-brand-ink">
+                  <option value="">Alle Kategorien</option>
+                  {(categories ?? []).map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs font-bold text-muted-foreground">Preis ab €
+                  <input type="number" min={0} inputMode="decimal" value={search.min} onChange={(e) => set({ min: e.target.value })} className="mt-1.5 min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-brand-ink" />
+                </label>
+                <label className="text-xs font-bold text-muted-foreground">Preis bis €
+                  <input type="number" min={0} inputMode="decimal" value={search.max} onChange={(e) => set({ max: e.target.value })} className="mt-1.5 min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-brand-ink" />
+                </label>
+              </div>
+            </PopoverContent>
+          </Popover>
+          <span className="h-6 w-px bg-border" aria-hidden="true" />
+          <label className="flex min-h-10 items-center gap-2 rounded-full pl-3 pr-2 text-sm font-bold text-brand-ink">
+            <span className="hidden sm:inline">Sortieren nach</span>
+            <span className="sm:hidden">Sortieren</span>
+            <select aria-label="Sortieren nach" value={search.sort} onChange={(e) => set({ sort: e.target.value as Sort })} className="max-w-32 rounded-full bg-transparent py-2 text-xs font-semibold outline-none">
+              <option value="new">Neueste</option>
+              <option value="price_asc">Preis ↑</option>
+              <option value="price_desc">Preis ↓</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -163,7 +152,7 @@ function Chip({ label, active, onClick }: { label: string; active: boolean; onCl
   return (
     <button
       onClick={onClick}
-       className={`inline-flex min-h-11 shrink-0 whitespace-nowrap items-center rounded-xl px-4 text-sm font-bold transition-all ${
+       className={`inline-flex min-h-10 min-w-0 items-center justify-center whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-all ${
          active ? "bg-brand text-primary-foreground brand-glow" : "border border-border bg-surface text-brand-ink hover:border-brand hover:bg-brand-soft"
       }`}
     >

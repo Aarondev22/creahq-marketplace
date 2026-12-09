@@ -4,22 +4,16 @@ import { ArrowLeft, Search } from "lucide-react";
 import { PageShell } from "@/components/PageShell";
 import { ListingGridCard } from "@/components/ListingGridCard";
 import { fetchDiscoverListings } from "@/lib/listings.functions";
+import { PRODUCT_CATEGORIES } from "@/lib/categories";
 
 const KATEGORIEN: Record<string, { title: string; subtitle: string }> = {
+  ...Object.fromEntries(PRODUCT_CATEGORIES.map(({ slug, label }) => [slug, { title: label, subtitle: `Digitale Produkte aus ${label}.` }])),
   "top-10": { title: "Top 10 gerade beliebt", subtitle: "Die meistverkauften Produkte der letzten 7 Tage." },
   "perfekt-daheim": { title: "Perfekt für daheim", subtitle: "Prints, Sounds & Templates für dein Zuhause." },
   frisch: { title: "Frisch reingekommen", subtitle: "Die neuesten veröffentlichten Produkte." },
   perlen: { title: "Versteckte Perlen", subtitle: "Zufällige Entdeckungen von Creatorn mit wenigen Verkäufen." },
   "pro-spotlight": { title: "Pro Spotlight Drops", subtitle: "Produkte aktiver Pro-Creator, fair rotiert." },
   kuratiert: { title: "Von der Community kuratiert", subtitle: "Produkte aus der Community." },
-  illustration: { title: "Illustration & Grafik", subtitle: "Zeichnung, Print und digitale Kunst." },
-  musik: { title: "Musik & Sound", subtitle: "Loops, Samples und Jingles." },
-  "3d": { title: "3D & Druck", subtitle: "Meshes, Druckdateien und Assets." },
-  templates: { title: "Templates & UI", subtitle: "Notion, Figma, Docs und mehr." },
-  presets: { title: "Presets & Filter", subtitle: "LUTs, Lightroom, Ableton und mehr." },
-  schrift: { title: "Fonts & Typografie", subtitle: "Fonts und Lettering." },
-  code: { title: "Code & Snippets", subtitle: "Kleine Bausteine, große Wirkung." },
-  fotovideo: { title: "Foto & Video", subtitle: "Presets, Overlays und Footage." },
 };
 
 const categoryQuery = (slug: string) =>
@@ -57,7 +51,7 @@ function CategoryPage() {
           <Link to="/" className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1.5 font-bold text-brand-ink hover:bg-brand hover:text-primary-foreground">
             <ArrowLeft className="h-3.5 w-3.5" /> Zurück
           </Link>
-          <Link to="/browse" search={{ q: category.title, kind: "", cat: "", min: "", max: "", sort: "new" }} className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 font-semibold text-brand-ink hover:border-brand hover:text-brand">
+          <Link to="/browse" search={{ q: "", kind: "", cat: slug, min: "", max: "", sort: "new" }} className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 font-semibold text-brand-ink hover:border-brand hover:text-brand">
             <Search className="h-3.5 w-3.5" /> Suche erweitern
           </Link>
         </div>

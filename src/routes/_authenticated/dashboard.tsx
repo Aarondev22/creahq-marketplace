@@ -10,6 +10,7 @@ import { fetchMySales, addShipment, type MySale } from "@/lib/shipments.function
 import { ORDER_PROBLEM_REASONS, createReport } from "@/lib/reports";
 import { createReview } from "@/lib/reviews";
 import { createOrderDownloadUrl, fetchOrderDownloads } from "@/lib/order-downloads.functions";
+import { downloadFileInBrowser } from "@/lib/browser-download";
 import { escrowState } from "@/lib/escrow";
 import { sellerPayoutCents, feeForSale } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
@@ -377,7 +378,9 @@ function OrderItemsExtras({ orderId }: { orderId: string }) {
   async function download(fileId: string) {
     try {
       const { url } = await createOrderDownloadUrl({ data: { orderId, fileId } });
-      window.open(url, "_blank", "noopener,noreferrer");
+      const file = files.find((item) => item.id === fileId);
+      if (!file) throw new Error("Download-Datei ist nicht mehr verfügbar.");
+      await downloadFileInBrowser(url, file.file_name);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Download nicht möglich");
     }
@@ -422,7 +425,7 @@ function OrderItemsExtras({ orderId }: { orderId: string }) {
               <div className="flex gap-1">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button key={n} onClick={() => setRating(n)} aria-label={`${n} Sterne`} className="p-1">
-                    <Star className={`h-8 w-8 ${n <= rating ? "fill-paint-sun text-paint-sun" : "text-muted-foreground"}`} />
+                    <Star className={`h-8 w-8 transition-colors ${n <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground hover:fill-amber-200 hover:text-amber-300"}`} />
                   </button>
                 ))}
               </div>

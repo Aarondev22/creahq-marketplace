@@ -4,6 +4,7 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { applyProSpotlight, isProActive } from "@/lib/shopTheme";
 import { shippingTotalCents } from "@/lib/shipping";
 import { mixSpotlight } from "@/lib/spotlight";
+import { getProductCategory } from "@/lib/categories";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -193,7 +194,7 @@ export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Pr
     .eq("status", "published")
     .eq("moderation_status", "approved")
     .order("created_at", { ascending: false })
-    .limit(10);
+    .limit(100);
   if (error) throw new Error("Neue Produkte konnten nicht geladen werden.");
   return (data ?? []) as ListingCard[];
 });
@@ -204,7 +205,8 @@ export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async
     .from("profiles")
     .select("id,is_pro,pro_expires_at")
     .eq("is_pro", true)
-    .order("id");
+    .order("id")
+    .limit(1000);
   if (profilesError) throw new Error("Pro-Creator konnten nicht geladen werden.");
   const proIds = (pros ?? [])
     .filter((profile) => isProActive(profile.is_pro, profile.pro_expires_at))
@@ -245,21 +247,22 @@ export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (
     const j = Math.floor(Math.random() * (i + 1));
     [gems[i], gems[j]] = [gems[j]!, gems[i]!];
   }
-  return gems.slice(0, 10);
+  return balanceListingRail(gems, 100);
 });
 
 export const fetchDiscoverListings = createServerFn({ method: "GET" })
   .inputValidator((d: { slug: string }) => ({ slug: String(d?.slug ?? "").slice(0, 64) }))
   .handler(async ({ data: input }): Promise<ListingCard[]> => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const slug = input.slug;
 
     if (slug === "top-10") {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       const sales = await fetchPaidOrderItems({ since });
       const counts = new Map<string, number>();
       for (const sale of sales) counts.set(sale.listing_id, (counts.get(sale.listing_id) ?? 0) + sale.qty);
-      const topIds = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => id);
+      const topIds = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 100).map(([id]) => id);
+      let popular: ListingCard[] = [];
       if (topIds.length) {
         const { data: rows, error } = await supabaseAdmin
           .from("listings")
@@ -269,45 +272,46 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
           .eq("moderation_status", "approved");
         if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
         const byId = new Map((rows ?? []).map((row) => [row.id, row as ListingCard]));
-        return topIds.map((id) => byId.get(id)).filter((row): row is ListingCard => Boolean(row));
+        popular = topIds.map((id) => byId.get(id)).filter((row): row is ListingCard => Boolean(row));
       }
+      if (popular.length >= 100) return balanceListingRail(popular, 100);
       const { data: newest, error } = await supabaseAdmin
         .from("listings")
         .select(SAFE_COLS)
         .eq("status", "published")
         .eq("moderation_status", "approved")
         .order("created_at", { ascending: false })
-        .limit(10);
+        .limit(100);
       if (error) throw new Error("Produkte konnten nicht geladen werden.");
-      return (newest ?? []) as ListingCard[];
+      const excluded = new Set(popular.map((listing) => listing.id));
+      const extras = ((newest ?? []) as ListingCard[]).filter((listing) => !excluded.has(listing.id));
+      return balanceListingRail([...popular, ...extras], 100);
     }
 
     if (slug === "pro-spotlight") {
-      const { data: profiles, error: profilesError } = await supabaseAdmin
+      const publicClient = serverPublic();
+      const { data: profiles, error: profilesError } = await publicClient
         .from("profiles")
         .select("id,is_pro,pro_expires_at")
         .eq("is_pro", true)
-        .order("id");
+        .order("id")
+        .limit(1000);
       if (profilesError) throw new Error("Pro-Creator konnten nicht geladen werden.");
       const proIds = (profiles ?? [])
         .filter((profile) => isProActive(profile.is_pro, profile.pro_expires_at))
         .map((profile) => profile.id);
       if (!proIds.length) return [];
 
-      const listings: ListingCard[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data: page, error } = await supabaseAdmin
-          .from("listings")
-          .select(SAFE_COLS)
-          .in("seller_id", proIds)
-          .eq("status", "published")
-          .eq("moderation_status", "approved")
-          .order("created_at", { ascending: false })
-          .range(from, from + 999);
-        if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
-        listings.push(...((page ?? []) as ListingCard[]));
-        if (!page || page.length < 1000) break;
-      }
+      const { data: rows, error } = await publicClient
+        .from("listings")
+        .select(SAFE_COLS)
+        .in("seller_id", proIds)
+        .eq("status", "published")
+        .eq("moderation_status", "approved")
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
+      const listings = (rows ?? []) as ListingCard[];
 
       const bySeller = new Map<string, ListingCard[]>();
       for (const listing of listings) {
@@ -325,23 +329,19 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
           if (listing) rotated.push(listing);
         }
       }
-      return rotated;
+      return balanceListingRail(rotated, 100);
     }
 
     if (slug === "perlen") {
-      const listings: ListingCard[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data: page, error } = await supabaseAdmin
-          .from("listings")
-          .select(SAFE_COLS)
-          .eq("status", "published")
-          .eq("moderation_status", "approved")
-          .order("created_at", { ascending: false })
-          .range(from, from + 999);
-        if (error) throw new Error("Produkte konnten nicht geladen werden.");
-        listings.push(...((page ?? []) as ListingCard[]));
-        if (!page || page.length < 1000) break;
-      }
+      const { data: page, error } = await serverPublic()
+        .from("listings")
+        .select(SAFE_COLS)
+        .eq("status", "published")
+        .eq("moderation_status", "approved")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (error) throw new Error("Produkte konnten nicht geladen werden.");
+      const listings = (page ?? []) as ListingCard[];
       if (!listings.length) return [];
       const sellerIds = [...new Set(listings.map((listing) => listing.seller_id))];
       const sales = await fetchPaidOrderItems({ sellerIds });
@@ -352,10 +352,10 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
         const j = Math.floor(Math.random() * (i + 1));
         [gems[i], gems[j]] = [gems[j]!, gems[i]!];
       }
-      return gems;
+      return balanceListingRail(gems, 100);
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await serverPublic()
       .from("listings")
       .select(SAFE_COLS)
       .eq("status", "published")
@@ -364,7 +364,19 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
       .limit(500);
     if (error) throw new Error("Kategorie-Produkte konnten nicht geladen werden.");
     const listings = (data ?? []) as ListingCard[];
-    if (slug === "frisch") return listings;
+    if (slug === "frisch") return balanceListingRail(listings, 100);
+
+    const category = getProductCategory(slug);
+    if (category) {
+      const aliases = new Set([category.label, ...category.aliases].map(norm));
+      return balanceListingRail(
+        listings.filter((listing) => {
+          const value = norm(listing.category ?? "");
+          return [...aliases].some((alias) => value.includes(alias));
+        }),
+        100,
+      );
+    }
 
     const categoryName = slug.replace(/-/g, " ");
     const normalizedSlug = norm(categoryName);
@@ -461,7 +473,15 @@ export const searchListings = createServerFn({ method: "GET" })
     const supa = serverPublic();
     let query = supa.from("listings").select(SAFE_COLS + ",description,tags").eq("status", "published").eq("moderation_status", "approved");
     if (data.kind) query = query.eq("kind", data.kind);
-    if (data.category) query = query.eq("category", data.category);
+    if (data.category) {
+      const category = getProductCategory(data.category);
+      if (category) {
+        const values = [category.label, ...category.aliases];
+        query = query.in("category", values);
+      } else {
+        query = query.eq("category", data.category);
+      }
+    }
     if (data.min > 0) query = query.gte("price_cents", Math.round(data.min * 100));
     if (data.max > 0) query = query.lte("price_cents", Math.round(data.max * 100));
 

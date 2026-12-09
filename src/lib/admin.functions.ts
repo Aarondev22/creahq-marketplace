@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { isProActive } from "@/lib/shopTheme";
 import { canManageRole } from "@/lib/security-rules";
+import { PRODUCT_CATEGORIES, getProductCategory } from "@/lib/categories";
 
 type Ctx = { supabase: SupabaseClient<Database>; userId: string };
 
@@ -33,6 +34,7 @@ export type AdminReport = {
   target_id: string;
   reason: string;
   note: string | null;
+  evidence_url: string | null;
   status: string;
   admin_note: string | null;
   created_at: string;
@@ -45,7 +47,7 @@ export const listReports = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("reports")
-      .select("id,target_type,target_id,reason,note,status,admin_note,created_at")
+      .select("id,target_type,target_id,reason,note,evidence_url,status,admin_note,created_at")
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) throw new Error(error.message);
@@ -281,7 +283,7 @@ export const listAllListings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { q?: string; filter?: string }) => ({
     q: String(d?.q ?? "").trim().slice(0, 80),
-    filter: ["all", "approved", "pending", "rejected", "paused", "illustration", "musik", "3d", "templates", "presets", "schrift", "code", "fotovideo"].includes(String(d?.filter)) ? String(d?.filter) : "all",
+    filter: ["all", "approved", "pending", "rejected", "paused", ...PRODUCT_CATEGORIES.map((category) => category.slug)].includes(String(d?.filter)) ? String(d?.filter) : "all",
   }))
   .handler(async ({ data, context }): Promise<AdminListingFull[]> => {
     await assertAdmin(context as Ctx);
@@ -296,8 +298,9 @@ export const listAllListings = createServerFn({ method: "GET" })
       query = query.eq("status", "published").eq("moderation_status", "approved");
     } else if (data.filter === "paused") {
       query = query.neq("status", "published");
-    } else if (["illustration", "musik", "3d", "templates", "presets", "schrift", "code", "fotovideo"].includes(data.filter)) {
-      query = query.eq("category", data.filter);
+    } else if (getProductCategory(data.filter)) {
+      const category = getProductCategory(data.filter)!;
+      query = query.in("category", [category.label, ...category.aliases]);
     } else {
       query = query.eq("moderation_status", data.filter);
     }

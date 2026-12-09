@@ -1,4 +1,3 @@
-﻿import { CopyrightReportButton } from "@/components/CopyrightReportButton";
 import { createFileRoute, notFound, Link, useNavigate } from "@tanstack/react-router";
 import { useSuspenseQuery, useQuery, queryOptions } from "@tanstack/react-query";
 import { motion } from "motion/react";
@@ -30,6 +29,8 @@ import { fetchListingReviews, summarize } from "@/lib/reviews";
 import { parseTheme, parseBadges } from "@/lib/shopTheme";
 import { ShopBadges, accentStyle } from "@/components/ShopFx";
 import { createFreeOrder, fetchOrderDownloads, createOrderDownloadUrl } from "@/lib/order-downloads.functions";
+import { ReportButton } from "@/components/ReportButton";
+import { downloadFileInBrowser } from "@/lib/browser-download";
 
 const listingQuery = (id: string) =>
   queryOptions({
@@ -44,9 +45,9 @@ export const Route = createFileRoute("/listing/$id")({
   },
   head: () => ({
     meta: [
-      { title: "Listing â€” CreaHQ" },
+      { title: "Listing — CreaHQ" },
       { name: "description", content: "Listing-Details auf CreaHQ." },
-      { property: "og:title", content: "Listing â€” CreaHQ" },
+      { property: "og:title", content: "Listing — CreaHQ" },
       { property: "og:description", content: "Listing-Details auf CreaHQ." },
       { property: "og:type", content: "product" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -85,6 +86,7 @@ function ListingView({
   const [isFav, setIsFav] = useState(false);
   const [favId, setFavId] = useState<string | null>(null);
   const [freeBusy, setFreeBusy] = useState(false);
+  const [freeDownloadSuccess, setFreeDownloadSuccess] = useState(false);
   const [fileInfo, setFileInfo] = useState<{ name: string; size?: number }[]>([]);
 
   const gallery = (l.images ?? []).filter(Boolean);
@@ -144,12 +146,12 @@ function ListingView({
     try {
       const { orderId } = await createFreeOrder({ data: { listingId: l.id } });
       const downloads = await fetchOrderDownloads({ data: { orderId } });
-      if (downloads.length === 0) throw new Error("FÃ¼r dieses Produkt wurde keine Datei hinterlegt.");
+      if (downloads.length === 0) throw new Error("Für dieses Produkt wurde keine Datei hinterlegt.");
       for (const download of downloads) {
         const result = await createOrderDownloadUrl({ data: { orderId, fileId: download.id } });
-        window.open(result.url, "_blank", "noopener,noreferrer");
+        await downloadFileInBrowser(result.url, download.file_name);
       }
-      toast.success("Kostenloser Download gestartet.");
+      setFreeDownloadSuccess(true);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Download konnte nicht gestartet werden.");
     } finally {
@@ -207,18 +209,22 @@ function ListingView({
       if (error) return toast.error(error.message);
       setIsFav(true);
       setFavId(data.id);
-      toast.success("Zu Favoriten hinzugefÃ¼gt!");
+      toast.success("Zu Favoriten hinzugefügt!");
     }
   }
 
   async function handleOpenChat(withOffer = false) {
     try {
       const sellerId = l.seller_id ?? l.seller?.id;
-      if (!sellerId) throw new Error("Keine VerkÃ¤ufer-ID gefunden");
+      if (!sellerId) throw new Error("Keine Verkäufer-ID gefunden");
       const convId = await startConversation(l.id, sellerId);
-      navigate({ to: "/chat/$id", params: { id: convId }, search: { offer: withOffer ? 1 : undefined } });
+      if (withOffer) {
+        navigate({ to: "/chat/$id", params: { id: convId }, search: { offer: 1 } });
+      } else {
+        navigate({ to: "/nachrichten", search: { c: convId } });
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Chat konnte nicht geÃ¶ffnet werden");
+      toast.error(err instanceof Error ? err.message : "Chat konnte nicht geöffnet werden");
     }
   }
 
@@ -235,9 +241,9 @@ function ListingView({
 
   const isDigital = l.kind === "digital";
   const shippingLabel = isDigital
-    ? "Kein Versand â€” sofort verfÃ¼gbar"
+    ? "Kein Versand — sofort verfügbar"
     : l.shipping_mode === "extra"
-      ? `${(l.shipping_price_cents / 100).toFixed(2)} â‚¬ Versand`
+      ? `${(l.shipping_price_cents / 100).toFixed(2)} € Versand`
       : "Versand inklusive";
 
   return (
@@ -263,7 +269,7 @@ function ListingView({
                   i === activeImg ? "border-brand" : "border-border hover:border-brand/50"
                 }`}
               >
-                <img src={src} alt={`${l.title} â€” Bild ${i + 1}`} className="h-full w-full object-cover" />
+                <img src={src} alt={`${l.title} — Bild ${i + 1}`} className="h-full w-full object-cover" />
               </button>
             ))}
           </div>
@@ -286,7 +292,7 @@ function ListingView({
         {l.seller && <SellerBox seller={l.seller} />}
 
         <ListingReviews listingId={l.id} />
-        <div className="mt-3"><CopyrightReportButton listingId={l.id} /></div>
+        <div className="mt-3"><ReportButton targetType="listing" targetId={l.id} label="Produkt melden" /></div>
 
         <p className="mt-6 whitespace-pre-line text-sm leading-relaxed text-foreground/80">
           {l.description}
@@ -303,20 +309,20 @@ function ListingView({
             label={isDigital ? "Lieferung" : "Versand"}
             value={shippingLabel}
           />
-          <Detail icon={<Shield className="h-3.5 w-3.5" />} label="KÃ¤uferschutz" value="Ãœber CreaHQ" />
+          <Detail icon={<Shield className="h-3.5 w-3.5" />} label="Käuferschutz" value="Über CreaHQ" />
           <Detail icon={<MessageCircle className="h-3.5 w-3.5" />} label="Support" value="Direkt vom Creator" />
           {!isDigital && l.shipping_carrier && <Detail icon={<Truck className="h-3.5 w-3.5" />} label="Dienstleister" value={l.shipping_carrier} />}
           {!isDigital && l.processing_time && <Detail icon={<Package className="h-3.5 w-3.5" />} label="Bearbeitungszeit" value={l.processing_time} />}
           {l.location && <Detail icon={<Package className="h-3.5 w-3.5" />} label="Ort" value={l.location} />}
           {l.condition && <Detail icon={<Star className="h-3.5 w-3.5" />} label="Zustand" value={l.condition} />}
           {typeof l.stock === "number" && (
-            <Detail icon={<Package className="h-3.5 w-3.5" />} label="VerfÃ¼gbar" value={`${l.stock} StÃ¼ck`} />
+            <Detail icon={<Package className="h-3.5 w-3.5" />} label="Verfügbar" value={`${l.stock} Stück`} />
           )}
         </dl>
 
         <div className="mt-8 flex items-end gap-4">
            <div className="font-display text-4xl font-extrabold text-brand">
-            {(l.price_cents / 100).toFixed(2)} â‚¬
+            {(l.price_cents / 100).toFixed(2)} €
           </div>
         </div>
 
@@ -327,7 +333,7 @@ function ListingView({
               <div className="flex flex-wrap gap-2">
                 {fileInfo.map((file) => (
                   <span key={file.name} className="rounded-full border border-border bg-card px-3 py-1.5 text-brand-ink">
-                    {fileExtension(file.name)}{formatFileSize(file.size) ? ` Â· ${formatFileSize(file.size)}` : ""}
+                    {fileExtension(file.name)}{formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
                   </span>
                 ))}
               </div>
@@ -340,7 +346,7 @@ function ListingView({
              className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5"
           >
             {freeBusy
-              ? "Wird vorbereitet â€¦"
+              ? "Wird vorbereitet …"
               : l.price_cents === 0 && l.kind === "digital"
                 ? "Kostenlos herunterladen"
                 : "In den Warenkorb"}
@@ -357,8 +363,8 @@ function ListingView({
           <button
             type="button"
             onClick={() => handleOpenChat()}
-            aria-label="Chat mit VerkÃ¤ufer"
-            title="Chat mit VerkÃ¤ufer"
+            aria-label="Chat mit Verkäufer"
+            title="Chat mit Verkäufer"
             className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-border bg-card text-brand-ink transition-colors hover:border-brand hover:text-brand"
           >
             <MessageCircle className="h-5 w-5" />
@@ -382,6 +388,15 @@ function ListingView({
         sellerName={l.seller?.display_name ?? "diesem Shop"}
         sellerHandle={l.seller?.handle}
       />
+      {freeDownloadSuccess && (
+        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="free-download-success-title">
+          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-2xl">
+            <h2 id="free-download-success-title" className="font-display text-2xl font-black text-brand-ink">Download erfolgreich gestartet!</h2>
+            <p className="mt-3 text-sm text-muted-foreground">Du findest dein Produkt auch jederzeit in deinem Dashboard unter „Meine Käufe &amp; Downloads“.</p>
+            <button type="button" onClick={() => setFreeDownloadSuccess(false)} className="mt-5 min-h-11 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground">Schließen</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -396,7 +411,7 @@ function ListingReviews({ listingId }: { listingId: string }) {
     <div className="mt-2">
       <div className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
         <Star className="h-3 w-3 fill-current" />
-        {sum.count ? `${sum.avg.toFixed(1).replace(".", ",")} Â· ${sum.count} Bewertung${sum.count === 1 ? "" : "en"}` : "noch keine Bewertungen"}
+        {sum.count ? `${sum.avg.toFixed(1).replace(".", ",")} · ${sum.count} Bewertung${sum.count === 1 ? "" : "en"}` : "noch keine Bewertungen"}
       </div>
       {reviews.length > 0 && (
         <ul className="mt-3 grid gap-2">
@@ -438,7 +453,7 @@ function SellerBox({ seller }: { seller: NonNullable<ListingDetailSeller> }) {
         </span>
         <span className="min-w-0">
           <span className="block truncate">Shop: {seller.display_name}</span>
-          {seller.is_verified && <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand"><BadgeCheck className="h-3.5 w-3.5" /> GeprÃ¼fter Creator</span>}
+          {seller.is_verified && <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand"><BadgeCheck className="h-3.5 w-3.5" /> Geprüfter Creator</span>}
           {seller.is_pro && <span className="inline-flex items-center gap-1 text-xs font-semibold text-gold-foreground"><Crown className="h-3.5 w-3.5" /> Pro</span>}
           {seller.handle ? <span className="block text-xs font-medium text-muted-foreground">@{seller.handle}</span> : null}
         </span>
@@ -477,7 +492,7 @@ function RelatedRails({
   return (
     <div className="space-y-12 pt-4 lg:col-span-2">
       <Rail
-        title={`Sachen vom Shop Â· ${sellerName}`}
+        title={`Sachen vom Shop · ${sellerName}`}
         subtitle="Weitere Produkte von diesem Creator."
         items={data?.fromShop.slice(0, 4) ?? []}
         empty={`${sellerName} hat aktuell keine weiteren Produkte online.`}
@@ -492,11 +507,11 @@ function RelatedRails({
         }
       />
       <Rail
-        title="Ã„hnliche Produkte"
-        subtitle="Passt vielleicht auch â€” kuratiert aus CreaHQ."
+        title="Ähnliche Produkte"
+        subtitle="Passt vielleicht auch — kuratiert aus CreaHQ."
         items={data?.similar.slice(0, similarVisible) ?? []}
-        empty="Noch nichts Ã„hnliches auf CreaHQ. Schau spÃ¤ter nochmal rein."
-        viewAll={{ to: "/browse" as const, params: undefined, label: "Alle Ã¤hnlichen Produkte ansehen â†’" }}
+        empty="Noch nichts Ähnliches auf CreaHQ. Schau später nochmal rein."
+        viewAll={{ to: "/browse" as const, params: undefined, label: "Alle ähnlichen Produkte ansehen →" }}
         canLoadMore={(data?.similar.length ?? 0) > similarVisible}
         onLoadMore={() => setSimilarVisible((count) => count + 4)}
       />
@@ -573,7 +588,7 @@ function Rail({
                   {item.title}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
-                  {(item.price_cents / 100).toFixed(2)} â‚¬
+                  {(item.price_cents / 100).toFixed(2)} €
                 </div>
               </div>
             </Link>
@@ -582,7 +597,7 @@ function Rail({
       )}
       {canLoadMore && onLoadMore && (
         <button type="button" onClick={onLoadMore} className="mt-4 min-h-11 rounded-full border border-brand px-5 text-sm font-bold text-brand hover:bg-brand-soft">
-          Mehr Ã¤hnliche Produkte laden
+          Mehr ähnliche Produkte laden
         </button>
       )}
     </section>

@@ -27,6 +27,7 @@ import { Route as RegelnRouteImport } from './routes/regeln'
 import { Route as SpielenRouteImport } from './routes/spielen'
 import { Route as UeberRouteImport } from './routes/ueber'
 import { Route as WarenkorbRouteImport } from './routes/warenkorb'
+import { Route as WiderrufRouteImport } from './routes/widerruf'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedEinstellungenRouteImport } from './routes/_authenticated/einstellungen'
 import { Route as AuthenticatedNachrichtenRouteImport } from './routes/_authenticated/nachrichten'
@@ -129,6 +130,11 @@ const WarenkorbRoute = WarenkorbRouteImport.update({
   path: '/warenkorb',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WiderrufRoute = WiderrufRouteImport.update({
+  id: '/widerruf',
+  path: '/widerruf',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -211,6 +217,7 @@ export interface FileRoutesByFullPath {
   '/spielen': typeof SpielenRoute
   '/ueber': typeof UeberRoute
   '/warenkorb': typeof WarenkorbRoute
+  '/widerruf': typeof WiderrufRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/einstellungen': typeof AuthenticatedEinstellungenRoute
   '/nachrichten': typeof AuthenticatedNachrichtenRoute
@@ -242,6 +249,7 @@ export interface FileRoutesByTo {
   '/spielen': typeof SpielenRoute
   '/ueber': typeof UeberRoute
   '/warenkorb': typeof WarenkorbRoute
+  '/widerruf': typeof WiderrufRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/einstellungen': typeof AuthenticatedEinstellungenRoute
   '/nachrichten': typeof AuthenticatedNachrichtenRoute
@@ -275,6 +283,7 @@ export interface FileRoutesById {
   '/spielen': typeof SpielenRoute
   '/ueber': typeof UeberRoute
   '/warenkorb': typeof WarenkorbRoute
+  '/widerruf': typeof WiderrufRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/einstellungen': typeof AuthenticatedEinstellungenRoute
   '/_authenticated/nachrichten': typeof AuthenticatedNachrichtenRoute
@@ -308,6 +317,7 @@ export interface FileRouteTypes {
     | '/spielen'
     | '/ueber'
     | '/warenkorb'
+    | '/widerruf'
     | '/dashboard'
     | '/einstellungen'
     | '/nachrichten'
@@ -339,6 +349,7 @@ export interface FileRouteTypes {
     | '/spielen'
     | '/ueber'
     | '/warenkorb'
+    | '/widerruf'
     | '/dashboard'
     | '/einstellungen'
     | '/nachrichten'
@@ -371,6 +382,7 @@ export interface FileRouteTypes {
     | '/spielen'
     | '/ueber'
     | '/warenkorb'
+    | '/widerruf'
     | '/_authenticated/dashboard'
     | '/_authenticated/einstellungen'
     | '/_authenticated/nachrichten'
@@ -404,6 +416,7 @@ export interface RootRouteChildren {
   SpielenRoute: typeof SpielenRoute
   UeberRoute: typeof UeberRoute
   WarenkorbRoute: typeof WarenkorbRoute
+  WiderrufRoute: typeof WiderrufRoute
   CheckoutAbbruchRoute: typeof CheckoutAbbruchRoute
   CheckoutErfolgRoute: typeof CheckoutErfolgRoute
   KategorieSlugRoute: typeof KategorieSlugRoute
@@ -541,6 +554,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WarenkorbRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/widerruf': {
+      id: '/widerruf'
+      path: '/widerruf'
+      fullPath: '/widerruf'
+      preLoaderRoute: typeof WiderrufRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
@@ -666,6 +686,7 @@ const rootRouteChildren: RootRouteChildren = {
   SpielenRoute: SpielenRoute,
   UeberRoute: UeberRoute,
   WarenkorbRoute: WarenkorbRoute,
+  WiderrufRoute: WiderrufRoute,
   CheckoutAbbruchRoute: CheckoutAbbruchRoute,
   CheckoutErfolgRoute: CheckoutErfolgRoute,
   KategorieSlugRoute: KategorieSlugRoute,

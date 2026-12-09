@@ -7,7 +7,7 @@ export function ListingGridCard({ listing, showKind = true }: { listing: Listing
     <Link
       to="/listing/$id"
       params={{ id: listing.id }}
-      className="group relative flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/95 shadow-[0_12px_32px_-28px_color-mix(in_oklab,var(--brand-ink)_45%,transparent)] transition-all duration-300 hover:-translate-y-1 hover:border-brand/40 hover:shadow-lg"
+      className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/95 shadow-[0_12px_32px_-28px_color-mix(in_oklab,var(--brand-ink)_45%,transparent)] transition-all duration-300 hover:-translate-y-1 hover:border-brand/40 hover:shadow-lg"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-brand-soft via-card to-surface-warm">
         {listing.cover_url ? (
@@ -30,10 +30,8 @@ export function ListingGridCard({ listing, showKind = true }: { listing: Listing
         )}
       </div>
       <div className="flex flex-1 flex-col p-4">
-        {listing.category && (
-          <span className="text-[10px] font-bold uppercase tracking-widest text-brand">{listing.category}</span>
-        )}
-        <h3 className="mt-0.5 line-clamp-2 font-display text-sm font-bold leading-snug text-brand-ink">
+        <span className="min-h-4 truncate text-[10px] font-bold uppercase tracking-widest text-brand">{listing.category ?? "\u00a0"}</span>
+        <h3 className="mt-0.5 min-h-[2.5rem] line-clamp-2 font-display text-sm font-bold leading-snug text-brand-ink">
           {listing.title}
         </h3>
         <span className="mt-auto pt-3">
