@@ -9,7 +9,7 @@ const topics = [
     ["Wie funktionieren digitale Käufe?", "Digitale Produkte werden nach bestätigter Zahlung direkt zum Download freigegeben. Es gibt keinen Versand und keine Lieferzeit."],
   ]},
   { id: "sellers", label: "Für Verkäufer", questions: [
-    ["Was kostet mein Shop?", "Free: 15 % plus 0,40 €, Mindestgebühr 0,60 €. Pro: 10 % plus 0,30 €, Mindestgebühr 0,50 € und 4,99 € monatlich. Pro 25 Verkäufen sinkt die Provision pro Monat um einen Prozentpunkt, höchstens vier Stufen."],
+    ["Was kostet mein Shop?", "Free: 15 % plus 0,40 €. Pro: 10 % plus 0,30 € und 4,99 € monatlich. Kostenpflichtige Produkte kosten mindestens 1,00 €; Gratis-Downloads sind ab 0,00 € möglich. Pro: alle 25 Verkäufe sinkt die Provision pro Monat um einen Prozentpunkt, höchstens vier Stufen."],
     ["Muss ich meinen Shop programmieren?", "Nein. Dein Shop hat bereits eine Standarddarstellung. Optional kannst du ihn im Shop-Studio mit HTML und CSS gestalten. Suche und Produktseiten bleiben einheitlich."],
     ["Was bietet Pro für 4,99 € im Monat?", "Pro ergänzt den visuellen Baustein-Baukasten, die Code-Option, fünf Designvorlagen, zehn Animationen, bis zu fünf Badges und Pro Spotlight. Der bezahlte Abo-Abschluss ist noch nicht verfügbar."],
   ]},

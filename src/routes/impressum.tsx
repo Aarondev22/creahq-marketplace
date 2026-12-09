@@ -14,11 +14,11 @@ export const Route = createFileRoute("/impressum")({
   }),
   component: () => (
     <PageShell title="Impressum" lead="Angaben gemäß § 5 Digitale-Dienste-Gesetz (DDG).">
-      <p><em>Hinweis: Platzhalter – die echten Angaben werden vor dem offiziellen Start eingetragen.</em></p>
+      <p><em>Hinweis: Die folgenden Angaben sind Launch-Platzhalter und müssen vor Veröffentlichung durch den Betreiber ergänzt werden.</em></p>
       <h2>Anbieter</h2>
-      <p>[Vorname Nachname]<br />[Firmenname / Einzelunternehmen]<br />[Musterstraße 123]<br />[12345 Musterstadt]<br />Deutschland</p>
+      <p><strong>[Vorname Nachname]</strong><br /><strong>[Firmenname]</strong><br /><strong>[Anschrift]</strong></p>
       <h2>Kontakt</h2>
-      <p>E-Mail: [kontakt@creahq.de]<br />Telefon: [optional]</p>
+      <p>E-Mail: <strong>[E-Mail]</strong><br />Telefon: [optional]</p>
       <h2>Umsatzsteuer</h2>
       <p>USt-IdNr. gemäß § 27a UStG: [falls vorhanden] – bzw. Kleinunternehmer nach § 19 UStG.</p>
       <h2>Verantwortlich für den Inhalt (§ 18 Abs. 2 MStV)</h2>

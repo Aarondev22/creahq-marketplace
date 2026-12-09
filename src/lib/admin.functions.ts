@@ -79,6 +79,7 @@ export type AdminListing = {
   id: string;
   title: string;
   seller_id: string;
+  seller_handle: string | null;
   moderation_status: string;
   moderation_note: string | null;
   status: string;
@@ -94,11 +95,19 @@ export const listModerationQueue = createServerFn({ method: "GET" })
     const { data, error } = await supabaseAdmin
       .from("listings")
       .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at")
-      .or("moderation_status.eq.rejected,status.eq.draft")
+      .or("moderation_status.eq.pending,moderation_status.eq.rejected,status.eq.draft")
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) throw new Error(error.message);
-    return (data ?? []) as AdminListing[];
+    const sellerIds = [...new Set((data ?? []).map((listing) => listing.seller_id))];
+    const { data: profiles } = sellerIds.length
+      ? await supabaseAdmin.from("profiles").select("id,handle").in("id", sellerIds)
+      : { data: [] };
+    const handles = new Map((profiles ?? []).map((profile) => [profile.id, profile.handle]));
+    return (data ?? []).map((listing) => ({
+      ...listing,
+      seller_handle: handles.get(listing.seller_id) ?? null,
+    })) as AdminListing[];
   });
 
 export const moderateListing = createServerFn({ method: "POST" })
@@ -113,7 +122,11 @@ export const moderateListing = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("listings")
-      .update({ moderation_status: data.moderation_status, moderation_note: data.moderation_note })
+      .update(
+        data.moderation_status === "approved"
+          ? { moderation_status: "approved", status: "published", moderation_note: data.moderation_note }
+          : { moderation_status: "rejected", status: "draft", moderation_note: data.moderation_note },
+      )
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -262,20 +275,20 @@ export const toggleUserRole = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export type AdminListingFull = AdminListing & { price_cents: number; currency: string };
+export type AdminListingFull = AdminListing & { price_cents: number; currency: string; category: string | null };
 
 export const listAllListings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { q?: string; filter?: string }) => ({
     q: String(d?.q ?? "").trim().slice(0, 80),
-    filter: ["all", "approved", "pending", "rejected", "paused"].includes(String(d?.filter)) ? String(d?.filter) : "all",
+    filter: ["all", "approved", "pending", "rejected", "paused", "illustration", "musik", "3d", "templates", "presets", "schrift", "code", "fotovideo"].includes(String(d?.filter)) ? String(d?.filter) : "all",
   }))
   .handler(async ({ data, context }): Promise<AdminListingFull[]> => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let query = supabaseAdmin
       .from("listings")
-      .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at,price_cents,currency")
+        .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at,price_cents,currency,category")
       .order("created_at", { ascending: false })
       .limit(100);
     if (data.q) query = query.ilike("title", `%${data.q.replace(/[%_,()]/g, "")}%`);
@@ -283,6 +296,8 @@ export const listAllListings = createServerFn({ method: "GET" })
       query = query.eq("status", "published").eq("moderation_status", "approved");
     } else if (data.filter === "paused") {
       query = query.neq("status", "published");
+    } else if (["illustration", "musik", "3d", "templates", "presets", "schrift", "code", "fotovideo"].includes(data.filter)) {
+      query = query.eq("category", data.filter);
     } else {
       query = query.eq("moderation_status", data.filter);
     }
@@ -300,7 +315,13 @@ export const setListingStatus = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("listings").update({ status: data.status }).eq("id", data.id);
+    const { error } = await supabaseAdmin
+      .from("listings")
+      .update({
+        status: data.status,
+        moderation_note: data.status === "draft" ? "admin_paused" : null,
+      })
+      .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

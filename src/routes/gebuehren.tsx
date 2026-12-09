@@ -32,12 +32,12 @@ function FeesPage() {
         <div className="rounded-3xl border border-brand/30 bg-brand-soft/50 p-6">
           <div className="text-xs font-bold uppercase tracking-widest text-brand">Free</div>
           <div className="mt-2 font-display text-5xl font-black text-brand-ink">{FEES.digitalStartPct}<span className="text-2xl">%</span></div>
-          <div className="text-sm text-muted-foreground">+ 0,40 € · Mindestgebühr 0,60 €</div>
+          <div className="text-sm text-sm text-muted-foreground">15 % Provision · 0,40 € Festanteil</div>
         </div>
         <div className="rounded-3xl border border-amber-300/60 bg-amber-100/40 p-6">
           <div className="text-xs font-bold uppercase tracking-widest text-amber-700">Pro · 4,99 € / Monat</div>
           <div className="mt-2 font-display text-5xl font-black text-brand-ink">{FEES.proDigitalStartPct}<span className="text-2xl">%</span></div>
-          <div className="text-sm text-muted-foreground">+ 0,30 € · Mindestgebühr 0,50 €</div>
+          <div className="text-sm text-muted-foreground">10 % Provision · 0,30 € Festanteil</div>
         </div>
       </div>
 
@@ -97,14 +97,13 @@ function FeesPage() {
       <ul>
         <li>Free: 0–24 Verkäufe 15 %, 25–49 14 %, 50–74 13 %, 75–99 12 %, ab 100 11 % plus 0,40 €.</li>
         <li>Pro: 0–24 Verkäufe 10 %, 25–49 9 %, 50–74 8 %, 75–99 7 %, ab 100 6 % plus 0,30 €.</li>
-        <li>Mindestgebühren: Free 0,60 €, Pro 0,50 €.</li>
+        <li>Mindestpreis: kostenpflichtige Produkte ab 1,00 €, Gratis-Downloads ab 0,00 €.</li>
         <li>Am 1. des nächsten Monats startet die Staffel wieder bei 0 Verkäufen.</li>
       </ul>
 
       <h2>Was sonst noch?</h2>
       <ul>
         <li>Die feste Gebühr und die Prozentprovision werden pro Verkauf gemeinsam berechnet.</li>
-        <li>Die Mindestgebühr schützt kleine digitale Verkäufe vor einer zu hohen Kombination aus Provision und Festbetrag.</li>
         <li>Keine CreaHQ-Setup- oder Listinggebühr für den Standard-Shop.</li>
       </ul>
 

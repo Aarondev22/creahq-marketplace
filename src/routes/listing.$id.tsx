@@ -1,5 +1,5 @@
-import { CopyrightReportButton } from "@/components/CopyrightReportButton";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+﻿import { CopyrightReportButton } from "@/components/CopyrightReportButton";
+import { createFileRoute, notFound, Link, useNavigate } from "@tanstack/react-router";
 import { useSuspenseQuery, useQuery, queryOptions } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
@@ -37,20 +37,16 @@ const listingQuery = (id: string) =>
     queryFn: () => fetchListingById({ data: { id } }),
   });
 
-function isPlaceholder(id: string) {
-  return id.startsWith("beispiel");
-}
-
 export const Route = createFileRoute("/listing/$id")({
   loader: async ({ params, context }) => {
-    if (isPlaceholder(params.id)) return;
-    await context.queryClient.ensureQueryData(listingQuery(params.id));
+    const listing = await context.queryClient.ensureQueryData(listingQuery(params.id));
+    if (!listing) throw notFound();
   },
   head: () => ({
     meta: [
-      { title: "Listing — CreaHQ" },
+      { title: "Listing â€” CreaHQ" },
       { name: "description", content: "Listing-Details auf CreaHQ." },
-      { property: "og:title", content: "Listing — CreaHQ" },
+      { property: "og:title", content: "Listing â€” CreaHQ" },
       { property: "og:description", content: "Listing-Details auf CreaHQ." },
       { property: "og:type", content: "product" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -70,13 +66,12 @@ function ListingPage() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [id]);
-  if (isPlaceholder(id)) return <PlaceholderListing id={id} />;
   return <RealListing id={id} />;
 }
 
 function RealListing({ id }: { id: string }) {
   const { data } = useSuspenseQuery(listingQuery(id));
-  if (!data) return <PlaceholderListing id={id} />;
+  if (!data) throw notFound();
   return <ListingView l={data} />;
 }
 
@@ -149,7 +144,7 @@ function ListingView({
     try {
       const { orderId } = await createFreeOrder({ data: { listingId: l.id } });
       const downloads = await fetchOrderDownloads({ data: { orderId } });
-      if (downloads.length === 0) throw new Error("Für dieses Produkt wurde keine Datei hinterlegt.");
+      if (downloads.length === 0) throw new Error("FÃ¼r dieses Produkt wurde keine Datei hinterlegt.");
       for (const download of downloads) {
         const result = await createOrderDownloadUrl({ data: { orderId, fileId: download.id } });
         window.open(result.url, "_blank", "noopener,noreferrer");
@@ -212,18 +207,18 @@ function ListingView({
       if (error) return toast.error(error.message);
       setIsFav(true);
       setFavId(data.id);
-      toast.success("Zu Favoriten hinzugefügt!");
+      toast.success("Zu Favoriten hinzugefÃ¼gt!");
     }
   }
 
   async function handleOpenChat(withOffer = false) {
     try {
       const sellerId = l.seller_id ?? l.seller?.id;
-      if (!sellerId) throw new Error("Keine Verkäufer-ID gefunden");
+      if (!sellerId) throw new Error("Keine VerkÃ¤ufer-ID gefunden");
       const convId = await startConversation(l.id, sellerId);
       navigate({ to: "/chat/$id", params: { id: convId }, search: { offer: withOffer ? 1 : undefined } });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Chat konnte nicht geöffnet werden");
+      toast.error(err instanceof Error ? err.message : "Chat konnte nicht geÃ¶ffnet werden");
     }
   }
 
@@ -240,9 +235,9 @@ function ListingView({
 
   const isDigital = l.kind === "digital";
   const shippingLabel = isDigital
-    ? "Kein Versand — sofort verfügbar"
+    ? "Kein Versand â€” sofort verfÃ¼gbar"
     : l.shipping_mode === "extra"
-      ? `${(l.shipping_price_cents / 100).toFixed(2)} € Versand`
+      ? `${(l.shipping_price_cents / 100).toFixed(2)} â‚¬ Versand`
       : "Versand inklusive";
 
   return (
@@ -268,7 +263,7 @@ function ListingView({
                   i === activeImg ? "border-brand" : "border-border hover:border-brand/50"
                 }`}
               >
-                <img src={src} alt={`${l.title} — Bild ${i + 1}`} className="h-full w-full object-cover" />
+                <img src={src} alt={`${l.title} â€” Bild ${i + 1}`} className="h-full w-full object-cover" />
               </button>
             ))}
           </div>
@@ -308,20 +303,20 @@ function ListingView({
             label={isDigital ? "Lieferung" : "Versand"}
             value={shippingLabel}
           />
-          <Detail icon={<Shield className="h-3.5 w-3.5" />} label="Käuferschutz" value="Über CreaHQ" />
+          <Detail icon={<Shield className="h-3.5 w-3.5" />} label="KÃ¤uferschutz" value="Ãœber CreaHQ" />
           <Detail icon={<MessageCircle className="h-3.5 w-3.5" />} label="Support" value="Direkt vom Creator" />
           {!isDigital && l.shipping_carrier && <Detail icon={<Truck className="h-3.5 w-3.5" />} label="Dienstleister" value={l.shipping_carrier} />}
           {!isDigital && l.processing_time && <Detail icon={<Package className="h-3.5 w-3.5" />} label="Bearbeitungszeit" value={l.processing_time} />}
           {l.location && <Detail icon={<Package className="h-3.5 w-3.5" />} label="Ort" value={l.location} />}
           {l.condition && <Detail icon={<Star className="h-3.5 w-3.5" />} label="Zustand" value={l.condition} />}
           {typeof l.stock === "number" && (
-            <Detail icon={<Package className="h-3.5 w-3.5" />} label="Verfügbar" value={`${l.stock} Stück`} />
+            <Detail icon={<Package className="h-3.5 w-3.5" />} label="VerfÃ¼gbar" value={`${l.stock} StÃ¼ck`} />
           )}
         </dl>
 
         <div className="mt-8 flex items-end gap-4">
            <div className="font-display text-4xl font-extrabold text-brand">
-            {(l.price_cents / 100).toFixed(2)} €
+            {(l.price_cents / 100).toFixed(2)} â‚¬
           </div>
         </div>
 
@@ -332,7 +327,7 @@ function ListingView({
               <div className="flex flex-wrap gap-2">
                 {fileInfo.map((file) => (
                   <span key={file.name} className="rounded-full border border-border bg-card px-3 py-1.5 text-brand-ink">
-                    {fileExtension(file.name)}{formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
+                    {fileExtension(file.name)}{formatFileSize(file.size) ? ` Â· ${formatFileSize(file.size)}` : ""}
                   </span>
                 ))}
               </div>
@@ -345,7 +340,7 @@ function ListingView({
              className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5"
           >
             {freeBusy
-              ? "Wird vorbereitet …"
+              ? "Wird vorbereitet â€¦"
               : l.price_cents === 0 && l.kind === "digital"
                 ? "Kostenlos herunterladen"
                 : "In den Warenkorb"}
@@ -362,8 +357,8 @@ function ListingView({
           <button
             type="button"
             onClick={() => handleOpenChat()}
-            aria-label="Chat mit Verkäufer"
-            title="Chat mit Verkäufer"
+            aria-label="Chat mit VerkÃ¤ufer"
+            title="Chat mit VerkÃ¤ufer"
             className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-border bg-card text-brand-ink transition-colors hover:border-brand hover:text-brand"
           >
             <MessageCircle className="h-5 w-5" />
@@ -401,7 +396,7 @@ function ListingReviews({ listingId }: { listingId: string }) {
     <div className="mt-2">
       <div className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
         <Star className="h-3 w-3 fill-current" />
-        {sum.count ? `${sum.avg.toFixed(1).replace(".", ",")} · ${sum.count} Bewertung${sum.count === 1 ? "" : "en"}` : "noch keine Bewertungen"}
+        {sum.count ? `${sum.avg.toFixed(1).replace(".", ",")} Â· ${sum.count} Bewertung${sum.count === 1 ? "" : "en"}` : "noch keine Bewertungen"}
       </div>
       {reviews.length > 0 && (
         <ul className="mt-3 grid gap-2">
@@ -443,7 +438,7 @@ function SellerBox({ seller }: { seller: NonNullable<ListingDetailSeller> }) {
         </span>
         <span className="min-w-0">
           <span className="block truncate">Shop: {seller.display_name}</span>
-          {seller.is_verified && <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand"><BadgeCheck className="h-3.5 w-3.5" /> Geprüfter Creator</span>}
+          {seller.is_verified && <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand"><BadgeCheck className="h-3.5 w-3.5" /> GeprÃ¼fter Creator</span>}
           {seller.is_pro && <span className="inline-flex items-center gap-1 text-xs font-semibold text-gold-foreground"><Crown className="h-3.5 w-3.5" /> Pro</span>}
           {seller.handle ? <span className="block text-xs font-medium text-muted-foreground">@{seller.handle}</span> : null}
         </span>
@@ -482,7 +477,7 @@ function RelatedRails({
   return (
     <div className="space-y-12 pt-4 lg:col-span-2">
       <Rail
-        title={`Sachen vom Shop · ${sellerName}`}
+        title={`Sachen vom Shop Â· ${sellerName}`}
         subtitle="Weitere Produkte von diesem Creator."
         items={data?.fromShop.slice(0, 4) ?? []}
         empty={`${sellerName} hat aktuell keine weiteren Produkte online.`}
@@ -491,17 +486,17 @@ function RelatedRails({
             ? {
                 to: "/shop/$handle" as const,
                 params: { handle: sellerHandle ?? sellerId },
-                label: "Alle Produkte des Shops ansehen →",
+                label: "Alle Produkte des Shops ansehen â†’",
               }
             : null
         }
       />
       <Rail
-        title="Ähnliche Produkte"
-        subtitle="Passt vielleicht auch — kuratiert aus CreaHQ."
+        title="Ã„hnliche Produkte"
+        subtitle="Passt vielleicht auch â€” kuratiert aus CreaHQ."
         items={data?.similar.slice(0, similarVisible) ?? []}
-        empty="Noch nichts Ähnliches auf CreaHQ. Schau später nochmal rein."
-        viewAll={{ to: "/browse" as const, params: undefined, label: "Alle ähnlichen Produkte ansehen →" }}
+        empty="Noch nichts Ã„hnliches auf CreaHQ. Schau spÃ¤ter nochmal rein."
+        viewAll={{ to: "/browse" as const, params: undefined, label: "Alle Ã¤hnlichen Produkte ansehen â†’" }}
         canLoadMore={(data?.similar.length ?? 0) > similarVisible}
         onLoadMore={() => setSimilarVisible((count) => count + 4)}
       />
@@ -578,7 +573,7 @@ function Rail({
                   {item.title}
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
-                  {(item.price_cents / 100).toFixed(2)} €
+                  {(item.price_cents / 100).toFixed(2)} â‚¬
                 </div>
               </div>
             </Link>
@@ -587,202 +582,13 @@ function Rail({
       )}
       {canLoadMore && onLoadMore && (
         <button type="button" onClick={onLoadMore} className="mt-4 min-h-11 rounded-full border border-brand px-5 text-sm font-bold text-brand hover:bg-brand-soft">
-          Mehr ähnliche Produkte laden
+          Mehr Ã¤hnliche Produkte laden
         </button>
       )}
     </section>
   );
 }
 
-function PlaceholderListing({ id }: { id: string }) {
-  const nr = id.split("-").pop() ?? "01";
-  const [fav, setFav] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-
-  const isVerpackung = id.startsWith("beispiel-verpackung-");
-  const kind = id.includes("-verpackung-") ? "Verpackung" : "Digital · Physisch";
-  const shopHandle = isVerpackung ? "packshop" : "creator";
-  const shopName = isVerpackung ? "PackShop" : "Creator-Shop";
-  const productTitle = isVerpackung
-    ? "Verpackungs-Bundle · Platzhalter"
-    : "Hier wohnt ein echtes Produkt.";
-
-  return (
-     <div className="relative mx-auto max-w-6xl px-5 py-9 sm:px-6">
-       <span className="paint-splash -right-24 top-10 rotate-[20deg] bg-paint-sun/15" aria-hidden="true" />
-      <Link
-        to="/"
-        className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-bold text-brand-ink hover:bg-brand hover:text-primary-foreground"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> Zurück zur Startseite
-      </Link>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Link
-          to="/shop/$handle"
-          params={{ handle: shopHandle }}
-          className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 font-semibold text-brand-ink hover:border-brand hover:bg-brand-soft hover:text-brand"
-        >
-          <span className="grid h-5 w-5 place-items-center rounded-full bg-brand/15 text-[10px] font-bold text-brand">
-            {shopName.slice(0, 1)}
-          </span>
-          Shop: {shopName}
-        </Link>
-        <span>›</span>
-        <span className="font-semibold text-brand-ink">{productTitle}</span>
-        <span className="ml-auto rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-brand">
-          Platzhalter
-        </span>
-      </div>
-
-      <div className="mt-6 grid gap-8 lg:grid-cols-2">
-        <div className="space-y-3">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="relative flex aspect-square items-center justify-center overflow-hidden rounded-[2rem] border-2 border-dashed border-brand/30 bg-gradient-to-br from-brand-soft/60 via-transparent to-amber-100/40"
-          >
-            <div className="text-center">
-              <p className="mt-4 text-xs font-bold uppercase tracking-widest text-brand/70">
-                Platzhalter #{String(nr).padStart(2, "0")}
-              </p>
-            </div>
-          </motion.div>
-          <div className="grid grid-cols-4 gap-2">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="aspect-square rounded-xl border border-dashed border-brand/20 bg-brand-soft/40"
-              />
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-block rounded-full bg-brand-soft px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand">
-              Beispiel-Kategorie
-            </span>
-            <span className="inline-block rounded-full border border-border bg-card px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-              {kind}
-            </span>
-          </div>
-
-          <h1 className="mt-2 font-display text-4xl font-black text-brand-ink">{productTitle}</h1>
-
-          <div className="mt-3">
-            <Link
-              to="/shop/$handle"
-              params={{ handle: shopHandle }}
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm font-semibold text-brand-ink hover:border-brand hover:bg-brand-soft hover:text-brand"
-            >
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-brand/15 text-xs font-bold text-brand">
-                {shopName.slice(0, 1)}
-              </span>
-              Shop: {shopName}
-            </Link>
-          </div>
-
-          <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-            <Star className="h-3 w-3 fill-current" /> 0,0 · noch keine Bewertungen
-          </div>
-
-          <div className="mt-6 space-y-2">
-            <div className="h-3 w-11/12 rounded-full bg-brand/15" />
-            <div className="h-3 w-9/12 rounded-full bg-brand/10" />
-            <div className="h-3 w-10/12 rounded-full bg-brand/15" />
-            <div className="h-3 w-6/12 rounded-full bg-brand/10" />
-          </div>
-
-          <dl className="mt-6 grid grid-cols-2 gap-3 rounded-2xl border border-border bg-card p-4 text-sm">
-            <Detail icon={<Download className="h-3.5 w-3.5" />} label="Typ" value={kind} />
-            <Detail
-              icon={<Truck className="h-3.5 w-3.5" />}
-              label="Lieferzeit"
-              value={isVerpackung ? "2–4 Werktage" : "Sofort verfügbar"}
-            />
-            <Detail icon={<Shield className="h-3.5 w-3.5" />} label="Käuferschutz" value="Über CreaHQ" />
-            <Detail icon={<MessageCircle className="h-3.5 w-3.5" />} label="Support" value="Direkt vom Creator" />
-          </dl>
-
-          <div className="mt-8 flex items-end gap-4">
-            <div className="font-display text-4xl font-black text-brand">—,— €</div>
-            <span className="pb-2 text-xs text-muted-foreground">
-              Preis, sobald ein Creator auf „Veröffentlichen“ drückt.
-            </span>
-          </div>
-
-          <div className="mt-6 flex gap-2">
-            <button
-              type="button"
-              disabled
-              className="flex-1 cursor-not-allowed rounded-full bg-brand/60 px-6 py-4 text-base font-bold text-primary-foreground brand-glow"
-            >
-              In den Warenkorb
-            </button>
-            <button
-              type="button"
-              onClick={() => setFav((v) => !v)}
-              aria-pressed={fav}
-              aria-label="Favorisieren"
-              className={`grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 transition-colors ${
-                fav
-                  ? "border-red-500 bg-red-50 text-red-500"
-                  : "border-border bg-card text-brand-ink hover:border-brand hover:text-brand"
-              }`}
-            >
-              <Heart className={`h-5 w-5 ${fav ? "fill-current" : ""}`} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setChatOpen(true)}
-              aria-label="Chat mit Verkäufer"
-              className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-border bg-card text-brand-ink transition-colors hover:border-brand hover:text-brand"
-            >
-              <MessageCircle className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Teilen"
-              className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-border bg-card text-brand-ink transition-colors hover:border-brand hover:text-brand"
-            >
-              <Share2 className="h-5 w-5" />
-            </button>
-          </div>
-
-          <div className="mt-6 rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
-            Das ist ein <strong className="text-brand-ink">Platzhalter-Produkt</strong> — Struktur
-            einer echten Produktseite.
-          </div>
-        </div>
-      </div>
-
-      {chatOpen && (
-        <div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
-          onClick={() => setChatOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl"
-          >
-            <h3 className="font-display text-xl font-black text-brand-ink">Chat mit {shopName}</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Sobald der Shop live ist, schreibst du hier direkt mit dem Creator.
-            </p>
-            <button
-              type="button"
-              onClick={() => setChatOpen(false)}
-              className="mt-4 w-full rounded-full bg-brand px-4 py-2 text-sm font-bold text-primary-foreground"
-            >
-              Schließen
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function Detail({
   icon,

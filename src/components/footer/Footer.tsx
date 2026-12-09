@@ -35,10 +35,10 @@ const legal: Item[] = [
 ];
 
 const socials = [
-  { Icon: Instagram, href: "https://instagram.com", label: "Instagram" },
-  { Icon: Twitter, href: "https://twitter.com", label: "Twitter" },
-  { Icon: Youtube, href: "https://youtube.com", label: "YouTube" },
-  { Icon: Github, href: "https://github.com", label: "GitHub" },
+  { Icon: Instagram, href: "https://instagram.com/[creahq_placeholder]", label: "Instagram" },
+  { Icon: Twitter, href: "https://x.com/[creahq_placeholder]", label: "Twitter" },
+  { Icon: Youtube, href: "https://youtube.com/[creahq_placeholder]", label: "YouTube" },
+  { Icon: Github, href: "https://github.com/[creahq_placeholder]", label: "GitHub" },
 ];
 
 export function Footer() {

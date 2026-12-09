@@ -47,6 +47,10 @@ export async function createOffer(input: {
 }): Promise<Offer> {
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) throw new Error("Nicht eingeloggt");
+  const priceCents = Math.round(input.priceCents);
+  if (!Number.isSafeInteger(priceCents) || priceCents < 100) {
+    throw new Error("Der Mindestpreis für Angebote beträgt 1,00 €.");
+  }
 
   const expires = new Date(Date.now() + (input.days ?? 7) * 86_400_000).toISOString();
   const { data, error } = await offers()
@@ -56,7 +60,7 @@ export async function createOffer(input: {
       seller_id: input.sellerId,
       buyer_id: input.buyerId,
       created_by: u.user.id,
-      price_cents: Math.max(1, Math.round(input.priceCents)),
+      price_cents: priceCents,
       qty: Math.max(1, Math.round(input.qty)),
       note: input.note?.trim() || null,
       expires_at: expires,

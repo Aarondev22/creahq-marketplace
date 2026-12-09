@@ -113,6 +113,34 @@ async function fetchPaidOrderItems(options: { since?: string; sellerIds?: string
   return items.filter((item) => paidOrderIds.has(item.order_id));
 }
 
+function balanceListingRail(listings: ListingCard[], limit: number): ListingCard[] {
+  const unique = [...new Map(listings.map((listing) => [listing.id, listing])).values()];
+  const hourSeed = Math.floor(Date.now() / (4 * 60 * 60 * 1000));
+  const ordered = [...unique].sort((a, b) => {
+    const ah = [...`${a.id}:${hourSeed}`].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    const bh = [...`${b.id}:${hourSeed}`].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    return ah - bh;
+  });
+  const result: ListingCard[] = [];
+  const sellerUsed = new Set<string>();
+  const categoryUsed = new Set<string>();
+  for (const listing of ordered) {
+    if (result.length >= limit) break;
+    const sellerKey = listing.seller_id || "unknown-seller";
+    const categoryKey = listing.category || "uncategorized";
+    if (!sellerUsed.has(sellerKey) || !categoryUsed.has(categoryKey)) {
+      result.push(listing);
+      sellerUsed.add(sellerKey);
+      categoryUsed.add(categoryKey);
+    }
+  }
+  for (const listing of ordered) {
+    if (result.length >= limit) break;
+    if (!result.some((item) => item.id === listing.id)) result.push(listing);
+  }
+  return result.slice(0, limit);
+}
+
 export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
@@ -121,10 +149,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
   for (const sale of sales) {
     counts.set(sale.listing_id, (counts.get(sale.listing_id) ?? 0) + sale.qty);
   }
-  const topIds = [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
-    .map(([id]) => id);
+  const topIds = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
   if (topIds.length) {
     const { data, error } = await supabaseAdmin
       .from("listings")
@@ -134,7 +159,19 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
       .eq("moderation_status", "approved");
     if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
     const byId = new Map((data ?? []).map((listing) => [listing.id, listing as ListingCard]));
-    return topIds.map((id) => byId.get(id)).filter((listing): listing is ListingCard => Boolean(listing));
+    const popular = topIds.map((id) => byId.get(id)).filter((listing): listing is ListingCard => Boolean(listing));
+    if (popular.length >= 10) return balanceListingRail(popular, 10);
+    const excluded = popular.map((listing) => listing.id);
+    const { data: fallback, error: fallbackError } = await supabaseAdmin
+      .from("listings")
+      .select(SAFE_COLS)
+      .eq("status", "published")
+      .eq("moderation_status", "approved")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (fallbackError) throw new Error("Weitere Produkte konnten nicht geladen werden.");
+    const extras = (fallback ?? []).filter((listing) => !excluded.includes(listing.id)) as ListingCard[];
+    return balanceListingRail([...popular, ...extras], 10);
   }
 
   const { data, error } = await supabaseAdmin
@@ -143,9 +180,9 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
     .eq("status", "published")
     .eq("moderation_status", "approved")
     .order("created_at", { ascending: false })
-    .limit(10);
+    .limit(100);
   if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
-  return (data ?? []) as ListingCard[];
+  return balanceListingRail((data ?? []) as ListingCard[], 10);
 });
 
 export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
