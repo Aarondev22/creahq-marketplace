@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { validatePhysicalShipping } from "@/lib/shipping";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isProActive } from "@/lib/shopTheme";
+import { validatePaidPriceCents } from "@/lib/launch-rules";
 
 export type CreateListingInput = {
   title: string;
@@ -94,8 +95,9 @@ export const updateListing = createServerFn({ method: "POST" })
     if (title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
     const description = String(data.description ?? "").trim().slice(0, 5000);
     const priceCents = Math.round(Number(data.priceCents));
-    if (!Number.isFinite(priceCents) || (priceCents !== 0 && priceCents < 50)) {
-      throw new Error("Mindestpreis für Bezahlartikel ist 0,50 € oder genau 0,00 €.");
+    const priceError = validatePaidPriceCents(priceCents);
+    if (priceError) {
+      throw new Error(priceError);
     }
     const { data: userRes } = await context.supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
@@ -121,8 +123,8 @@ export const updateListing = createServerFn({ method: "POST" })
         description,
         category: String(data.category ?? "").slice(0, 80) || null,
         kind: data.kind,
-        status: "draft",
-        moderation_status: "pending",
+        status: "published",
+        moderation_status: "approved",
         moderation_note: null,
         price_cents: priceCents,
         shipping_mode: data.kind === "digital" ? "digital" : data.shippingMode === "extra" ? "extra" : "included",
@@ -141,7 +143,7 @@ export const updateListing = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!row) throw new Error("Listing nicht gefunden oder keine Berechtigung zum Bearbeiten.");
-    return { id: row.id, moderation: "pending", note: "Dein Listing wird vor der Veröffentlichung geprüft." };
+    return { id: row.id, moderation: "approved", note: null };
   });
 
 export const createListing = createServerFn({ method: "POST" })
@@ -155,8 +157,9 @@ export const createListing = createServerFn({ method: "POST" })
     if (title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
     const description = String(data.description ?? "").trim().slice(0, 5000);
     const priceCents = Math.round(Number(data.priceCents));
-    if (!Number.isFinite(priceCents) || (priceCents !== 0 && priceCents < 50)) {
-      throw new Error("Mindestpreis für Bezahlartikel ist 0,50 € oder genau 0,00 €.");
+    const priceError = validatePaidPriceCents(priceCents);
+    if (priceError) {
+      throw new Error(priceError);
     }
 
     const { data: userRes } = await supabase.auth.getUser();
@@ -176,7 +179,7 @@ export const createListing = createServerFn({ method: "POST" })
       if (settingError) throw new Error("Verkaufsfreigabe konnte nicht geprüft werden.");
       shipping = validatePhysicalShipping(setting?.physical_enabled === true, data);
     } else if (data.kind !== "digital") throw new Error("Ungültige Produktart.");
-    const moderation_status = "pending";
+    const moderation_status = "approved";
 
     await supabase.from("user_roles").insert({ user_id: userId, role: "seller" });
 
@@ -199,7 +202,7 @@ export const createListing = createServerFn({ method: "POST" })
         location: String(data.location ?? "").slice(0, 120) || null,
         condition: String(data.condition ?? "").slice(0, 40) || null,
         stock: data.stock == null ? null : Math.max(0, Math.round(data.stock)),
-        status: "draft",
+        status: "published",
         moderation_status,
         moderation_note: null,
       })

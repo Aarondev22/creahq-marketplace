@@ -1233,6 +1233,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      check_launch_cooldown: {
+        Args: { _scope: string; _subject_id: string; _window_seconds: number; _max_attempts: number }
+        Returns: boolean
+      }
       chat_allowed: { Args: { _a: string; _b: string }; Returns: boolean }
       complete_free_checkout: { Args: { _order_id: string }; Returns: boolean }
       consume_discount_code: { Args: { _code_id: string }; Returns: boolean }

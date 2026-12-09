@@ -8,16 +8,14 @@ import { useTheme } from "@/hooks/useTheme";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 
 const categories = [
-  { label: "Illustration", slug: "illustration" },
+  { label: "Illustration & Grafik", slug: "illustration" },
   { label: "Musik & Sound", slug: "musik" },
-  { label: "3D & Modelle", slug: "3d" },
-  { label: "Templates", slug: "templates" },
-  { label: "Presets", slug: "presets" },
-  { label: "Schrift", slug: "schrift" },
-  { label: "Code-Snippets", slug: "code" },
+  { label: "3D & Druck", slug: "3d" },
+  { label: "Templates & UI", slug: "templates" },
+  { label: "Presets & Filter", slug: "presets" },
+  { label: "Fonts & Typografie", slug: "schrift" },
+  { label: "Code & Snippets", slug: "code" },
   { label: "Foto & Video", slug: "fotovideo" },
-  { label: "Coaching", slug: "coaching" },
-  { label: "Beratung", slug: "beratung" },
 ];
 
 const themen = [
@@ -64,7 +62,7 @@ export function BurgerMenu() {
             {categories.map((c) => (
               <button
                 key={c.slug}
-                onClick={() => { close(); navigate({ to: "/browse", search: { q: c.label, cat: c.slug } as never }); }}
+                onClick={() => { close(); navigate({ to: "/browse", search: { cat: c.slug } as never }); }}
                 className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-brand-ink transition-all hover:-translate-y-0.5 hover:border-brand hover:text-brand"
               >
                 {c.label}

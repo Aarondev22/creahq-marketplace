@@ -106,6 +106,15 @@ async function notifyRecipient(conversationId: string, senderId: string) {
 
 export async function sendMessage(conversationId: string, body: string): Promise<ChatMessage> {
   const me = await myId();
+  if (body.trim().length < 1 || body.length > 4000) throw new Error("Nachricht ist leer oder zu lang.");
+  const { data: allowed, error: cooldownError } = await supabase.rpc("check_launch_cooldown", {
+    _scope: "chat-message",
+    _subject_id: me,
+    _window_seconds: 2,
+    _max_attempts: 1,
+  });
+  if (cooldownError) throw new Error("Nachrichtenbegrenzung konnte nicht geprüft werden.");
+  if (allowed !== true) throw new Error("Bitte warte einen Moment, bevor du eine weitere Nachricht sendest.");
   const { data, error } = await supabase
     .from("messages")
     .insert({ conversation_id: conversationId, sender_id: me, body })

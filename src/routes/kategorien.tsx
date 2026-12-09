@@ -2,16 +2,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageShell } from "@/components/PageShell";
 
 const cats = [
-  { slug: "illustration", label: "Illustration" },
+  { slug: "illustration", label: "Illustration & Grafik" },
   { slug: "musik", label: "Musik & Sound" },
-  { slug: "3d", label: "3D & Modelle" },
-  { slug: "templates", label: "Templates" },
-  { slug: "presets", label: "Presets" },
-  { slug: "schrift", label: "Schrift" },
-  { slug: "code", label: "Code-Snippets" },
+  { slug: "3d", label: "3D & Druck" },
+  { slug: "templates", label: "Templates & UI" },
+  { slug: "presets", label: "Presets & Filter" },
+  { slug: "schrift", label: "Fonts & Typografie" },
+  { slug: "code", label: "Code & Snippets" },
   { slug: "fotovideo", label: "Foto & Video" },
-  { slug: "coaching", label: "Coaching" },
-  { slug: "beratung", label: "Beratung" },
 ];
 
 export const Route = createFileRoute("/kategorien")({
@@ -23,7 +21,7 @@ export const Route = createFileRoute("/kategorien")({
           <Link
             key={c.slug}
             to="/browse"
-            search={{ q: c.label, cat: c.slug } as never}
+            search={{ cat: c.slug } as never}
             className="group flex items-center gap-3 rounded-2xl border border-border bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-brand"
           >
             <span className="font-display text-sm font-bold text-brand-ink group-hover:text-brand">{c.label}</span>

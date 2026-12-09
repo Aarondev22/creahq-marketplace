@@ -13,7 +13,7 @@ export const Route = createFileRoute("/agb")({
     ],
   }),
   component: () => (
-    <PageShell title="Allgemeine Geschäftsbedingungen" lead="Stand: [Datum]. Vor dem Start rechtlich prüfen lassen.">
+    <PageShell title="Allgemeine Geschäftsbedingungen" lead="Stand: Launch-Version [Datum]. Vor dem Start rechtlich prüfen lassen.">
       <h2>§ 1 Geltungsbereich & Rolle von CreaHQ</h2>
       <p>CreaHQ betreibt einen Online-Marktplatz und ist ausschließlich Vermittler (Hosting-Anbieter im Sinne des DSA). Kaufverträge kommen ausschließlich zwischen Käufer und Verkäufer zustande. CreaHQ ist weder Hersteller noch Verkäufer der angebotenen Produkte.</p>
       <h2>§ 2 Pflichten und Haftung der Verkäufer</h2>

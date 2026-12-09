@@ -127,6 +127,13 @@
       "when": 1796461586629,
       "tag": "0017_privacy_boundaries_and_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796814000000,
+      "tag": "0018_launch_listing_and_rate_limits",
+      "breakpoints": true
     }
   ]
 }

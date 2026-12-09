@@ -12,16 +12,14 @@ const KATEGORIEN: Record<string, { title: string; subtitle: string }> = {
   perlen: { title: "Versteckte Perlen", subtitle: "Zufällige Entdeckungen von Creatorn mit wenigen Verkäufen." },
   "pro-spotlight": { title: "Pro Spotlight Drops", subtitle: "Produkte aktiver Pro-Creator, fair rotiert." },
   kuratiert: { title: "Von der Community kuratiert", subtitle: "Produkte aus der Community." },
-  illustration: { title: "Illustration", subtitle: "Zeichnung, Print und digitale Kunst." },
+  illustration: { title: "Illustration & Grafik", subtitle: "Zeichnung, Print und digitale Kunst." },
   musik: { title: "Musik & Sound", subtitle: "Loops, Samples und Jingles." },
-  "3d": { title: "3D & Modelle", subtitle: "Meshes, Rigs und Assets." },
-  templates: { title: "Templates", subtitle: "Notion, Figma, Docs und mehr." },
-  presets: { title: "Presets", subtitle: "LUTs, Lightroom, Ableton und mehr." },
-  schrift: { title: "Schrift", subtitle: "Fonts und Lettering." },
-  code: { title: "Code-Snippets", subtitle: "Kleine Bausteine, große Wirkung." },
+  "3d": { title: "3D & Druck", subtitle: "Meshes, Druckdateien und Assets." },
+  templates: { title: "Templates & UI", subtitle: "Notion, Figma, Docs und mehr." },
+  presets: { title: "Presets & Filter", subtitle: "LUTs, Lightroom, Ableton und mehr." },
+  schrift: { title: "Fonts & Typografie", subtitle: "Fonts und Lettering." },
+  code: { title: "Code & Snippets", subtitle: "Kleine Bausteine, große Wirkung." },
   fotovideo: { title: "Foto & Video", subtitle: "Presets, Overlays und Footage." },
-  coaching: { title: "Coaching", subtitle: "Sessions von Creatorn für Creator." },
-  beratung: { title: "Beratung", subtitle: "Reviews, Feedback und Strategie." },
 };
 
 const categoryQuery = (slug: string) =>

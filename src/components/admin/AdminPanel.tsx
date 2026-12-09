@@ -238,33 +238,40 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ) : (
             <ul className="space-y-2">
               {queue.map((l) => (
-                <li key={l.id} className="flex items-center gap-3 rounded-2xl border border-border p-3">
-                  <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-soft">
-                    {l.cover_url ? <img src={l.cover_url} alt="" className="h-full w-full object-cover" /> : <Package className="h-5 w-5 text-brand" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-brand-ink">{l.title}</p>
-                    <div className="mt-1 flex gap-1">
-                      {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-700">Gesperrt</span>}
-                      {l.status === "draft" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">Pausiert</span>}
+                <li key={l.id} className="rounded-2xl border border-border p-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-brand-soft">
+                      {l.cover_url ? <img src={l.cover_url} alt="" className="h-12 w-12 rounded-lg object-cover" /> : <Package className="h-5 w-5 text-brand" />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-brand-ink">{l.title}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">@{l.seller_handle || "creator"} · {l.status === "published" ? "online" : "pausiert"}</p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-700">Gesperrt</span>}
+                        {l.status === "draft" && (
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : "bg-orange-100 text-orange-800"}`}>
+                            {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : "Pausiert"}
+                          </span>
+                        )}
+                        {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-black text-blue-700">Offene Prüfung</span>}
+                      </div>
                     </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {l.status === "draft" && (
-                      <Action
-                        label="Online stellen"
-                        onClick={async () => {
-                          await doStatus({ data: { id: l.id, status: "published" } });
-                          toast.success("Online gestellt");
-                          void load();
-                        }}
-                      />
-                    )}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <Action
                       label="Freigeben"
                       onClick={async () => {
                         await doModerate({ data: { id: l.id, moderation_status: "approved" } });
-                        toast.success("Freigegeben");
+                        toast.success("Freigegeben und veröffentlicht");
+                        void load();
+                      }}
+                    />
+                    <Action
+                      variant="ghost"
+                      label={l.status === "published" ? "Pausieren" : "Online stellen"}
+                      onClick={async () => {
+                        await doStatus({ data: { id: l.id, status: l.status === "published" ? "draft" : "published" } });
+                        toast.success("Gespeichert");
                         void load();
                       }}
                     />
@@ -302,6 +309,9 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               {([["all","Alle"],["approved","Freigegeben"],["pending","Prüfen"],["rejected","Gesperrt"],["paused","Pausiert"]] as const).map(([k,l]) => (
                 <button key={k} type="button" onClick={() => setPf(k)} className={`min-h-9 rounded-full px-3 text-xs font-bold ${pf === k ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}>{l}</button>
               ))}
+              {([["illustration","Illustration"],["musik","Musik"],["3d","3D"],["templates","Templates"],["presets","Presets"],["schrift","Fonts"],["code","Code"],["fotovideo","Foto & Video"]] as const).map(([k,l]) => (
+                <button key={k} type="button" onClick={() => setPf(k)} className={`min-h-9 rounded-full px-3 text-xs font-bold ${pf === k ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}>{l}</button>
+              ))}
             </div>
             {products.length === 0 ? <Empty text="Keine Produkte gefunden." /> : (
               <ul className="space-y-2">
@@ -313,7 +323,12 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       </span>
                       <div className="min-w-0 flex-1">
                         <a href={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-bold text-brand-ink hover:text-brand">{l.title}</a>
-                        <p className="text-[11px] text-muted-foreground">{(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.moderation_status} · {l.status === "published" ? "online" : "pausiert"}</p>
+                        <p className="text-[11px] text-muted-foreground">@{l.seller_handle || "creator"} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.status === "published" ? "online" : "pausiert"}</p>
+                        {l.status === "draft" && (
+                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : "bg-orange-100 text-orange-800"}`}>
+                            {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : "Pausiert"}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -612,7 +627,7 @@ function AiConsoleTab() {
     setLogs((current) => [
       ...current,
       `> ${trimmed}`,
-      "Platzhalter: Für diese Konsole ist noch keine KI- oder Datenintegration konfiguriert.",
+      "Nicht verfügbar: Für diese Konsole ist noch keine KI- oder Datenintegration konfiguriert.",
     ]);
     setCommand("");
   }

@@ -22,7 +22,7 @@ const plans = [
     description: "Alles, um deinen Shop aufzubauen und Produkte zu verkaufen.",
     icon: Store,
     features: [
-      "15 % Startprovision + 0,40 € (Mindestgebühr 0,60 €)",
+      "15 % Startprovision + 0,40 €",
       "Bis zu 8 Produktbilder",
       "Basis-Shop-Design",
       "Standard-Shop mit Schaufenster",
@@ -36,7 +36,7 @@ const plans = [
     description: "Mehr Sichtbarkeit und erweiterte Gestaltungsmöglichkeiten.",
     icon: Crown,
     features: [
-      "10 % Startprovision + 0,30 € (Mindestgebühr 0,50 €)",
+      "10 % Startprovision + 0,30 €",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
       "Bis zu 15 Produktbilder",
       "Visueller Baukasten und Code-Option",

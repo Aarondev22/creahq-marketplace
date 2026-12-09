@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { createListing, fetchListingForEdit, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
 import { fetchMarketplaceSettings } from "@/lib/listings.functions";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
+import { validatePaidPriceCents } from "@/lib/launch-rules";
 
 export const Route = createFileRoute("/_authenticated/verkaufen/neu")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -148,7 +149,10 @@ function NewListingPage() {
     if (target > 3) {
       const p = parseFloat(data.price.replace(",", "."));
       if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
-      else if (p > 0 && p < 0.99) e.price = "Mindestpreis für Bezahlartikel ist 0,99 € oder genau 0,00 €.";
+      else {
+        const priceError = validatePaidPriceCents(Math.round(p * 100));
+        if (priceError) e.price = priceError;
+      }
       if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) e.file = "Bitte mindestens eine Datei hochladen, die Käufer herunterladen.";
       else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
     }
@@ -345,7 +349,7 @@ function NewListingPage() {
           {step === 3 && (
             <div className="space-y-5">
               <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
-              <Field label="Preis in €" hint="0,00 € für kostenlos oder mindestens 0,50 € für Bezahlartikel" required error={errors.price}>
+              <Field label="Preis in €" hint="0,00 € für kostenlos oder mindestens 1,00 € für Bezahlartikel" required error={errors.price}>
                 <input
                   type="number" step="0.01" min="0"
                   value={data.price}
@@ -374,7 +378,7 @@ function NewListingPage() {
                 return (
                   <div className="space-y-2 rounded-2xl border border-border bg-card p-4 text-sm text-brand-ink">
                     <p>
-                      CreaHQ-Gebühr ({rate} % + {isPro ? "0,30" : "0,40"} €, mindestens {isPro ? "0,50" : "0,60"} €): <b>{(platformFee / 100).toFixed(2)} €</b>
+                      CreaHQ-Gebühr ({rate} % + {isPro ? "0,30" : "0,40"} €): <b>{(platformFee / 100).toFixed(2)} €</b>
                       <br />
                       Dein Auszahlungsanteil: <b className="text-brand">{(sellerPayout / 100).toFixed(2)} €</b>
                     </p>

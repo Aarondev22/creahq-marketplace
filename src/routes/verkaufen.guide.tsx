@@ -95,7 +95,7 @@ function GuidePage() {
 
         <Block icon={<Banknote className="h-6 w-6" />} title="3. Auszahlungen und Gebühren">
           <p className="mt-3 text-sm text-muted-foreground">
-            Für digitale Verkäufe gilt die CreaHQ-Gebühr aus Prozentanteil und 0,40 € Festbetrag bei Free beziehungsweise 0,30 € bei Pro. Die Mindestgebühr beträgt 0,60 € bzw. 0,50 €.
+            Für digitale Verkäufe gilt die CreaHQ-Gebühr aus Prozentanteil und 0,40 € Festbetrag bei Free beziehungsweise 0,30 € bei Pro. Kostenpflichtige Produkte müssen mindestens 1,00 € kosten; Gratis-Downloads sind ab 0,00 € möglich.
           </p>
           <div className="mt-5 rounded-2xl border border-border bg-card p-5">
             <h4 className="font-display text-lg font-black text-brand-ink">Gebühren-Beispiel</h4>

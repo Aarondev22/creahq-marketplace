@@ -127,7 +127,10 @@ function Dashboard() {
 
   async function toggleListingStatus(id: string, status: string) {
     const next = status === "published" ? "draft" : "published";
-    const { error } = await supabase.from("listings").update({ status: next }).eq("id", id);
+    const { error } = await supabase
+      .from("listings")
+      .update({ status: next, moderation_note: next === "draft" ? "seller_paused" : null })
+      .eq("id", id);
     if (error) return toast.error(error.message);
     toast.success(next === "published" ? "Listing ist wieder aktiv." : "Listing pausiert.");
     setListings((l) => l.map((x) => (x.id === id ? { ...x, status: next } : x)));
