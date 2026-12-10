@@ -10,6 +10,16 @@ import { createListing, fetchListingForEdit, fetchSellerStatus, registerListingF
 import { fetchMarketplaceSettings } from "@/lib/listings.functions";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
 import { validatePaidPriceCents } from "@/lib/launch-rules";
+import {
+  FREE_LISTING_LIMIT,
+  FREE_LISTING_LIMIT_UPGRADED,
+  PRO_LISTING_LIMIT,
+  PRO_LISTING_LIMIT_UPGRADED,
+  SALES_FOR_LISTING_UPGRADE,
+  getFileSizeLimitBytes,
+  getFileSizeLimitMessage,
+  getListingLimitError,
+} from "@/lib/listing-limits";
 
 export const Route = createFileRoute("/_authenticated/verkaufen/neu")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -68,7 +78,8 @@ function NewListingPage() {
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
   });
   const [physicalEnabled, setPhysicalEnabled] = useState(false);
-  const [sellerStatus, setSellerStatus] = useState<{ email: string | null; emailConfirmed: boolean; todayCount: number; dailyLimit: number; isPro: boolean; salesThisMonth: number } | null>(null);
+  const [sellerStatus, setSellerStatus] = useState<Awaited<ReturnType<typeof fetchSellerStatus>> | null>(null);
+  const listingLimitReached = !editId && !!sellerStatus && sellerStatus.activeListings >= sellerStatus.listingLimit;
   const [sellerStatusError, setSellerStatusError] = useState(false);
   const [resending, setResending] = useState(false);
   const [existingImages, setExistingImages] = useState<string[]>([]);
@@ -186,9 +197,9 @@ function NewListingPage() {
         toast.error(`Dateityp nicht erlaubt: ${file.name}`);
         return;
       }
-      const limit = sellerStatus?.isPro ? 1024 * 1024 * 1024 : 250 * 1024 * 1024;
-      if (file.size > limit) {
-        toast.error(sellerStatus?.isPro ? `Pro-Dateien dürfen maximal 1 GB groß sein: ${file.name}` : `Kostenlose Accounts dürfen Dateien bis 250 MB hochladen: ${file.name}`);
+      const isPro = !!sellerStatus?.isPro;
+      if (file.size > getFileSizeLimitBytes(isPro)) {
+        toast.error(`${getFileSizeLimitMessage(isPro)} (${file.name})`);
         return;
       }
     }
@@ -278,6 +289,26 @@ function NewListingPage() {
       {sellerStatus && !editId && (
         <p className="mt-3 inline-flex rounded-full border border-brand/20 bg-brand-soft/50 px-4 py-2 text-xs font-bold text-brand-ink">
           Heute noch {Math.max(0, sellerStatus.dailyLimit - sellerStatus.todayCount)} von {sellerStatus.dailyLimit} Uploads übrig{sellerStatus.isPro ? " · Pro" : " · Free"}
+          {" · "}Produkte {sellerStatus.activeListings}/{sellerStatus.listingLimit}
+        </p>
+      )}
+      {sellerStatus && !editId && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {sellerStatus.isPro
+            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Dateien bis 1 GB.`
+            : `Free: bis zu ${FREE_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${FREE_LISTING_LIMIT_UPGRADED}. Dateien bis 100 MB.`}
+          {" "}Abgeschlossene Verkäufe: {sellerStatus.completedSales}.
+        </p>
+      )}
+      {listingLimitReached && sellerStatus && (
+        <p role="alert" className="mt-3 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">
+          {getListingLimitError(sellerStatus.activeListings, sellerStatus.listingLimit)}
+          {!sellerStatus.isPro && (
+            <>
+              {" "}
+              <Link to="/pro" className="underline">Zu CreaHQ Pro</Link>
+            </>
+          )}
         </p>
       )}
 
@@ -399,7 +430,7 @@ function NewListingPage() {
                   <p className="rounded-2xl bg-brand-soft/60 p-4 text-sm text-brand-ink">
                     Digitale Produkte brauchen keinen Versand — Käufer laden die Datei direkt nach dem Kauf herunter.
                   </p>
-                  <Field label="Dateien zum Herunterladen (PDF, ZIP, Bild …)" required error={errors.file}>
+                  <Field label={`Dateien zum Herunterladen (PDF, ZIP, Bild …) · max. ${sellerStatus?.isPro ? "1 GB" : "100 MB"} pro Datei`} required error={errors.file}>
                     {existingDownloadFiles.length > 0 && (
                       <div className="mb-3 rounded-2xl border border-border bg-card p-4 text-sm">
                         <p className="mb-2 font-semibold text-brand-ink">🔒 Bereits hochgeladene Dateien bleiben zum Käuferschutz erhalten</p>
@@ -603,7 +634,7 @@ function NewListingPage() {
                 Weiter <ChevronRight className="h-4 w-4" />
               </button>
             ) : (
-              <button type="button" disabled={saving || !data.acceptedRules || (!editId && !!sellerStatus && sellerStatus.todayCount >= sellerStatus.dailyLimit)} onClick={submit} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60">
+              <button type="button" disabled={saving || !data.acceptedRules || listingLimitReached || (!editId && !!sellerStatus && sellerStatus.todayCount >= sellerStatus.dailyLimit)} onClick={submit} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60">
                 <Check className="h-4 w-4" /> {saving ? "Speichere …" : editId ? "Änderungen speichern" : "Veröffentlichen"}
               </button>
             )}

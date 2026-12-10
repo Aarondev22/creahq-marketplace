@@ -23,6 +23,8 @@ const plans = [
     icon: Store,
     features: [
       "15 % + 0,40 € Provision pro Verkauf",
+      "Bis zu 20 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 40",
+      "Dateien bis 100 MB pro Upload",
       "Bis zu 8 Produktbilder",
       "Schaufenster mit Profilbild, Banner, Bio und Produkten",
       "Kein HTML/CSS-Editor und keine Bausteine",
@@ -37,6 +39,8 @@ const plans = [
     icon: Crown,
     features: [
       "10 % + 0,30 € Provision pro Verkauf",
+      "Bis zu 50 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 70",
+      "Dateien bis 1 GB pro Upload",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
       "Bis zu 15 Produktbilder",
       "Visueller Baustein-Baukasten und HTML/CSS-Code-Option",
