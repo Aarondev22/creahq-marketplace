@@ -190,7 +190,7 @@ function ChatRoute() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+    <div className="page-shell py-6 sm:py-10">
       <Link
         to="/nachrichten"
         search={{ c: undefined, offer: undefined }}

@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/einstellungen")({
 });
 function SettingsPage() {
   const { section } = Route.useSearch(); const [open, setOpen] = useState(section === "profile");
-  return <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+  return <div className="page-shell py-10">
     <div className="mb-8 flex flex-wrap items-center justify-between gap-4"><h1 className="text-3xl font-semibold">{section === "studio" ? "Shop-Studio" : section === "shop" ? "Dein Shop" : "Profil & Name"}</h1><Button variant="outline" onClick={() => setOpen(true)}><Settings /> Einstellungen</Button></div>
     <SettingsContent section={section} /><SettingsDrawer open={open} onOpenChange={setOpen} />
   </div>;

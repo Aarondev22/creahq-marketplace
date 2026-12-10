@@ -149,7 +149,7 @@ function Dashboard() {
   const publishedCount = listings.filter((l) => l.status === "published").length;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10">
+    <div className="page-shell py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-1 flex flex-wrap items-center gap-2">

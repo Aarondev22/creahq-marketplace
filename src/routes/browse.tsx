@@ -68,7 +68,7 @@ function BrowsePage() {
   const hasFilters = Boolean(search.kind || search.cat || search.min || search.max || search.sort !== "new");
 
   return (
-    <section className="relative mx-auto max-w-7xl px-4 py-9 sm:px-6 sm:py-12">
+    <section className="relative page-shell py-9 sm:py-12">
       <span className="paint-splash -right-20 top-5 rotate-[16deg] bg-paint-cyan/15" aria-hidden="true" />
       <div className="mb-2 inline-flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-1 text-xs font-bold uppercase tracking-wide text-brand">
         <Search className="h-3.5 w-3.5" /> Stöbern
