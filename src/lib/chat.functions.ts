@@ -1,3 +1,5 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabase } from "@/integrations/supabase/client";
 
 export type Conversation = {
@@ -11,8 +13,11 @@ export type Conversation = {
   other_handle: string | null;
   listing_title: string | null;
   listing_cover: string | null;
+  listing_description: string | null;
+  listing_category: string | null;
   listing_price_cents: number | null;
   listing_kind: "digital" | "service" | null;
+  seller_handle: string | null;
   last_message_preview: string | null;
   has_unread: boolean;
 };
@@ -48,11 +53,12 @@ export async function fetchConversations(): Promise<Conversation[]> {
   const otherIds = [...new Set(rows.map((c) => (c.buyer_id === me ? c.seller_id : c.buyer_id)))];
   const listingIds = [...new Set(rows.map((c) => c.listing_id).filter(Boolean))] as string[];
 
+  const sellerIds = [...new Set(rows.map((c) => c.seller_id))];
   const [profilesResult, listingsResult, latestMessagesResult, unreadMessagesResult] = await Promise.all([
-    supabase.from("profiles").select("id,display_name,handle").in("id", otherIds),
+    supabase.from("profiles").select("id,display_name,handle").in("id", [...new Set([...otherIds, ...sellerIds])]),
     listingIds.length
-      ? supabase.from("listings").select("id,title,cover_url,kind,price_cents").in("id", listingIds)
-      : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null; kind: "digital" | "service"; price_cents: number }[], error: null }),
+      ? supabase.from("listings").select("id,title,description,category,cover_url,kind,price_cents").in("id", listingIds)
+      : Promise.resolve({ data: [] as { id: string; title: string; description: string | null; category: string | null; cover_url: string | null; kind: "digital" | "service"; price_cents: number }[], error: null }),
     supabase.from("messages").select("conversation_id,body").in("conversation_id", rows.map((row) => row.id)).order("created_at", { ascending: false }).limit(1000),
     supabase.from("messages").select("conversation_id").in("conversation_id", rows.map((row) => row.id)).neq("sender_id", me).is("read_at", null).limit(1000),
   ]);
@@ -81,24 +87,33 @@ export async function fetchConversations(): Promise<Conversation[]> {
       other_handle: p?.handle ?? null,
       listing_title: l?.title ?? null,
       listing_cover: l?.cover_url ?? null,
+      listing_description: l?.description ?? null,
+      listing_category: l?.category ?? null,
       listing_price_cents: l?.price_cents ?? null,
       listing_kind: l?.kind ?? null,
+      seller_handle: pMap.get(c.seller_id)?.handle ?? null,
       last_message_preview: latestMessageByConversation.get(c.id) ?? null,
       has_unread: unreadConversationIds.has(c.id),
     } as Conversation;
   });
 }
 
-export async function markConversationRead(conversationId: string): Promise<void> {
-  const me = await myId();
-  const { error } = await supabase
-    .from("messages")
-    .update({ read_at: new Date().toISOString() })
-    .eq("conversation_id", conversationId)
-    .neq("sender_id", me)
-    .is("read_at", null);
-  if (error) throw new Error("Nachrichten konnten nicht als gelesen markiert werden.");
-}
+export const markConversationRead = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { conversationId: string }) => {
+    const conversationId = String(d?.conversationId ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conversationId)) {
+      throw new Error("Ungültige Chat-ID.");
+    }
+    return { conversationId };
+  })
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("mark_conversation_read", {
+      p_conversation_id: data.conversationId,
+    });
+    if (error) throw new Error("Nachrichten konnten nicht als gelesen markiert werden.");
+    return { ok: true };
+  });
 
 export async function fetchMessages(conversationId: string): Promise<ChatMessage[]> {
   const { data, error } = await supabase
@@ -178,25 +193,53 @@ export async function blockUser(blockedUserId: string): Promise<void> {
   if (error && error.code !== "23505") throw new Error(error.message);
 }
 
-/** Chat immer pro Produkt: findet oder erstellt die Konversation zu einem Listing. */
-export async function startConversation(listingId: string, sellerId: string): Promise<string> {
-  const me = await myId();
-  if (me === sellerId) throw new Error("Das ist dein eigenes Produkt.");
+/** Chat always uses the listing's actual seller and the authenticated buyer. */
+export const startConversation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { listingId: string }) => {
+    const listingId = String(d?.listingId ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId)) {
+      throw new Error("Ungültiges Produkt.");
+    }
+    return { listingId };
+  })
+  .handler(async ({ data, context }): Promise<string> => {
+    const { data: active, error: activeError } = await context.supabase.rpc("is_account_active");
+    if (activeError || !active) throw new Error("Dein Konto ist derzeit pausiert oder gesperrt.");
 
-  const { data: existing } = await supabase
-    .from("conversations")
-    .select("id")
-    .eq("listing_id", listingId)
-    .eq("buyer_id", me)
-    .eq("seller_id", sellerId)
-    .maybeSingle();
-  if (existing?.id) return existing.id;
+    const { data: listing, error: listingError } = await context.supabase
+      .from("listings")
+      .select("id,seller_id,status,moderation_status")
+      .eq("id", data.listingId)
+      .maybeSingle();
+    if (listingError) throw new Error("Das Produkt konnte für den Chat nicht überprüft werden.");
+    if (!listing || listing.status !== "published" || listing.moderation_status !== "approved") {
+      throw new Error("Dieses Produkt ist derzeit nicht für einen Chat verfügbar.");
+    }
+    if (listing.seller_id === context.userId) throw new Error("Das ist dein eigenes Produkt.");
 
-  const { data, error } = await supabase
-    .from("conversations")
-    .insert({ listing_id: listingId, buyer_id: me, seller_id: sellerId })
-    .select("id")
-    .single();
-  if (error) throw new Error(error.message);
-  return data.id;
-}
+    const { data: allowed, error: blockError } = await context.supabase.rpc("chat_allowed", {
+      _a: context.userId,
+      _b: listing.seller_id,
+    });
+    if (blockError) throw new Error("Der Chat konnte nicht überprüft werden.");
+    if (!allowed) throw new Error("Zwischen euch ist ein Chat blockiert.");
+
+    const { data: existing, error: existingError } = await context.supabase
+      .from("conversations")
+      .select("id")
+      .eq("listing_id", listing.id)
+      .eq("buyer_id", context.userId)
+      .eq("seller_id", listing.seller_id)
+      .maybeSingle();
+    if (existingError) throw new Error("Der bestehende Chat konnte nicht geladen werden.");
+    if (existing?.id) return existing.id;
+
+    const { data: created, error: createError } = await context.supabase
+      .from("conversations")
+      .insert({ listing_id: listing.id, buyer_id: context.userId, seller_id: listing.seller_id })
+      .select("id")
+      .single();
+    if (createError) throw new Error("Der Chat konnte nicht erstellt werden. Bitte lade die Seite neu und versuche es erneut.");
+    return created.id;
+  });

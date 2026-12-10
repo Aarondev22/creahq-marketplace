@@ -107,7 +107,7 @@ export function NotificationsBell() {
                         void markRead(n.id);
                         setOpen(false);
                         const chatId = n.category === "message" ? n.link?.match(/^\/chat\/([^/?#]+)/)?.[1] : undefined;
-                        if (chatId) navigate({ to: "/nachrichten", search: { c: chatId } });
+                        if (chatId) navigate({ to: "/nachrichten", search: { c: chatId, offer: undefined } });
                         else if (n.link) navigate({ to: n.link as never });
                       }}
                       className="flex min-w-0 flex-1 items-start gap-3 py-1 text-left transition hover:bg-brand-soft/50"

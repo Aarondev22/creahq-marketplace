@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { X, GripHorizontal, Flag, ShieldCheck, Users, Package, Power, TicketCheck, Bot, BadgeCheck } from "lucide-react";
+import {
+  X,
+  GripHorizontal,
+  Flag,
+  ShieldCheck,
+  Users,
+  Package,
+  Power,
+  TicketCheck,
+  Bot,
+  BadgeCheck,
+  ExternalLink,
+  LockKeyhole,
+  MessageSquare,
+} from "lucide-react";
 import {
   listReports,
   resolveReport,
@@ -209,6 +223,66 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                   {r.note && <p className="mt-1 text-xs text-muted-foreground">{r.note}</p>}
                   {r.evidence_url && /^https?:\/\//i.test(r.evidence_url) && <a href={r.evidence_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-brand underline">Nachweis / Original-Link ansehen</a>}
                   <p className="mt-1 text-[10px] text-muted-foreground">Status: {r.status}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {r.target_type === "listing" && (
+                      <>
+                        <a
+                          href={`/listing/${encodeURIComponent(r.target_id)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Produkt ansehen
+                        </a>
+                        <Action
+                          variant="danger"
+                          label={
+                            <>
+                              <LockKeyhole className="h-3.5 w-3.5" /> Produkt sperren
+                            </>
+                          }
+                          onClick={async () => {
+                            await doModerate({ data: { id: r.target_id, moderation_status: "rejected" } });
+                            toast.success("Produkt gesperrt");
+                            void load();
+                          }}
+                        />
+                      </>
+                    )}
+                    {r.target_type === "shop" && (
+                      <>
+                        <a
+                          href={`/shop/${encodeURIComponent(r.target_handle ?? r.target_id)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Shop ansehen
+                        </a>
+                        <Action
+                          variant="danger"
+                          label={
+                            <>
+                              <LockKeyhole className="h-3.5 w-3.5" /> Nutzer sperren
+                            </>
+                          }
+                          onClick={async () => {
+                            await doBan({ data: { userId: r.target_id, ban: true } });
+                            toast.success("Nutzer gesperrt");
+                            void load();
+                          }}
+                        />
+                      </>
+                    )}
+                    {r.target_type === "chat" && (
+                      <a
+                        href={`/nachrichten?c=${encodeURIComponent(r.target_id)}`}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" /> Chat öffnen
+                      </a>
+                    )}
+                  </div>
                   {r.status === "open" && (
                     <div className="mt-2 flex gap-2">
                       <Action
@@ -383,7 +457,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       <div className="mt-2 flex flex-wrap gap-2">
                       <Action
                         label={u.banned ? "Entsperren" : "Sperren"}
-                        variant="ghost"
+                        variant={u.banned ? "danger" : "ghost"}
                         onClick={async () => {
                           await doBan({ data: { userId: u.id, ban: !u.banned } });
                           toast.success("Gespeichert");
@@ -427,8 +501,17 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                         }}
                       />
                       <Action
-                        label={u.is_verified ? "Verifizierung entziehen" : "Geprüfter Creator"}
-                        variant="ghost"
+                        label={
+                          u.is_verified ? (
+                            <>
+                              <BadgeCheck className="h-3.5 w-3.5" />
+                              Verifiziert (Klick zum Entziehen)
+                            </>
+                          ) : (
+                            "Geprüfter Creator vergeben"
+                          )
+                        }
+                        variant={u.is_verified ? "verified" : "ghost"}
                         onClick={async () => {
                           await doSetVerified({ data: { userId: u.id, verified: !u.is_verified } });
                           toast.success(u.is_verified ? "Verifizierung entzogen" : "Creator verifiziert");
@@ -440,7 +523,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                         return (
                           <Action
                             key={role}
-                            variant="ghost"
+                            variant={has ? role === "seller" ? "success" : "admin" : "ghost"}
                             label={`${has ? "− " : "+ "}${role}`}
                             onClick={async () => {
                               await doRole({
@@ -654,9 +737,9 @@ function Action({
   onClick,
   variant = "solid",
 }: {
-  label: string;
+  label: React.ReactNode;
   onClick: () => Promise<void>;
-  variant?: "solid" | "ghost" | "gold";
+  variant?: "solid" | "ghost" | "gold" | "verified" | "success" | "danger" | "admin";
 }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -673,12 +756,20 @@ function Action({
           setBusy(false);
         }
       }}
-      className={`min-h-11 rounded-full px-4 text-xs font-bold transition disabled:opacity-60 ${
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition disabled:opacity-60 ${
         variant === "solid"
-          ? "bg-brand text-primary-foreground"
+          ? "border-brand bg-brand text-primary-foreground"
           : variant === "gold"
-          ? "bg-gold text-gold-foreground shadow-md"
-          : "border border-border text-brand-ink hover:border-brand hover:text-brand"
+          ? "border-gold bg-gold/20 text-gold-foreground hover:bg-gold/30"
+          : variant === "verified"
+          ? "border-emerald-500 bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
+          : variant === "success"
+          ? "border-green-500 bg-green-100 text-green-900 hover:bg-green-200"
+          : variant === "danger"
+          ? "border-red-500 bg-red-100 text-red-900 hover:bg-red-200"
+          : variant === "admin"
+          ? "border-violet-500 bg-violet-100 text-violet-900 hover:bg-violet-200"
+          : "border-border text-brand-ink hover:border-brand hover:text-brand"
       }`}
     >
       {label}

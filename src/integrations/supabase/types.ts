@@ -1262,6 +1262,7 @@ export type Database = {
         Returns: boolean
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
+      mark_conversation_read: { Args: { p_conversation_id: string }; Returns: undefined }
       prepare_shop_credit: {
         Args: { _code: string; _order_id: string; _use_credit: boolean }
         Returns: number
