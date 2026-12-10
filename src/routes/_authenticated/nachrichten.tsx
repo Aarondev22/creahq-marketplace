@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessagesSquare, Send, Store } from "lucide-react";
+import { BadgeEuro, MessagesSquare, Send, Store, Tag, UserRoundX } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { blockUser } from "@/lib/chat.functions";
+import { createOffer, fetchOffers, respondToOffer, type Offer } from "@/lib/offers.functions";
 import {
   fetchConversations,
   fetchMessages,
@@ -15,6 +17,7 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/_authenticated/nachrichten")({
   validateSearch: (search: Record<string, unknown>) => ({
     c: typeof search.c === "string" ? search.c : undefined,
+    offer: search.offer === 1 || search.offer === "1" ? 1 : undefined,
   }),
   head: () => ({
     meta: [
@@ -39,7 +42,7 @@ function timeShort(iso: string) {
 }
 
 function MessagesPage() {
-  const { c } = Route.useSearch();
+  const { c, offer } = Route.useSearch();
   const navigate = useNavigate();
   const [convs, setConvs] = useState<Conversation[]>([]);
   const [convsLoading, setConvsLoading] = useState(true);
@@ -48,9 +51,19 @@ function MessagesPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [myId, setMyId] = useState<string | null>(null);
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerPrice, setOfferPrice] = useState("");
+  const [offerNote, setOfferNote] = useState("");
+  const [offerQty, setOfferQty] = useState("1");
+  const [offerSending, setOfferSending] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   const active = useMemo(() => convs.find((x) => x.id === c) ?? null, [convs, c]);
+
+  useEffect(() => {
+    if (c && offer === 1) setOfferOpen(true);
+  }, [c, offer]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setMyId(data.user?.id ?? null));
@@ -66,6 +79,8 @@ function MessagesPage() {
   useEffect(() => {
     if (!c) {
       setMessages([]);
+      setOffers([]);
+      setOfferOpen(false);
       return;
     }
     setMessages([]);
@@ -83,6 +98,9 @@ function MessagesPage() {
         (payload) => {
           const incoming = payload.new as ChatMessage;
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+              if (incoming.offer_id) {
+                fetchOffers(c).then(setOffers).catch(() => toast.error("Angebote konnten nicht aktualisiert werden."));
+              }
               setConvs((current) => current.map((conv) => conv.id === c
                 ? { ...conv, last_message_at: incoming.created_at, last_message_preview: incoming.body, has_unread: incoming.sender_id !== myId }
                 : conv));
@@ -104,8 +122,15 @@ function MessagesPage() {
   }, [c, myId]);
 
   useEffect(() => {
+    if (!c) return;
+    fetchOffers(c)
+      .then(setOffers)
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Angebote konnten nicht geladen werden."));
+  }, [c]);
+
+  useEffect(() => {
     if (!c || !myId) return;
-    markConversationRead(c)
+    markConversationRead({ data: { conversationId: c } })
       .then(() => setConvs((current) => current.map((conv) => conv.id === c ? { ...conv, has_unread: false } : conv)))
       .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Nachrichten konnten nicht als gelesen markiert werden."));
   }, [c, myId]);
@@ -134,6 +159,64 @@ function MessagesPage() {
       toast.error(err instanceof Error ? err.message : "Senden fehlgeschlagen");
     } finally {
       setSending(false);
+    }
+  }
+
+  async function submitOffer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!active?.listing_id || !c || offerSending) return;
+    const price = Number(offerPrice.replace(",", "."));
+    if (!Number.isFinite(price) || price <= 0) {
+      toast.error("Bitte gib einen gültigen Preis ein.");
+      return;
+    }
+
+    setOfferSending(true);
+    try {
+      await createOffer({
+        conversationId: c,
+        listingId: active.listing_id,
+        sellerId: active.seller_id,
+        buyerId: active.buyer_id,
+        priceCents: Math.round(price * 100),
+        qty: active.listing_kind === "digital" ? 1 : Math.max(1, Number(offerQty) || 1),
+        note: offerNote,
+      });
+      const [nextMessages, nextOffers] = await Promise.all([fetchMessages(c), fetchOffers(c)]);
+      setMessages(nextMessages);
+      setOffers(nextOffers);
+      setOfferOpen(false);
+      setOfferPrice("");
+      setOfferNote("");
+      setOfferQty("1");
+      toast.success("Preisvorschlag gesendet.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Preisvorschlag konnte nicht gesendet werden.");
+    } finally {
+      setOfferSending(false);
+    }
+  }
+
+  async function handleBlock() {
+    if (!active) return;
+    if (!confirm(`Möchtest du ${active.other_name} blockieren?`)) return;
+    try {
+      await blockUser(active.other_id);
+      toast.success("Nutzer wurde blockiert.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Nutzer konnte nicht blockiert werden.");
+    }
+  }
+
+  async function answerOffer(offer: Offer, accept: boolean) {
+    try {
+      await respondToOffer(offer.id, accept);
+      const [nextMessages, nextOffers] = await Promise.all([fetchMessages(c!), fetchOffers(c!)]);
+      setMessages(nextMessages);
+      setOffers(nextOffers);
+      toast.success(accept ? "Preisvorschlag angenommen." : "Preisvorschlag abgelehnt.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Angebot konnte nicht bearbeitet werden.");
     }
   }
 
@@ -168,7 +251,7 @@ function MessagesPage() {
                   <li key={conv.id}>
                     <button
                       type="button"
-                      onClick={() => navigate({ to: "/nachrichten", search: { c: conv.id } })}
+                      onClick={() => navigate({ to: "/nachrichten", search: { c: conv.id, offer: undefined } })}
                       className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors ${
                         isActive ? "bg-brand text-primary-foreground" : "hover:bg-brand-soft/60"
                       }`}
@@ -220,7 +303,7 @@ function MessagesPage() {
             <header className="flex items-center gap-3 border-b border-border bg-brand-soft/30 px-4 py-3">
               <button
                 type="button"
-                onClick={() => navigate({ to: "/nachrichten", search: { c: undefined } })}
+                onClick={() => navigate({ to: "/nachrichten", search: { c: undefined, offer: undefined } })}
                 className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-soft md:pointer-events-none"
                 aria-label="Zurück zur Chatliste"
               >
@@ -256,6 +339,16 @@ function MessagesPage() {
                   <div className="text-xs text-muted-foreground">Allgemeiner Chat</div>
                 )}
               </div>
+              {active && (
+                <button
+                  type="button"
+                  onClick={handleBlock}
+                  className="ml-auto inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-destructive/40 px-3 text-xs font-bold text-destructive hover:bg-destructive/5"
+                >
+                  <UserRoundX className="h-4 w-4" />
+                  <span className="hidden sm:inline">Nutzer blockieren</span>
+                </button>
+              )}
             </header>
 
             <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto p-4">
@@ -274,6 +367,39 @@ function MessagesPage() {
                 </div>
               ) : (
                 messages.map((m) => {
+                  const offer = m.offer_id ? offers.find((item) => item.id === m.offer_id) : undefined;
+                  if (m.offer_id && !offer) {
+                    return (
+                      <div key={m.id} className="flex justify-center">
+                        <span className="rounded-full bg-surface px-3 py-1 text-[11px] text-muted-foreground">{m.body}</span>
+                      </div>
+                    );
+                  }
+                  if (offer) {
+                    const mine = offer.created_by === myId;
+                    const expired = new Date(offer.expires_at) <= new Date();
+                    const status = offer.withdrawn_at ? "Zurückgezogen" : offer.accepted_at ? "Angenommen" : offer.declined_at ? "Abgelehnt" : expired ? "Abgelaufen" : "Offen";
+                    const canAnswer = !mine && status === "Offen";
+                    return (
+                      <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                        <div className="w-full max-w-sm rounded-3xl border-2 border-brand/30 bg-brand-soft/40 p-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand"><BadgeEuro className="h-4 w-4" /> {mine ? "Dein Preisvorschlag" : "Preisvorschlag"}</span>
+                            <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-bold">{status}</span>
+                          </div>
+                          <p className="mt-2 font-display text-2xl font-black text-brand-ink">{(offer.price_cents / 100).toFixed(2)} €</p>
+                          <p className="text-xs text-muted-foreground">{active?.listing_kind === "digital" ? "Gesamtpreis · digitales Produkt" : `${offer.qty}× Gesamtpreis`}</p>
+                          {offer.note && <p className="mt-2 text-sm text-brand-ink">{offer.note}</p>}
+                          {canAnswer && (
+                            <div className="mt-3 flex gap-2">
+                              <button type="button" onClick={() => void answerOffer(offer, true)} className="min-h-10 flex-1 rounded-full bg-brand px-3 text-xs font-bold text-primary-foreground">Annehmen</button>
+                              <button type="button" onClick={() => void answerOffer(offer, false)} className="min-h-10 flex-1 rounded-full border border-border px-3 text-xs font-bold">Ablehnen</button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
                   const mine = m.sender_id === myId;
                   return (
                     <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
@@ -293,7 +419,27 @@ function MessagesPage() {
               )}
             </div>
 
+            {offerOpen && active?.listing_id && (
+              <form onSubmit={submitOffer} className="space-y-2 border-t border-border bg-brand-soft/30 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-brand-ink">Neuen Preis vorschlagen</span>
+                  <button type="button" onClick={() => setOfferOpen(false)} aria-label="Preisvorschlag schließen" className="grid h-9 w-9 place-items-center rounded-full hover:bg-card">×</button>
+                </div>
+                <div className="flex gap-2">
+                  <input inputMode="decimal" value={offerPrice} onChange={(event) => setOfferPrice(event.target.value)} placeholder="Preis in €" className="min-h-11 min-w-0 flex-1 rounded-full border border-border bg-background px-4 text-sm" required />
+                  {active.listing_kind !== "digital" && <input type="number" min={1} value={offerQty} onChange={(event) => setOfferQty(event.target.value)} aria-label="Menge" className="min-h-11 w-20 rounded-full border border-border bg-background px-3 text-sm" />}
+                </div>
+                <input value={offerNote} onChange={(event) => setOfferNote(event.target.value)} placeholder="Notiz (optional)" className="min-h-11 w-full rounded-full border border-border bg-background px-4 text-sm" />
+                <button type="submit" disabled={offerSending} className="min-h-11 w-full rounded-full bg-brand text-sm font-bold text-primary-foreground disabled:opacity-60">{offerSending ? "Wird gesendet …" : "Vorschlag senden"}</button>
+              </form>
+            )}
+
             <form onSubmit={submit} className="flex gap-2 border-t border-border p-3">
+              {active?.listing_id && (
+                <button type="button" onClick={() => setOfferOpen((open) => !open)} aria-label="Preis vorschlagen" title="Preis vorschlagen" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-brand text-brand">
+                  <Tag className="h-4 w-4" />
+                </button>
+              )}
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -313,17 +459,28 @@ function MessagesPage() {
         )}
         <aside className={`${c ? "block" : "hidden"} rounded-[2rem] border border-border bg-card p-4 lg:block`}>
           {active?.listing_id ? (
-            <div className="space-y-3">
-              <span className="grid aspect-square place-items-center overflow-hidden rounded-2xl bg-brand-soft">
+            <div className="space-y-4">
+              <span className="grid aspect-[4/3] place-items-center overflow-hidden rounded-2xl bg-brand-soft">
                 {active.listing_cover ? <img src={active.listing_cover} alt="" className="h-full w-full object-cover" /> : <Store className="h-8 w-8 text-brand" />}
               </span>
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Besprochener Artikel</p>
-                <h2 className="mt-1 font-display font-bold text-brand-ink">{active.listing_title ?? "Produkt"}</h2>
+                <h2 className="mt-1 font-display text-lg font-bold text-brand-ink">{active.listing_title ?? "Produkt"}</h2>
                 {active.listing_price_cents !== null && <p className="mt-2 text-lg font-black text-brand">{(active.listing_price_cents / 100).toFixed(2)} €</p>}
               </div>
-              <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-10 items-center justify-center rounded-full border border-border px-3 text-center text-xs font-bold text-brand-ink hover:border-brand">Zum Produkt</Link>
-              <Link to="/chat/$id" params={{ id: active.id }} search={{ offer: 1 }} className="flex min-h-10 items-center justify-center rounded-full bg-brand px-3 text-center text-xs font-bold text-primary-foreground">Preisvorschlag</Link>
+              {active.listing_category && <p className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">{active.listing_category}</p>}
+              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+                {active.listing_description || "Weitere Produktdetails findest du auf der Produktseite."}
+              </p>
+              {active.seller_handle && (
+                <Link to="/shop/$handle" params={{ handle: active.seller_handle }} className="block text-sm font-semibold text-brand hover:underline">
+                  Shop von @{active.seller_handle}
+                </Link>
+              )}
+              <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-11 items-center justify-center rounded-full border border-border px-3 text-center text-sm font-bold text-brand-ink hover:border-brand">Zum Produkt</Link>
+              <button type="button" onClick={() => { setOfferOpen(true); listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" }); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand px-3 text-sm font-bold text-primary-foreground">
+                <Tag className="h-4 w-4" /> Preisvorschlag
+              </button>
             </div>
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">Wähle einen Produkt-Chat, um Artikeldetails und Preisvorschläge zu sehen.</p>

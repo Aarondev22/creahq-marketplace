@@ -38,6 +38,7 @@ export type AdminReport = {
   status: string;
   admin_note: string | null;
   created_at: string;
+  target_handle: string | null;
 };
 
 export const listReports = createServerFn({ method: "GET" })
@@ -51,7 +52,16 @@ export const listReports = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) throw new Error(error.message);
-    return (data ?? []) as AdminReport[];
+    const shopIds = [...new Set((data ?? []).filter((report) => report.target_type === "shop").map((report) => report.target_id))];
+    const { data: shops, error: shopsError } = shopIds.length
+      ? await supabaseAdmin.from("profiles").select("id,handle").in("id", shopIds)
+      : { data: [], error: null };
+    if (shopsError) throw new Error(shopsError.message);
+    const handleById = new Map((shops ?? []).map((shop) => [shop.id, shop.handle]));
+    return (data ?? []).map((report) => ({
+      ...report,
+      target_handle: report.target_type === "shop" ? handleById.get(report.target_id) ?? null : null,
+    })) as AdminReport[];
   });
 
 export const resolveReport = createServerFn({ method: "POST" })

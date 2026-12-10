@@ -181,8 +181,6 @@ export const createListing = createServerFn({ method: "POST" })
     } else if (data.kind !== "digital") throw new Error("Ungültige Produktart.");
     const moderation_status = "approved";
 
-    await supabase.from("user_roles").insert({ user_id: userId, role: "seller" });
-
     const kind = data.kind === "service" ? "service" : "digital";
     const { data: row, error } = await supabase
       .from("listings")
@@ -216,6 +214,12 @@ export const createListing = createServerFn({ method: "POST" })
       }
       throw new Error(error.message);
     }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: roleError } = await supabaseAdmin
+      .from("user_roles")
+      .upsert({ user_id: userId, role: "seller" }, { onConflict: "user_id,role", ignoreDuplicates: true });
+    if (roleError) throw new Error("Produkt erstellt, aber die Verkäuferrolle konnte nicht gespeichert werden.");
 
     return { id: row.id, moderation: moderation_status, note: null };
   });

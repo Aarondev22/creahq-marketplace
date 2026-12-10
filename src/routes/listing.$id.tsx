@@ -215,13 +215,11 @@ function ListingView({
 
   async function handleOpenChat(withOffer = false) {
     try {
-      const sellerId = l.seller_id ?? l.seller?.id;
-      if (!sellerId) throw new Error("Keine Verkäufer-ID gefunden");
-      const convId = await startConversation(l.id, sellerId);
+      const convId = await startConversation({ data: { listingId: l.id } });
       if (withOffer) {
-        navigate({ to: "/chat/$id", params: { id: convId }, search: { offer: 1 } });
+        navigate({ to: "/nachrichten", search: { c: convId, offer: 1 } });
       } else {
-        navigate({ to: "/nachrichten", search: { c: convId } });
+        navigate({ to: "/nachrichten", search: { c: convId, offer: undefined } });
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Chat konnte nicht geöffnet werden");

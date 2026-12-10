@@ -193,7 +193,7 @@ function ChatRoute() {
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
       <Link
         to="/nachrichten"
-        search={{ c: undefined }}
+        search={{ c: undefined, offer: undefined }}
         className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-bold text-brand-ink hover:border-brand hover:text-brand"
       >
         <ArrowLeft className="h-4 w-4" /> Alle Chats
