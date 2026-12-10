@@ -142,22 +142,16 @@ export async function fetchConversations(): Promise<Conversation[]> {
   });
 }
 
-export const markConversationRead = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: { conversationId: string }) => {
-    const conversationId = String(d?.conversationId ?? "");
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conversationId)) {
-      throw new Error("Ungültige Chat-ID.");
-    }
-    return { conversationId };
-  })
-  .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("mark_conversation_read", {
-      p_conversation_id: data.conversationId,
-    });
-    if (error) throw new Error("Nachrichten konnten nicht als gelesen markiert werden.");
-    return { ok: true };
+export async function markConversationRead(conversationId: string): Promise<void> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conversationId)) {
+    throw new Error("Ungültige Chat-ID.");
+  }
+
+  const { error } = await supabase.rpc("mark_conversation_read", {
+    p_conversation_id: conversationId,
   });
+  if (error) throw new Error(error.message);
+}
 
 export async function fetchMessages(conversationId: string): Promise<ChatMessage[]> {
   const { data, error } = await supabase

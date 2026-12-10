@@ -245,7 +245,7 @@ function ListingView({
       : "Versand inklusive";
 
   return (
-    <div className="relative mx-auto grid max-w-6xl gap-8 px-4 py-9 sm:px-6 sm:py-12 lg:grid-cols-2">
+    <div className="relative page-shell grid gap-8 py-9 sm:py-12 lg:grid-cols-2">
       <span className="paint-splash -right-24 top-16 rotate-[20deg] bg-paint-sun/15" aria-hidden="true" />
       <div className="space-y-3">
         <motion.div

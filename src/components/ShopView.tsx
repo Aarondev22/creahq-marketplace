@@ -99,7 +99,7 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
   return (
     <div className="relative isolate min-h-screen" style={accentStyle(theme)}>
     <ShopScene theme={theme} />
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
+    <div className="page-shell py-8 sm:py-12">
       <motion.header
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}

@@ -141,11 +141,11 @@ function MessagesPage() {
   }, [c]);
 
   useEffect(() => {
-    if (!c || !myId) return;
-    markConversationRead({ data: { conversationId: c } })
+    if (!c || !myId || convsLoading || !active?.has_unread) return;
+    markConversationRead(c)
       .then(() => setConvs((current) => current.map((conv) => conv.id === c ? { ...conv, has_unread: false } : conv)))
       .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Nachrichten konnten nicht als gelesen markiert werden."));
-  }, [c, myId]);
+  }, [c, myId, convsLoading, active?.has_unread]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -233,7 +233,7 @@ function MessagesPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-10 xl:max-w-none xl:px-10 2xl:px-12">
+    <div className="page-shell py-6 sm:py-10">
       <h1 className="mb-4 font-display text-3xl font-black text-brand-ink xl:text-4xl 2xl:text-5xl">Nachrichten</h1>
 
       <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_16rem] xl:grid-cols-[minmax(16rem,0.9fr)_minmax(0,2.4fr)_minmax(18rem,1fr)] xl:gap-6 2xl:gap-8">

@@ -275,7 +275,7 @@ function NewListingPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-24 pt-8 sm:px-6">
+    <div className="page-shell pb-24 pt-8">
       <Link
         to="/dashboard"
         search={{ tab: "listings" }}

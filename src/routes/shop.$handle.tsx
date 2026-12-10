@@ -33,7 +33,7 @@ export const Route = createFileRoute("/shop/$handle")({
   }),
   component: ShopPage,
   pendingComponent: () => (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+    <div className="page-shell py-12">
       <div className="h-48 animate-pulse rounded-[2rem] bg-brand-soft" />
       <div className="mt-10">
         <ListingGridSkeleton count={8} />

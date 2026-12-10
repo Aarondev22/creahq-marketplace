@@ -56,7 +56,7 @@ const plans = [
 
 function ProPage() {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+    <main className="page-shell py-12 sm:py-16">
       <header className="mx-auto max-w-2xl text-center">
         <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand">
           <Sparkles className="h-7 w-7" />
