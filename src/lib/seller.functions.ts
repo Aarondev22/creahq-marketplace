@@ -3,6 +3,34 @@ import { validatePhysicalShipping } from "@/lib/shipping";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isProActive } from "@/lib/shopTheme";
 import { validatePaidPriceCents } from "@/lib/launch-rules";
+import {
+  getFileSizeLimitBytes,
+  getFileSizeLimitMessage,
+  getListingLimit,
+  getListingLimitError,
+} from "@/lib/listing-limits";
+
+async function fetchListingQuota(userId: string, isPro: boolean) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const [activeResult, salesResult] = await Promise.all([
+    supabaseAdmin
+      .from("listings")
+      .select("id", { count: "exact", head: true })
+      .eq("seller_id", userId)
+      .eq("status", "published"),
+    supabaseAdmin
+      .from("order_items")
+      .select("id, orders!inner(status)", { count: "exact", head: true })
+      .eq("seller_id", userId)
+      .gt("unit_price_cents", 0)
+      .in("orders.status", ["paid", "fulfilled"]),
+  ]);
+  if (activeResult.error) throw new Error("Deine aktiven Produkte konnten nicht gezählt werden.");
+  if (salesResult.error) throw new Error("Deine abgeschlossenen Verkäufe konnten nicht geladen werden.");
+  const activeListings = activeResult.count ?? 0;
+  const completedSales = salesResult.count ?? 0;
+  return { activeListings, completedSales, listingLimit: getListingLimit(isPro, completedSales) };
+}
 
 export type CreateListingInput = {
   title: string;
@@ -30,13 +58,13 @@ const BLOCKED = new Set(["exe","bat","cmd","msi","vbs","js","sh","php"]);
 function validateDigitalFile(input: CreateListingInput, isPro: boolean) {
   if (input.kind !== "digital") return;
   const files = input.downloadFiles ?? (input.downloadFileName ? [{ name: input.downloadFileName, size: input.downloadFileSize ?? 0 }] : []);
-  const limit = isPro ? 1024 * 1024 * 1024 : 250 * 1024 * 1024;
+  const limit = getFileSizeLimitBytes(isPro);
   for (const file of files) {
     const extension = file.name.toLowerCase().split(".").pop() ?? "";
     if (BLOCKED.has(extension)) throw new Error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
     if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
     const size = Math.max(0, Number(file.size) || 0);
-    if (size > limit) throw new Error(isPro ? "Pro-Dateien dürfen maximal 1 GB groß sein." : "Kostenlose Accounts dürfen Dateien bis 250 MB hochladen.");
+    if (size > limit) throw new Error(getFileSizeLimitMessage(isPro));
   }
 }
 
@@ -171,7 +199,12 @@ export const createListing = createServerFn({ method: "POST" })
       .select("is_pro,pro_expires_at")
       .eq("id", userId)
       .maybeSingle();
-    validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
+    const isPro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
+    validateDigitalFile(data, isPro);
+
+    const quota = await fetchListingQuota(userId, isPro);
+    const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
+    if (quotaError) throw new Error(quotaError);
 
     let shipping: ReturnType<typeof validatePhysicalShipping> | null = null;
     if (data.kind === "service") {
@@ -270,6 +303,7 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
       salesThisMonth = (soldItems ?? []).reduce((total, item) => total + (paidOrderIds.has(item.order_id) ? item.qty : 0), 0);
     }
     const isPro = isProActive(!!profile?.is_pro, profile?.pro_expires_at);
+    const quota = await fetchListingQuota(context.userId, isPro);
     return {
       email: userRes.user?.email ?? null,
       emailConfirmed: Boolean(userRes.user?.email_confirmed_at),
@@ -277,6 +311,9 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
       isPro,
       dailyLimit: isPro ? 10 : 5,
       salesThisMonth,
+      activeListings: quota.activeListings,
+      completedSales: quota.completedSales,
+      listingLimit: quota.listingLimit,
     };
   });
 
