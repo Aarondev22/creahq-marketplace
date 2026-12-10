@@ -13,6 +13,10 @@ export type Conversation = {
   listing_cover: string | null;
   listing_price_cents: number | null;
   listing_kind: "digital" | "service" | null;
+  listing_description: string | null;
+  listing_category: string | null;
+  listing_images: string[];
+  listing_status: string | null;
   last_message_preview: string | null;
   has_unread: boolean;
 };
@@ -51,8 +55,8 @@ export async function fetchConversations(): Promise<Conversation[]> {
   const [profilesResult, listingsResult, latestMessagesResult, unreadMessagesResult] = await Promise.all([
     supabase.from("profiles").select("id,display_name,handle").in("id", otherIds),
     listingIds.length
-      ? supabase.from("listings").select("id,title,cover_url,kind,price_cents").in("id", listingIds)
-      : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null; kind: "digital" | "service"; price_cents: number }[], error: null }),
+      ? supabase.from("listings").select("id,title,cover_url,kind,price_cents,description,category,images,status").in("id", listingIds)
+      : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null; kind: "digital" | "service"; price_cents: number; description: string | null; category: string | null; images: string[]; status: string }[], error: null }),
     supabase.from("messages").select("conversation_id,body").in("conversation_id", rows.map((row) => row.id)).order("created_at", { ascending: false }).limit(1000),
     supabase.from("messages").select("conversation_id").in("conversation_id", rows.map((row) => row.id)).neq("sender_id", me).is("read_at", null).limit(1000),
   ]);
@@ -83,6 +87,10 @@ export async function fetchConversations(): Promise<Conversation[]> {
       listing_cover: l?.cover_url ?? null,
       listing_price_cents: l?.price_cents ?? null,
       listing_kind: l?.kind ?? null,
+      listing_description: l?.description ?? null,
+      listing_category: l?.category ?? null,
+      listing_images: l?.images ?? [],
+      listing_status: l?.status ?? null,
       last_message_preview: latestMessageByConversation.get(c.id) ?? null,
       has_unread: unreadConversationIds.has(c.id),
     } as Conversation;
@@ -133,6 +141,8 @@ async function notifyRecipient(conversationId: string, senderId: string) {
   }
 }
 
+let lastLocalSendAt = 0;
+
 export async function sendMessage(conversationId: string, body: string): Promise<ChatMessage> {
   const me = await myId();
   if (body.trim().length < 1 || body.length > 4000) throw new Error("Nachricht ist leer oder zu lang.");
@@ -142,8 +152,15 @@ export async function sendMessage(conversationId: string, body: string): Promise
     _window_seconds: 2,
     _max_attempts: 1,
   });
-  if (cooldownError) throw new Error("Nachrichtenbegrenzung konnte nicht geprüft werden.");
-  if (allowed !== true) throw new Error("Bitte warte einen Moment, bevor du eine weitere Nachricht sendest.");
+  // If the rate-limit function is unavailable (e.g. migration not yet applied), fall back to a
+  // local throttle instead of blocking every message. RLS still guards who may insert.
+  if (cooldownError) {
+    const now = Date.now();
+    if (now - lastLocalSendAt < 2000) throw new Error("Bitte warte einen Moment, bevor du eine weitere Nachricht sendest.");
+    lastLocalSendAt = now;
+  } else if (allowed !== true) {
+    throw new Error("Bitte warte einen Moment, bevor du eine weitere Nachricht sendest.");
+  }
   const { data, error } = await supabase
     .from("messages")
     .insert({ conversation_id: conversationId, sender_id: me, body })

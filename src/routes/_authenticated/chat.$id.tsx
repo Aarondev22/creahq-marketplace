@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/lib/cart";
 import { useNavigate } from "@tanstack/react-router";
+import { ChatProductPanel } from "@/components/chat/ChatProductPanel";
 import {
   fetchConversations,
   fetchMessages,
@@ -190,7 +191,7 @@ function ChatRoute() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <Link
         to="/nachrichten"
         search={{ c: undefined }}
@@ -199,7 +200,19 @@ function ChatRoute() {
         <ArrowLeft className="h-4 w-4" /> Alle Chats
       </Link>
 
-      <section className="flex min-h-[70vh] flex-col overflow-hidden rounded-[2rem] border border-border bg-card">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <aside className="order-first rounded-[2rem] border border-border bg-card p-4 lg:order-last">
+        <ChatProductPanel
+          key={conv?.id ?? "none"}
+          conversation={conv}
+          onOffer={() => {
+            setCounterOf(null);
+            setOfferOpen(true);
+            requestAnimationFrame(() => document.getElementById("offer-price")?.focus());
+          }}
+        />
+      </aside>
+      <section className="flex min-h-[70vh] min-w-0 flex-col overflow-hidden rounded-[2rem] border border-border bg-card">
         <header className="flex items-center gap-3 border-b border-border bg-brand-soft/30 px-4 py-3">
           <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-soft">
             {conv?.listing_cover ? (
@@ -334,7 +347,7 @@ function ChatRoute() {
               <button type="button" onClick={() => { setOfferOpen(false); setCounterOf(null); }} aria-label="Schließen" className="grid h-9 w-9 place-items-center rounded-full hover:bg-card"><X className="h-4 w-4" /></button>
             </div>
             <div className="flex gap-2">
-              <input inputMode="decimal" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="Preis in €" className="min-h-11 flex-1 rounded-2xl border border-border bg-background px-4 text-sm" />
+              <input id="offer-price" aria-label="Preis in Euro" inputMode="decimal" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="Preis in €" className="min-h-11 flex-1 rounded-2xl border border-border bg-background px-4 text-sm" />
               {conv.listing_kind !== "digital" && (
                 <input type="number" min={1} value={offerQty} onChange={(e) => setOfferQty(e.target.value)} aria-label="Menge" className="min-h-11 w-20 rounded-2xl border border-border bg-background px-3 text-sm" />
               )}
@@ -370,6 +383,7 @@ function ChatRoute() {
           </button>
         </form>
       </section>
+      </div>
     </div>
   );
 }

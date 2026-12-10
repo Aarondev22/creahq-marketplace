@@ -11,6 +11,7 @@ import {
   type ChatMessage,
 } from "@/lib/chat.functions";
 import { toast } from "sonner";
+import { ChatProductPanel } from "@/components/chat/ChatProductPanel";
 
 export const Route = createFileRoute("/_authenticated/nachrichten")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -138,10 +139,10 @@ function MessagesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
       <h1 className="mb-4 font-display text-3xl font-black text-brand-ink">Nachrichten</h1>
 
-      <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_16rem]">
+      <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_22rem]">
         {/* Chatliste */}
         <aside className={`${c ? "hidden md:block" : "block"} rounded-[2rem] border border-border bg-card p-2`}>
           {convsLoading ? (
@@ -311,23 +312,8 @@ function MessagesPage() {
             </form>
           </section>
         )}
-        <aside className={`${c ? "block" : "hidden"} rounded-[2rem] border border-border bg-card p-4 lg:block`}>
-          {active?.listing_id ? (
-            <div className="space-y-3">
-              <span className="grid aspect-square place-items-center overflow-hidden rounded-2xl bg-brand-soft">
-                {active.listing_cover ? <img src={active.listing_cover} alt="" className="h-full w-full object-cover" /> : <Store className="h-8 w-8 text-brand" />}
-              </span>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Besprochener Artikel</p>
-                <h2 className="mt-1 font-display font-bold text-brand-ink">{active.listing_title ?? "Produkt"}</h2>
-                {active.listing_price_cents !== null && <p className="mt-2 text-lg font-black text-brand">{(active.listing_price_cents / 100).toFixed(2)} €</p>}
-              </div>
-              <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-10 items-center justify-center rounded-full border border-border px-3 text-center text-xs font-bold text-brand-ink hover:border-brand">Zum Produkt</Link>
-              <Link to="/chat/$id" params={{ id: active.id }} search={{ offer: 1 }} className="flex min-h-10 items-center justify-center rounded-full bg-brand px-3 text-center text-xs font-bold text-primary-foreground">Preisvorschlag</Link>
-            </div>
-          ) : (
-            <p className="py-6 text-center text-sm text-muted-foreground">Wähle einen Produkt-Chat, um Artikeldetails und Preisvorschläge zu sehen.</p>
-          )}
+        <aside className={`${c ? "block" : "hidden"} rounded-[2rem] border border-border bg-card p-4 md:col-span-2 lg:col-span-1 lg:block`}>
+          <ChatProductPanel key={active?.id ?? "none"} conversation={active} />
         </aside>
       </div>
     </div>
