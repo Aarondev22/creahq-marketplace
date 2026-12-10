@@ -22,6 +22,7 @@ async function fetchListingQuota(userId: string, isPro: boolean) {
       .from("order_items")
       .select("id, orders!inner(status)", { count: "exact", head: true })
       .eq("seller_id", userId)
+      .gt("unit_price_cents", 0)
       .in("orders.status", ["paid", "fulfilled"]),
   ]);
   if (activeResult.error) throw new Error("Deine aktiven Produkte konnten nicht gezählt werden.");

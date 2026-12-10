@@ -14,6 +14,8 @@ import { downloadFileInBrowser } from "@/lib/browser-download";
 import { escrowState } from "@/lib/escrow";
 import { sellerPayoutCents, feeForSale } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
+import { fetchSellerStatus } from "@/lib/seller.functions";
+import { SALES_FOR_LISTING_UPGRADE } from "@/lib/listing-limits";
 
 const TABS = ["overview", "listings", "favorites", "orders", "sales", "vouchers"] as const;
 
@@ -66,6 +68,7 @@ function Dashboard() {
   const [chartData, setChartData] = useState<{ date: string; revenue: number }[]>([]);
   const [loading, setLoading] = useState(true);
   const [isPro, setIsPro] = useState(false);
+  const [listingQuota, setListingQuota] = useState<{ activeListings: number; listingLimit: number; completedSales: number } | null>(null);
   const { tab } = Route.useSearch();
   const navigate = useNavigate();
   const setTab = (t: Tab) => navigate({ to: "/dashboard", search: { tab: t }, resetScroll: false });
@@ -111,6 +114,13 @@ function Dashboard() {
       days.push({ date: key.slice(5), revenue: dayRevenue / 100 });
     }
     setChartData(days);
+
+    try {
+      const status = await fetchSellerStatus();
+      setListingQuota({ activeListings: status.activeListings, listingLimit: status.listingLimit, completedSales: status.completedSales });
+    } catch {
+      setListingQuota(null);
+    }
 
     setLoading(false);
   }
@@ -174,10 +184,21 @@ function Dashboard() {
         </Link>
       </div>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-3">
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={<Wallet className="h-5 w-5" />} label="Umsatz gesamt" value={`${(revenueCents / 100).toFixed(2)} €`} />
         <StatCard icon={<TrendingUp className="h-5 w-5" />} label="Verkäufe" value={String(salesCount)} />
         <StatCard icon={<Package className="h-5 w-5" />} label="Aktive Listings" value={`${publishedCount} / ${listings.length}`} />
+        <StatCard
+          icon={<Tag className="h-5 w-5" />}
+          label={
+            listingQuota
+              ? listingQuota.completedSales >= SALES_FOR_LISTING_UPGRADE
+                ? `Produktlimit${isPro ? " · Pro" : " · Free"} · Upgrade aktiv`
+                : `Produktlimit${isPro ? " · Pro" : " · Free"} · ${listingQuota.completedSales}/${SALES_FOR_LISTING_UPGRADE} Verkäufe bis Upgrade`
+              : "Produktlimit"
+          }
+          value={listingQuota ? `${listingQuota.activeListings} / ${listingQuota.listingLimit}` : "–"}
+        />
       </div>
 
       {!isPro && (
