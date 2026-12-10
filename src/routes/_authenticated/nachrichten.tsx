@@ -57,9 +57,21 @@ function MessagesPage() {
   const [offerNote, setOfferNote] = useState("");
   const [offerQty, setOfferQty] = useState("1");
   const [offerSending, setOfferSending] = useState(false);
+  const [selectedListingImage, setSelectedListingImage] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const active = useMemo(() => convs.find((x) => x.id === c) ?? null, [convs, c]);
+  const listingImages = active
+    ? [...new Set([active.listing_cover, ...active.listing_images].filter((image): image is string => !!image))]
+    : [];
+  const selectedImage = selectedListingImage && listingImages.includes(selectedListingImage)
+    ? selectedListingImage
+    : listingImages[0];
+  const formatPrice = (amount: number) =>
+    new Intl.NumberFormat("de-DE", {
+      style: "currency",
+      currency: active?.listing_currency || "EUR",
+    }).format(amount / 100);
 
   useEffect(() => {
     if (c && offer === 1) setOfferOpen(true);
@@ -221,12 +233,12 @@ function MessagesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
-      <h1 className="mb-4 font-display text-3xl font-black text-brand-ink">Nachrichten</h1>
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-10 xl:max-w-none xl:px-10 2xl:px-12">
+      <h1 className="mb-4 font-display text-3xl font-black text-brand-ink xl:text-4xl 2xl:text-5xl">Nachrichten</h1>
 
-      <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_16rem]">
+      <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_16rem] xl:grid-cols-[minmax(16rem,0.9fr)_minmax(0,2.4fr)_minmax(18rem,1fr)] xl:gap-6 2xl:gap-8">
         {/* Chatliste */}
-        <aside className={`${c ? "hidden md:block" : "block"} rounded-[2rem] border border-border bg-card p-2`}>
+        <aside className={`${c ? "hidden md:block" : "block"} rounded-[2rem] border border-border bg-card p-2 xl:sticky xl:top-4 xl:max-h-[calc(100vh-7rem)] xl:min-h-[70vh] xl:p-3`}>
           {convsLoading ? (
             <div className="space-y-2 p-2">
               {[0, 1, 2].map((i) => (
@@ -244,7 +256,7 @@ function MessagesPage() {
               </p>
             </div>
           ) : (
-            <ul className="max-h-[70vh] space-y-1 overflow-y-auto">
+            <ul className="max-h-[70vh] space-y-1 overflow-y-auto xl:max-h-[calc(100vh-9rem)]">
               {convs.map((conv) => {
                 const isActive = conv.id === c;
                 return (
@@ -265,13 +277,13 @@ function MessagesPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-bold">{conv.other_name}</span>
-                          <span className={`shrink-0 text-[10px] ${isActive ? "opacity-80" : "text-muted-foreground"}`}>
+                          <span className="truncate text-sm font-bold xl:text-base">{conv.other_name}</span>
+                          <span className={`shrink-0 text-[10px] xl:text-xs ${isActive ? "opacity-80" : "text-muted-foreground"}`}>
                             {timeShort(conv.last_message_at)}
                           </span>
                         </span>
                         <span
-                          className={`mt-0.5 block truncate text-xs ${
+                          className={`mt-0.5 block truncate text-xs xl:text-sm ${
                             isActive ? "opacity-90" : "text-muted-foreground"
                           }`}
                         >
@@ -299,8 +311,8 @@ function MessagesPage() {
             </div>
           </div>
         ) : (
-          <section className="flex min-h-[65vh] flex-col overflow-hidden rounded-[2rem] border border-border bg-card">
-            <header className="flex items-center gap-3 border-b border-border bg-brand-soft/30 px-4 py-3">
+          <section className="flex min-h-[65vh] min-w-0 flex-col overflow-hidden rounded-[2rem] border border-border bg-card xl:min-h-[72vh]">
+            <header className="flex items-center gap-3 border-b border-border bg-brand-soft/30 px-4 py-3 xl:px-6 xl:py-4">
               <button
                 type="button"
                 onClick={() => navigate({ to: "/nachrichten", search: { c: undefined, offer: undefined } })}
@@ -318,12 +330,12 @@ function MessagesPage() {
                   <Link
                     to="/shop/$handle"
                     params={{ handle: active.other_handle }}
-                    className="block truncate font-display text-lg font-black text-brand-ink hover:text-brand"
+                    className="block truncate font-display text-lg font-black text-brand-ink hover:text-brand xl:text-xl"
                   >
                     {active.other_name}
                   </Link>
                 ) : (
-                  <div className="truncate font-display text-lg font-black text-brand-ink">
+                  <div className="truncate font-display text-lg font-black text-brand-ink xl:text-xl">
                     {active?.other_name ?? "Chat"}
                   </div>
                 )}
@@ -351,7 +363,7 @@ function MessagesPage() {
               )}
             </header>
 
-            <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto p-4">
+            <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-4 xl:space-y-4 xl:p-6 2xl:p-8">
               {msgLoading ? (
                 <div className="space-y-2">
                   {[0, 1, 2].map((i) => (
@@ -382,12 +394,12 @@ function MessagesPage() {
                     const canAnswer = !mine && status === "Offen";
                     return (
                       <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                        <div className="w-full max-w-sm rounded-3xl border-2 border-brand/30 bg-brand-soft/40 p-4">
+                        <div className="w-full max-w-xl rounded-3xl border-2 border-brand/30 bg-brand-soft/40 p-4 xl:p-6">
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand"><BadgeEuro className="h-4 w-4" /> {mine ? "Dein Preisvorschlag" : "Preisvorschlag"}</span>
                             <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-bold">{status}</span>
                           </div>
-                          <p className="mt-2 font-display text-2xl font-black text-brand-ink">{(offer.price_cents / 100).toFixed(2)} €</p>
+                          <p className="mt-2 font-display text-2xl font-black text-brand-ink xl:text-3xl">{formatPrice(offer.price_cents)}</p>
                           <p className="text-xs text-muted-foreground">{active?.listing_kind === "digital" ? "Gesamtpreis · digitales Produkt" : `${offer.qty}× Gesamtpreis`}</p>
                           {offer.note && <p className="mt-2 text-sm text-brand-ink">{offer.note}</p>}
                           {canAnswer && (
@@ -404,7 +416,7 @@ function MessagesPage() {
                   return (
                     <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                       <div className={`flex max-w-full items-end gap-1 ${mine ? "flex-row-reverse" : ""}`}>
-                        <div className={`max-w-[78vw] sm:max-w-[78%] rounded-2xl px-4 py-2 text-sm shadow-sm ${
+                        <div className={`max-w-[78vw] sm:max-w-[78%] rounded-2xl px-4 py-2 text-sm shadow-sm xl:px-5 xl:py-3 xl:text-base ${
                           mine ? "rounded-br-md bg-brand text-primary-foreground" : "rounded-bl-md bg-surface text-brand-ink"
                         }`}>
                           <p className="whitespace-pre-wrap break-words">{m.body}</p>
@@ -434,7 +446,7 @@ function MessagesPage() {
               </form>
             )}
 
-            <form onSubmit={submit} className="flex gap-2 border-t border-border p-3">
+            <form onSubmit={submit} className="flex gap-2 border-t border-border p-3 xl:gap-3 xl:p-4">
               {active?.listing_id && (
                 <button type="button" onClick={() => setOfferOpen((open) => !open)} aria-label="Preis vorschlagen" title="Preis vorschlagen" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-brand text-brand">
                   <Tag className="h-4 w-4" />
@@ -444,41 +456,126 @@ function MessagesPage() {
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Nachricht schreiben …"
-                className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 py-2.5 text-sm focus:border-brand focus:outline-none"
+                className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 py-2.5 text-sm focus:border-brand focus:outline-none xl:min-h-12 xl:px-5 xl:text-base"
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
                 aria-label="Nachricht senden"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground transition-transform hover:scale-105 disabled:opacity-50"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground transition-transform hover:scale-105 disabled:opacity-50 xl:h-12 xl:w-12"
               >
                 <Send className="h-4 w-4" />
               </button>
             </form>
           </section>
         )}
-        <aside className={`${c ? "block" : "hidden"} rounded-[2rem] border border-border bg-card p-4 lg:block`}>
+        <aside className={`${c ? "block" : "hidden"} rounded-[2rem] border border-border bg-card p-4 lg:block xl:sticky xl:top-4 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto xl:p-5 2xl:p-6`}>
           {active?.listing_id ? (
-            <div className="space-y-4">
+            <div className="space-y-4 xl:space-y-5">
               <span className="grid aspect-[4/3] place-items-center overflow-hidden rounded-2xl bg-brand-soft">
-                {active.listing_cover ? <img src={active.listing_cover} alt="" className="h-full w-full object-cover" /> : <Store className="h-8 w-8 text-brand" />}
+                {selectedImage ? <img src={selectedImage} alt={active.listing_title ?? "Produktbild"} className="h-full w-full object-cover" /> : <Store className="h-10 w-10 text-brand" />}
               </span>
+              {listingImages.length > 1 && (
+                <div className="grid grid-cols-4 gap-2">
+                  {listingImages.slice(0, 8).map((image) => (
+                    <button
+                      key={image}
+                      type="button"
+                      onClick={() => setSelectedListingImage(image)}
+                      aria-label={`Produktbild ${listingImages.indexOf(image) + 1} anzeigen`}
+                      className={`aspect-square overflow-hidden rounded-xl border-2 ${selectedImage === image ? "border-brand" : "border-border"}`}
+                    >
+                      <img src={image} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Besprochener Artikel</p>
-                <h2 className="mt-1 font-display text-lg font-bold text-brand-ink">{active.listing_title ?? "Produkt"}</h2>
-                {active.listing_price_cents !== null && <p className="mt-2 text-lg font-black text-brand">{(active.listing_price_cents / 100).toFixed(2)} €</p>}
+                <h2 className="mt-1 font-display text-lg font-bold text-brand-ink xl:text-2xl">{active.listing_title ?? "Produkt"}</h2>
+                {active.listing_price_cents !== null && <p className="mt-2 text-xl font-black text-brand xl:text-2xl">{formatPrice(active.listing_price_cents)}</p>}
               </div>
-              {active.listing_category && <p className="w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">{active.listing_category}</p>}
-              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
-                {active.listing_description || "Weitere Produktdetails findest du auf der Produktseite."}
+              <div className="flex flex-wrap gap-2">
+                {active.listing_category && <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand xl:text-sm">{active.listing_category}</span>}
+                <span className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground xl:text-sm">
+                  {active.listing_kind === "digital" ? "Digitales Produkt" : "Physisches Produkt"}
+                </span>
+              </div>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground xl:text-base">
+                {active.listing_description || "Keine Produktbeschreibung hinterlegt."}
               </p>
-              {active.seller_handle && (
-                <Link to="/shop/$handle" params={{ handle: active.seller_handle }} className="block text-sm font-semibold text-brand hover:underline">
-                  Shop von @{active.seller_handle}
-                </Link>
+              <dl className="grid grid-cols-2 gap-3 rounded-2xl bg-brand-soft/40 p-4 text-sm xl:text-base">
+                {active.listing_kind === "digital" ? (
+                  <div className="col-span-2">
+                    <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Lieferung</dt>
+                    <dd className="mt-0.5 font-semibold text-brand-ink">Sofortiger digitaler Download</dd>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Versand</dt>
+                      <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_shipping_mode === "extra" ? "Zusätzlich" : "Inklusive"}</dd>
+                    </div>
+                    {active.listing_shipping_mode === "extra" && active.listing_shipping_price_cents !== null && (
+                      <div>
+                        <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Versandkosten</dt>
+                        <dd className="mt-0.5 font-semibold text-brand-ink">{formatPrice(active.listing_shipping_price_cents)}</dd>
+                      </div>
+                    )}
+                    {active.listing_shipping_carrier && (
+                      <div>
+                        <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Versanddienst</dt>
+                        <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_shipping_carrier}</dd>
+                      </div>
+                    )}
+                    {active.listing_processing_time && (
+                      <div>
+                        <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Bearbeitungszeit</dt>
+                        <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_processing_time}</dd>
+                      </div>
+                    )}
+                  </>
+                )}
+                {active.listing_location && (
+                  <div>
+                    <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Ort</dt>
+                    <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_location}</dd>
+                  </div>
+                )}
+                {active.listing_condition && (
+                  <div>
+                    <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Zustand</dt>
+                    <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_condition}</dd>
+                  </div>
+                )}
+                {active.listing_stock !== null && (
+                  <div>
+                    <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Verfügbar</dt>
+                    <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_stock} Stück</dd>
+                  </div>
+                )}
+              </dl>
+              {(active.seller_name || active.seller_handle || active.seller_bio) && (
+                <div className="flex items-start gap-3 border-t border-border pt-4">
+                  {active.seller_avatar ? (
+                    <img src={active.seller_avatar} alt="" className="h-11 w-11 rounded-full object-cover" />
+                  ) : (
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><Store className="h-5 w-5" /></span>
+                  )}
+                  <div className="min-w-0">
+                    {active.seller_handle ? (
+                      <Link to="/shop/$handle" params={{ handle: active.seller_handle }} className="font-bold text-brand hover:underline xl:text-base">
+                        {active.seller_name ?? `@${active.seller_handle}`}
+                      </Link>
+                    ) : (
+                      <p className="font-bold text-brand-ink">{active.seller_name}</p>
+                    )}
+                    {active.seller_bio && <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-muted-foreground xl:text-sm">{active.seller_bio}</p>}
+                  </div>
+                </div>
               )}
-              <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-11 items-center justify-center rounded-full border border-border px-3 text-center text-sm font-bold text-brand-ink hover:border-brand">Zum Produkt</Link>
-              <button type="button" onClick={() => { setOfferOpen(true); listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" }); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand px-3 text-sm font-bold text-primary-foreground">
+              <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-11 items-center justify-center rounded-full border border-border px-3 text-center text-sm font-bold text-brand-ink hover:border-brand xl:text-base">Zum Produkt</Link>
+              <button type="button" onClick={() => { setOfferOpen(true); listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" }); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand px-3 text-sm font-bold text-primary-foreground xl:min-h-12 xl:text-base">
                 <Tag className="h-4 w-4" /> Preisvorschlag
               </button>
             </div>
