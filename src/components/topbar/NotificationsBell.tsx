@@ -3,6 +3,7 @@ import { Bell, MessageCircle, ShoppingBag, Package, Truck, Trash2 } from "lucide
 import { useNavigate } from "@tanstack/react-router";
 import { useNotifications } from "@/hooks/useNotifications";
 import { toast } from "sonner";
+import { useI18n } from "@/lib/i18n";
 
 const ICONS: Record<string, React.ReactNode> = {
   message: <MessageCircle className="h-4 w-4" />,
@@ -19,12 +20,13 @@ const FILTERS = [
   { key: "shipment", label: "Versand" },
 ] as const;
 
-function timeShort(iso: string) {
+function timeShort(iso: string, language: string) {
   const d = new Date(iso);
-  return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString(language, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 export function NotificationsBell() {
+  const { language, t } = useI18n();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<string>("all");
   const { items, unread, loading, markRead, markAllRead, deleteNotification, signedIn } = useNotifications();
@@ -38,7 +40,7 @@ export function NotificationsBell() {
     <div className="relative">
       <button
         type="button"
-        aria-label="Benachrichtigungen"
+        aria-label={t("Benachrichtigungen")}
         onClick={() => setOpen((v) => !v)}
         className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border bg-card text-brand-ink transition-colors hover:bg-brand-soft"
       >
@@ -54,19 +56,19 @@ export function NotificationsBell() {
         <>
           <button
             type="button"
-            aria-label="Schließen"
+            aria-label={t("Schließen")}
             onClick={() => setOpen(false)}
             className="fixed inset-0 z-40 cursor-default"
           />
           <div className="absolute right-0 z-50 mt-2 w-[min(92vw,22rem)] overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
             <div className="flex items-center justify-between gap-2 border-b border-border bg-brand-soft/40 px-4 py-3">
-              <span className="font-display text-lg font-black text-brand-ink">Benachrichtigungen</span>
+              <span className="font-display text-lg font-black text-brand-ink">{t("Benachrichtigungen")}</span>
               <button
                 type="button"
                 onClick={markAllRead}
                 className="rounded-full px-2 py-1 text-xs font-bold text-brand hover:underline"
               >
-                Alle gelesen
+                {t("Alle gelesen")}
               </button>
             </div>
 
@@ -82,7 +84,7 @@ export function NotificationsBell() {
                       : "border border-border text-muted-foreground hover:text-brand-ink"
                   }`}
                 >
-                  {f.label}
+                  {t(f.label)}
                 </button>
               ))}
             </div>
@@ -96,7 +98,7 @@ export function NotificationsBell() {
                 </li>
               ) : shown.length === 0 ? (
                 <li className="px-4 py-10 text-center text-sm text-muted-foreground">
-                  Hier ist noch nichts los.
+                  {t("Hier ist noch nichts los.")}
                 </li>
               ) : (
                 shown.map((n) => (
@@ -118,13 +120,13 @@ export function NotificationsBell() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-bold text-brand-ink">{n.title}</span>
                         {n.body && <span className="block truncate text-xs text-muted-foreground">{n.body}</span>}
-                        <span className="mt-0.5 block text-[10px] text-muted-foreground">{timeShort(n.created_at)}</span>
+                        <span className="mt-0.5 block text-[10px] text-muted-foreground">{timeShort(n.created_at, language)}</span>
                       </span>
                     </button>
                     <button
                       type="button"
-                      aria-label="Benachrichtigung löschen"
-                      title="Benachrichtigung löschen"
+                      aria-label={t("Benachrichtigung löschen")}
+                      title={t("Benachrichtigung löschen")}
                       onClick={() => void deleteNotification(n.id).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Löschen fehlgeschlagen."))}
                       className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-red-600"
                     >

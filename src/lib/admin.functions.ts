@@ -39,28 +39,47 @@ export type AdminReport = {
   admin_note: string | null;
   created_at: string;
   target_handle: string | null;
+  target_user_id: string | null;
 };
 
 export const listReports = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<AdminReport[]> => {
+  .inputValidator((d: { state: "open" | "closed" }) => ({
+    state: d?.state === "closed" ? "closed" as const : "open" as const,
+  }))
+  .handler(async ({ data: input, context }): Promise<AdminReport[]> => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from("reports")
       .select("id,target_type,target_id,reason,note,evidence_url,status,admin_note,created_at")
       .order("created_at", { ascending: false })
       .limit(100);
+    query = input.state === "open" ? query.eq("status", "open") : query.neq("status", "open");
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     const shopIds = [...new Set((data ?? []).filter((report) => report.target_type === "shop").map((report) => report.target_id))];
-    const { data: shops, error: shopsError } = shopIds.length
-      ? await supabaseAdmin.from("profiles").select("id,handle").in("id", shopIds)
-      : { data: [], error: null };
+    const listingIds = [...new Set((data ?? []).filter((report) => report.target_type === "listing").map((report) => report.target_id))];
+    const [{ data: shops, error: shopsError }, { data: listings, error: listingsError }] = await Promise.all([
+      shopIds.length
+        ? supabaseAdmin.from("profiles").select("id,handle").in("id", shopIds)
+        : Promise.resolve({ data: [], error: null }),
+      listingIds.length
+        ? supabaseAdmin.from("listings").select("id,seller_id").in("id", listingIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
     if (shopsError) throw new Error(shopsError.message);
+    if (listingsError) throw new Error(listingsError.message);
     const handleById = new Map((shops ?? []).map((shop) => [shop.id, shop.handle]));
+    const sellerByListingId = new Map((listings ?? []).map((listing) => [listing.id, listing.seller_id]));
     return (data ?? []).map((report) => ({
       ...report,
       target_handle: report.target_type === "shop" ? handleById.get(report.target_id) ?? null : null,
+      target_user_id: report.target_type === "shop"
+        ? report.target_id
+        : report.target_type === "listing"
+          ? sellerByListingId.get(report.target_id) ?? null
+          : null,
     })) as AdminReport[];
   });
 
@@ -201,10 +220,12 @@ export const banUser = createServerFn({ method: "POST" })
 
 export const pauseUser = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { userId: string; days: number }) => {
-    const days = Number(d.days);
-    if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error("Pausendauer muss zwischen 1 und 365 Tagen liegen.");
-    return { userId: String(d.userId), days };
+  .inputValidator((d: { userId: string; days?: number; hours?: number }) => {
+    const durationHours = d.hours === undefined ? Number(d.days) * 24 : Number(d.hours);
+    if (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 24 * 365) {
+      throw new Error("Pausendauer muss zwischen 1 Stunde und 365 Tagen liegen.");
+    }
+    return { userId: String(d.userId), durationHours };
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
@@ -219,7 +240,7 @@ export const pauseUser = createServerFn({ method: "POST" })
     if (!profile) throw new Error("Nutzer nicht gefunden.");
     const now = Date.now();
     const existingEnd = profile.suspended_until ? new Date(profile.suspended_until).getTime() : now;
-    const until = new Date(Math.max(now, existingEnd) + data.days * 24 * 60 * 60 * 1000).toISOString();
+    const until = new Date(Math.max(now, existingEnd) + data.durationHours * 60 * 60 * 1000).toISOString();
     const { error } = await supabaseAdmin
       .from("profiles")
       .update({ banned: false, suspended_until: until })

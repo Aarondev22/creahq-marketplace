@@ -6,6 +6,7 @@ import { useCart } from "@/lib/cart";
 import { useAuth } from "@/hooks/useAuth";
 import { createCheckoutSession } from "@/lib/checkout.functions";
 import { fetchShippingEstimate } from "@/lib/listings.functions";
+import { buyerProtectionFeeCents } from "@/lib/fees";
 
 export const Route = createFileRoute("/warenkorb")({
   head: () => ({
@@ -35,6 +36,7 @@ function CartPage() {
   const [useShopCredit, setUseShopCredit] = useState(false);
   const [shippingCents, setShippingCents] = useState<number | null>(null);
   const [shippingLoading, setShippingLoading] = useState(false);
+  const protectionFeeCents = buyerProtectionFeeCents(totalCents);
 
   useEffect(() => {
     let active = true;
@@ -185,20 +187,20 @@ function CartPage() {
 
       <div className="mt-8 flex items-center justify-between rounded-[1.75rem] border border-border bg-gradient-to-br from-brand-soft/50 to-card p-6">
         <div>
-          <div className="font-display text-xl font-bold text-brand-ink">Gesamt</div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {shippingLoading
-              ? "Versandkosten werden berechnet …"
-              : shippingCents === null
-                ? "Versandkosten werden im Checkout angezeigt."
-                : `${(shippingCents / 100).toFixed(2)} € Versand`}
+          <div className="space-y-1 text-sm text-brand-ink">
+            <div className="flex flex-wrap gap-x-3"><span>Zwischensumme der Produkte</span><strong>{(totalCents / 100).toFixed(2)} €</strong></div>
+            <div className="flex flex-wrap gap-x-3 text-muted-foreground"><span>Käuferschutz & Zahlungsabwicklung (3,2 % + 0,30 €)</span><strong>+{(protectionFeeCents / 100).toFixed(2)} €</strong></div>
+            <div className="flex flex-wrap gap-x-3 text-muted-foreground">
+              <span>Versand</span>
+              <strong>{shippingLoading ? "wird berechnet …" : shippingCents === null ? "im Checkout" : `${(shippingCents / 100).toFixed(2)} €`}</strong>
+            </div>
           </div>
+          <div className="mt-2 font-display text-xl font-bold text-brand-ink">Gesamtsumme vor Rabattcode</div>
         </div>
         <div className="text-right">
           <div className="font-display text-3xl font-black text-brand">
-            {((totalCents + (shippingCents ?? 0)) / 100).toFixed(2)} €
+            {((totalCents + protectionFeeCents + (shippingCents ?? 0)) / 100).toFixed(2)} €
           </div>
-          <div className="text-[11px] text-muted-foreground">vor Rabattcode</div>
         </div>
       </div>
 

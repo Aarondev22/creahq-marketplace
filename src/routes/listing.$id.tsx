@@ -31,6 +31,7 @@ import { ShopBadges, accentStyle } from "@/components/ShopFx";
 import { createFreeOrder, fetchOrderDownloads, createOrderDownloadUrl } from "@/lib/order-downloads.functions";
 import { ReportButton } from "@/components/ReportButton";
 import { downloadFileInBrowser } from "@/lib/browser-download";
+import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 
 const listingQuery = (id: string) =>
   queryOptions({
@@ -89,6 +90,12 @@ function ListingView({
   const [freeDownloadSuccess, setFreeDownloadSuccess] = useState(false);
   const [fileInfo, setFileInfo] = useState<{ name: string; size?: number }[]>([]);
 
+  useEffect(() => {
+    void recordCreatorAnalytics("listing_view", l.id).catch((error: unknown) => {
+      console.warn("Produktaufruf konnte nicht erfasst werden.", error);
+    });
+  }, [l.id]);
+
   const gallery = (l.images ?? []).filter(Boolean);
   const allImages = gallery.length > 0 ? gallery : l.cover_url ? [l.cover_url] : [];
   const [activeImg, setActiveImg] = useState(0);
@@ -125,6 +132,9 @@ function ListingView({
   }, [l.id]);
 
   function handleAddToCart() {
+    void recordCreatorAnalytics("cart_add", l.id).catch((error: unknown) => {
+      console.warn("Warenkorb-Aktion konnte nicht erfasst werden.", error);
+    });
     addItem({
       id: l.id,
       title: l.title,

@@ -1263,6 +1263,19 @@ export type Database = {
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
       mark_conversation_read: { Args: { p_conversation_id: string }; Returns: undefined }
+      record_creator_analytics: {
+        Args: { p_entity_id: string; p_event_type: string; p_visitor_id: string }
+        Returns: undefined
+      }
+      get_creator_analytics: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          event_count: number
+          event_date: string
+          event_type: string
+          listing_id: string | null
+        }[]
+      }
       prepare_shop_credit: {
         Args: { _code: string; _order_id: string; _use_credit: boolean }
         Returns: number

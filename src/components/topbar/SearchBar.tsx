@@ -3,8 +3,10 @@ import { ArrowRight, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { fetchSearchSuggestions } from "@/lib/listings.functions";
+import { useI18n } from "@/lib/i18n";
 
 export function SearchBar() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const getSuggestions = useServerFn(fetchSearchSuggestions);
   const [q, setQ] = useState("");
@@ -72,8 +74,8 @@ export function SearchBar() {
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          placeholder="Produkte, Kategorien und Ideen suchen …"
-          aria-label="Produkte und Kategorien suchen"
+          placeholder={t("Produkte, Kategorien und Ideen suchen …")}
+          aria-label={t("Produkte und Kategorien suchen")}
           aria-expanded={open}
           aria-controls="search-suggestions"
           className="min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
@@ -86,7 +88,7 @@ export function SearchBar() {
           className="absolute left-0 right-0 top-12 z-50 overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
         >
           <div className="px-4 pb-2 pt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            {prefix ? "Begriffe aus Produkten und Kategorien" : "Beliebte Begriffe"}
+            {prefix ? t("Begriffe aus Produkten und Kategorien") : t("Beliebte Begriffe")}
           </div>
           {suggestions.length ? (
             <ul className="pb-2">
@@ -110,10 +112,10 @@ export function SearchBar() {
           ) : (
             <p className="px-4 pb-3 text-sm text-muted-foreground">
               {suggestionsError
-                ? "Suchvorschläge sind gerade nicht verfügbar. Du kannst trotzdem Enter drücken, um zu suchen."
+                ? t("Suchvorschläge sind gerade nicht verfügbar. Du kannst trotzdem Enter drücken, um zu suchen.")
                 : prefix
-                  ? "Keine passenden Begriffe gefunden. Drücke Enter, um die Produkte trotzdem zu durchsuchen."
-                  : "Noch keine veröffentlichten Produkte für Suchvorschläge."}
+                  ? t("Keine passenden Begriffe gefunden. Drücke Enter, um die Produkte trotzdem zu durchsuchen.")
+                  : t("Noch keine veröffentlichten Produkte für Suchvorschläge.")}
             </p>
           )}
           {q.trim() && (
@@ -123,7 +125,7 @@ export function SearchBar() {
               onClick={() => search(q)}
               className="flex min-h-11 w-full items-center justify-between border-t border-border px-4 text-left text-sm font-bold text-brand hover:bg-brand-soft"
             >
-              Alle Ergebnisse für „{q.trim()}“ anzeigen
+              {t("Alle Ergebnisse für")} „{q.trim()}“ anzeigen
               <ArrowRight className="h-4 w-4" />
             </button>
           )}

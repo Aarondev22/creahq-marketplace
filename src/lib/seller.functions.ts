@@ -6,6 +6,7 @@ import { validatePaidPriceCents } from "@/lib/launch-rules";
 import {
   getFileSizeLimitBytes,
   getFileSizeLimitMessage,
+  getDailyListingLimit,
   getListingLimit,
   getListingLimitError,
 } from "@/lib/listing-limits";
@@ -135,6 +136,20 @@ export const updateListing = createServerFn({ method: "POST" })
       .eq("id", context.userId)
       .maybeSingle();
     validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
+    const { data: existingListing, error: existingListingError } = await context.supabase
+      .from("listings")
+      .select("status")
+      .eq("id", data.id)
+      .eq("seller_id", context.userId)
+      .maybeSingle();
+    if (existingListingError) throw new Error("Der Produktstatus konnte nicht geprüft werden.");
+    if (!existingListing) throw new Error("Listing nicht gefunden oder keine Berechtigung zum Bearbeiten.");
+    if (existingListing.status !== "published") {
+      const activePro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
+      const quota = await fetchListingQuota(context.userId, activePro);
+      const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
+      if (quotaError) throw new Error(quotaError);
+    }
 
     let shipping: ReturnType<typeof validatePhysicalShipping> | null = null;
     if (data.kind === "service") {
@@ -205,6 +220,18 @@ export const createListing = createServerFn({ method: "POST" })
     const quota = await fetchListingQuota(userId, isPro);
     const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
     if (quotaError) throw new Error(quotaError);
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const { count: dailyCount, error: dailyCountError } = await supabase
+      .from("listings")
+      .select("id", { count: "exact", head: true })
+      .eq("seller_id", userId)
+      .gte("created_at", dayStart.toISOString());
+    if (dailyCountError) throw new Error("Dein Tageslimit konnte nicht geprüft werden.");
+    const dailyLimit = getDailyListingLimit(isPro);
+    if ((dailyCount ?? 0) >= dailyLimit) {
+      throw new Error(`Tageslimit erreicht: Du kannst maximal ${dailyLimit} Produkte pro Kalendertag anlegen.`);
+    }
 
     let shipping: ReturnType<typeof validatePhysicalShipping> | null = null;
     if (data.kind === "service") {
@@ -257,6 +284,49 @@ export const createListing = createServerFn({ method: "POST" })
     return { id: row.id, moderation: moderation_status, note: null };
   });
 
+export const setSellerListingStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string; status: "published" | "draft" }) => ({
+    id: String(d?.id ?? ""),
+    status: d?.status === "draft" ? "draft" as const : "published" as const,
+  }))
+  .handler(async ({ data, context }) => {
+    const { data: listing, error: listingError } = await context.supabase
+      .from("listings")
+      .select("status,moderation_status")
+      .eq("id", data.id)
+      .eq("seller_id", context.userId)
+      .maybeSingle();
+    if (listingError) throw new Error("Das Produkt konnte nicht geprüft werden.");
+    if (!listing) throw new Error("Produkt nicht gefunden.");
+
+    if (data.status === "published" && listing.status !== "published") {
+      if (listing.moderation_status !== "approved") {
+        throw new Error("Dieses Produkt kann erst nach der Moderationsfreigabe veröffentlicht werden.");
+      }
+      const { data: plan, error: planError } = await context.supabase
+        .from("profiles")
+        .select("is_pro,pro_expires_at")
+        .eq("id", context.userId)
+        .maybeSingle();
+      if (planError || !plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
+      const quota = await fetchListingQuota(context.userId, isProActive(!!plan.is_pro, plan.pro_expires_at));
+      const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
+      if (quotaError) throw new Error(quotaError);
+    }
+
+    const { error } = await context.supabase
+      .from("listings")
+      .update({
+        status: data.status,
+        moderation_note: data.status === "draft" ? "seller_paused" : null,
+      })
+      .eq("id", data.id)
+      .eq("seller_id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export const resendConfirmationEmail = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -274,7 +344,7 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data: userRes } = await context.supabase.auth.getUser();
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    today.setUTCHours(0, 0, 0, 0);
     const monthStart = new Date();
     monthStart.setUTCDate(1);
     monthStart.setUTCHours(0, 0, 0, 0);
