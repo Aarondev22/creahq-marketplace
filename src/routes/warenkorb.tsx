@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Trash2, Minus, Plus, ShoppingBag, CreditCard, Loader2 } from "lucide-react";
+import { Trash2, Minus, Plus, ShoppingBag, Lock, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/hooks/useAuth";
@@ -185,20 +185,24 @@ function CartPage() {
         ))}
       </ul>
 
-      <div className="mt-8 flex items-center justify-between rounded-[1.75rem] border border-border bg-gradient-to-br from-brand-soft/50 to-card p-6">
-        <div>
-          <div className="space-y-1 text-sm text-brand-ink">
-            <div className="flex flex-wrap gap-x-3"><span>Zwischensumme der Produkte</span><strong>{(totalCents / 100).toFixed(2)} €</strong></div>
-            <div className="flex flex-wrap gap-x-3 text-muted-foreground"><span>Käuferschutz & Zahlungsabwicklung (3,2 % + 0,30 €)</span><strong>+{(protectionFeeCents / 100).toFixed(2)} €</strong></div>
-            <div className="flex flex-wrap gap-x-3 text-muted-foreground">
-              <span>Versand</span>
-              <strong>{shippingLoading ? "wird berechnet …" : shippingCents === null ? "im Checkout" : `${(shippingCents / 100).toFixed(2)} €`}</strong>
-            </div>
+      <div className="mt-8 rounded-[1.75rem] border border-border bg-gradient-to-br from-brand-soft/55 via-card to-card p-5 shadow-sm sm:p-6">
+        <div className="space-y-2.5 border-b border-border/80 pb-4 text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-brand-ink">
+            <span>Zwischensumme der Produkte</span>
+            <strong>{(totalCents / 100).toFixed(2)} €</strong>
           </div>
-          <div className="mt-2 font-display text-xl font-bold text-brand-ink">Gesamtsumme vor Rabattcode</div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-muted-foreground">
+            <span>CreaHQ Käuferschutz (3,2 % + 0,30 €)</span>
+            <strong>+{(protectionFeeCents / 100).toFixed(2)} €</strong>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-muted-foreground">
+            <span>Versand</span>
+            <strong>{shippingLoading ? "wird berechnet …" : shippingCents === null ? "im Checkout" : `${(shippingCents / 100).toFixed(2)} €`}</strong>
+          </div>
         </div>
-        <div className="text-right">
-          <div className="font-display text-3xl font-black text-brand">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-soft/60 px-4 py-3.5">
+          <div className="font-display text-base font-bold text-brand-ink sm:text-lg">Gesamtsumme vor Rabattcode</div>
+          <div className="font-display text-2xl font-black tracking-tight text-brand sm:text-3xl">
             {((totalCents + protectionFeeCents + (shippingCents ?? 0)) / 100).toFixed(2)} €
           </div>
         </div>
@@ -249,10 +253,11 @@ function CartPage() {
       <button
         onClick={checkout}
         disabled={busy || authLoading || !waiver}
-        className="mt-4 inline-flex w-full min-h-14 items-center justify-center gap-2 rounded-full bg-brand px-6 text-base font-bold text-primary-foreground brand-glow transition-transform hover:scale-[1.02] disabled:opacity-60"
+        className="group relative mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-brand px-6 text-base font-bold text-primary-foreground brand-glow transition-all duration-300 hover:scale-[1.01] hover:shadow-[0_0_22px_color-mix(in_oklab,var(--brand)_35%,transparent)] disabled:opacity-60"
       >
-        {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <CreditCard className="h-5 w-5" />}
-        {busy ? "Checkout wird geöffnet …" : "Sicher bezahlen"}
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-[600%]" />
+        {busy ? <Loader2 className="relative z-10 h-5 w-5 animate-spin" /> : <Lock className="relative z-10 h-5 w-5" />}
+        <span className="relative z-10">{busy ? "Checkout wird geöffnet …" : "Sicher bezahlen"}</span>
       </button>
       <p className="mt-2 text-center text-xs text-muted-foreground">
         Zahlung läuft verschlüsselt über Stripe.

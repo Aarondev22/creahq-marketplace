@@ -32,6 +32,7 @@ import { createFreeOrder, fetchOrderDownloads, createOrderDownloadUrl } from "@/
 import { ReportButton } from "@/components/ReportButton";
 import { downloadFileInBrowser } from "@/lib/browser-download";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
+import { SellerLegalNotice } from "@/components/SellerLegalNotice";
 
 const listingQuery = (id: string) =>
   queryOptions({
@@ -333,6 +334,11 @@ function ListingView({
             {(l.price_cents / 100).toFixed(2)} €
           </div>
         </div>
+        {isDigital && (
+          <p className="mt-1 text-xs font-medium text-muted-foreground">
+            Endpreis (digitale Bereitstellung) · Keine MwSt.-Ausweisung gem. § 19 UStG
+          </p>
+        )}
 
         <div className="mt-6 flex flex-wrap gap-2">
           {l.kind === "digital" && fileInfo.length > 0 && (
@@ -471,6 +477,9 @@ function SellerBox({ seller }: { seller: NonNullable<ListingDetailSeller> }) {
           <ShopBadges badges={badges} accent={theme.accent} size="sm" />
         </div>
       )}
+      <div className="mt-1">
+        <SellerLegalNotice imprint={seller.shop_imprint} />
+      </div>
     </motion.div>
   );
 }

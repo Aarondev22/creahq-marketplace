@@ -563,6 +563,7 @@ export type ListingDetail = ListingCard & {
     is_verified: boolean;
     pro_expires_at: string | null;
     shop_badges: Json;
+    shop_imprint: string | null;
     shop_theme: Json;
   } | null;
 };
@@ -582,7 +583,7 @@ export const fetchListingById = createServerFn({ method: "GET" })
     if (!row) return null;
     const { data: seller } = await supa
       .from("profiles")
-      .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme")
+      .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_imprint")
       .eq("id", row.seller_id)
       .maybeSingle();
     const activeSeller = seller
@@ -640,7 +641,7 @@ export const fetchShopByHandle = createServerFn({ method: "GET" })
   .inputValidator((d: { handle: string }) => ({ handle: String(d.handle) }))
   .handler(async ({ data }) => {
     const supa = serverPublic();
-    const cols = "id,handle,display_name,bio,avatar_url,theme_color,banner_url,shop_sections,highlight_listing_id,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_shipping_default";
+    const cols = "id,handle,display_name,bio,avatar_url,theme_color,banner_url,shop_sections,highlight_listing_id,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_shipping_default,shop_imprint";
     const h = decodeURIComponent(data.handle).trim().replace(/^@/, "").toLowerCase().slice(0, 64);
     const safe = h.replace(/[^a-z0-9-]/gi, "");
     let { data: profile } = await supa.from("profiles").select(cols).ilike("handle", h).maybeSingle();
