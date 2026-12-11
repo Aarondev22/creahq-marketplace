@@ -722,17 +722,37 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                   });
                   const platformFeeCents = s.platform_fee_cents ?? fee.feeCents;
                   const payoutCents = s.payout_cents ?? grossCents - platformFeeCents;
+                  const escrow = escrowState(s.created_at, s.report?.status === "open");
+                  const releaseDate = new Date(new Date(s.created_at).getTime() + 10 * 86_400_000).toLocaleDateString("de-DE");
+                  const status = escrow.state === "held"
+                    ? { label: "In 10-Tage-Treuhand", detail: `Bis ${releaseDate} · noch ${escrow.daysLeft} Tag${escrow.daysLeft === 1 ? "" : "e"}`, className: "border-amber-300 bg-amber-500/10 text-amber-700" }
+                    : escrow.state === "frozen"
+                      ? { label: "Treuhand pausiert", detail: "Offene Meldung", className: "border-red-300 bg-red-500/10 text-red-700" }
+                      : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-emerald-300 bg-emerald-500/10 text-emerald-700" };
                   return (
-                    <div className="mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
-                      <div>Verkaufspreis: <strong className="text-brand-ink">{eur(grossCents)}</strong></div>
-                      <div>Einbehaltene CreaHQ-Plattformgebühr: <strong className="text-brand-ink">{eur(platformFeeCents)}</strong></div>
-                      <div>Netto-Auszahlungsbetrag: <strong className="text-brand">{eur(payoutCents + s.shipping_cents)}</strong></div>
+                    <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border/70 pt-3 text-xs sm:grid-cols-4">
+                      <div>
+                        <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">Verkaufspreis</div>
+                        <strong className="text-sm text-brand-ink">{eur(grossCents)}</strong>
+                      </div>
+                      <div>
+                        <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">CreaHQ Provision</div>
+                        <strong className="text-sm text-brand-ink">{eur(platformFeeCents)}</strong>
+                      </div>
+                      <div>
+                        <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">Deine Auszahlung</div>
+                        <strong className="text-sm text-brand">{eur(payoutCents + s.shipping_cents)}</strong>
+                      </div>
+                      <div>
+                        <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">Status</div>
+                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${status.className}`}>
+                          {status.label}
+                        </span>
+                        <div className="mt-1 text-[11px] text-muted-foreground">{status.detail}</div>
+                      </div>
                     </div>
                   );
                 })()}
-                {(() => { const e = escrowState(s.created_at, s.report?.status === "open"); return (
-                  <div className="mt-1 text-xs font-bold text-brand">{e.state === "held" ? `In 10-Tage-Treuhand bis ${new Date(new Date(s.created_at).getTime() + 10 * 86_400_000).toLocaleDateString("de-DE")} · noch ${e.daysLeft} Tag${e.daysLeft === 1 ? "" : "e"}` : e.state === "frozen" ? "Treuhand pausiert · offene Meldung" : "Auszahlungsbereit · Treuhandfrist abgelaufen"}</div>
-                ); })()}
               </div>
               {s.listing_kind !== "service" ? null : s.shipment ? (
                 <div className="rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm">

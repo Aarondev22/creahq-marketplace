@@ -852,6 +852,7 @@ export type Database = {
           onboarding_completed: boolean
           pro_expires_at: string | null
           shop_badges: NonNullable<Json>
+          shop_imprint: string | null
           shop_sections: string[]
           shop_shipping_default: string | null
           shop_theme: NonNullable<Json>
@@ -876,6 +877,7 @@ export type Database = {
           onboarding_completed?: boolean
           pro_expires_at?: string | null
           shop_badges?: NonNullable<Json>
+          shop_imprint?: string | null
           shop_sections?: string[]
           shop_shipping_default?: string | null
           shop_theme?: NonNullable<Json>
@@ -899,6 +901,7 @@ export type Database = {
           onboarding_completed?: boolean
           pro_expires_at?: string | null
           shop_badges?: NonNullable<Json>
+          shop_imprint?: string | null
           shop_sections?: string[]
           shop_shipping_default?: string | null
           shop_theme?: NonNullable<Json>

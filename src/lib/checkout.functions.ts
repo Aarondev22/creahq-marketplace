@@ -371,7 +371,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
                   price_data: {
                     currency,
                     unit_amount: protectionFeeCents,
-                    product_data: { name: "Käuferschutz & Zahlungsabwicklung" },
+                    product_data: { name: "CreaHQ Käuferschutz" },
                   },
                 },
               ]

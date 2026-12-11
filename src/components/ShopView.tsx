@@ -10,6 +10,7 @@ import type { fetchShopByHandle } from "@/lib/listings.functions";
 import { ListingGridCard } from "@/components/ListingGridCard";
 import { ReportButton } from "@/components/ReportButton";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
+import { SellerLegalNotice } from "@/components/SellerLegalNotice";
 
 function Stars({ value }: { value: number }) {
   return (
@@ -196,6 +197,7 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
                 </Link>
               )}
               <ReportButton targetType="shop" targetId={profile.id} label="Shop melden" className="!min-h-9 !px-3 !text-xs" />
+              <SellerLegalNotice imprint={profile.shop_imprint} />
             </div>
           </div>
         </div>

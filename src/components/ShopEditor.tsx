@@ -15,6 +15,7 @@ type MyListing = { id: string; title: string };
 
 export function ShopEditor({ userId }: { userId: string }) {
   const [bio, setBio] = useState("");
+  const [shopImprint, setShopImprint] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [sections, setSections] = useState<SectionKey[]>(["highlight", "listings"]);
@@ -32,11 +33,12 @@ export function ShopEditor({ userId }: { userId: string }) {
     (async () => {
       const { data: p } = await supabase
         .from("profiles")
-        .select("bio,avatar_url,banner_url,shop_sections,highlight_listing_id,handle,display_name")
+        .select("bio,avatar_url,banner_url,shop_sections,highlight_listing_id,handle,display_name,shop_imprint")
         .eq("id", userId)
         .maybeSingle();
       if (p) {
         setBio(p.bio ?? "");
+        setShopImprint(p.shop_imprint ?? "");
         setAvatarUrl(p.avatar_url ?? null);
         setBannerUrl(p.banner_url ?? null);
         setHandle(p.handle ?? null);
@@ -94,6 +96,7 @@ export function ShopEditor({ userId }: { userId: string }) {
         .from("profiles")
         .update({
           bio: bio.trim() || null,
+          shop_imprint: shopImprint.trim() || null,
           avatar_url: avatarUrl,
           banner_url: bannerUrl,
           shop_sections: sections,
@@ -193,6 +196,25 @@ export function ShopEditor({ userId }: { userId: string }) {
           className="mt-1.5 w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm text-brand-ink focus:border-brand focus:outline-none"
         />
       </label>
+
+      <section className="space-y-3 rounded-2xl border border-border bg-surface/60 p-4 sm:p-5">
+        <div>
+          <h3 className="font-display text-lg font-bold text-brand-ink">Rechtliche Angaben des Shops (Impressum)</h3>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer gem. § 5 DDG.
+          </p>
+        </div>
+        <textarea
+          value={shopImprint}
+          onChange={(event) => setShopImprint(event.target.value)}
+          rows={5}
+          maxLength={2000}
+          placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer gem. § 5 DDG."
+          aria-label="Rechtliche Angaben des Shops (Impressum)"
+          className="min-h-32 w-full resize-y rounded-2xl border border-border bg-background px-4 py-3 text-sm leading-relaxed text-brand-ink placeholder:text-muted-foreground focus:border-brand focus:outline-none"
+        />
+        <p className="text-right text-xs text-muted-foreground">{shopImprint.length}/2000</p>
+      </section>
 
       <label className="block text-xs font-bold uppercase tracking-widest text-muted-foreground">
         Highlight-Produkt
