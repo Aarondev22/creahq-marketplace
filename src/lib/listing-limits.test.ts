@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getFileSizeLimitBytes, getListingLimit, getListingLimitError } from "./listing-limits";
+import { getDailyListingLimit, getFileSizeLimitBytes, getListingLimit, getListingLimitError } from "./listing-limits";
 
 describe("Upload-Limits", () => {
   it("erlaubt Free-Accounts maximal 100 MB", () => {
@@ -11,6 +11,11 @@ describe("Upload-Limits", () => {
 });
 
 describe("Produkt-Limits", () => {
+  it("uses daily upload quotas of 5 for Free and 10 for Pro", () => {
+    expect(getDailyListingLimit(false)).toBe(5);
+    expect(getDailyListingLimit(true)).toBe(10);
+  });
+
   it("Free startet bei 20 und steigt ab 20 Verkäufen auf 40", () => {
     expect(getListingLimit(false, 0)).toBe(20);
     expect(getListingLimit(false, 19)).toBe(20);

@@ -3,6 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { allocateDiscount, requiresPayment, sellerBlocksBuyer } from "@/lib/checkout-rules";
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
+import { buyerProtectionFeeCents } from "@/lib/fees";
 
 export type CheckoutLine = { listing_id: string; qty: number; offer_id?: string };
 
@@ -244,6 +245,22 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       totalCents = lines.reduce((sum, line) => sum + line.listing.price_cents * line.item.qty, shippingCents);
     }
 
+    const finalProductsTotalCents = lines.reduce(
+      (sum, line) => sum + line.listing.price_cents * line.item.qty,
+      0,
+    );
+    const protectionFeeCents = buyerProtectionFeeCents(finalProductsTotalCents);
+    totalCents = finalProductsTotalCents + shippingCents + protectionFeeCents;
+    const { error: totalUpdateError } = await supabaseAdmin
+      .from("orders")
+      .update({ total_cents: totalCents })
+      .eq("id", orderId)
+      .eq("status", "pending");
+    if (totalUpdateError) {
+      await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId);
+      return { error: "Der Endbetrag konnte nicht für die Zahlung vorbereitet werden." };
+    }
+
     if (discountCode) {
       const { data: reserved, error: reserveError } = await supabaseAdmin.rpc(
         "reserve_discount_code",
@@ -343,6 +360,18 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
                     currency,
                     unit_amount: shippingCents,
                     product_data: { name: "Versandkosten" },
+                  },
+                },
+              ]
+            : []),
+          ...(protectionFeeCents > 0
+            ? [
+                {
+                  quantity: 1,
+                  price_data: {
+                    currency,
+                    unit_amount: protectionFeeCents,
+                    product_data: { name: "Käuferschutz & Zahlungsabwicklung" },
                   },
                 },
               ]

@@ -24,6 +24,7 @@ const plans = [
     features: [
       "15 % + 0,40 € Provision pro Verkauf",
       "Bis zu 20 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 40",
+      "Bis zu 5 neue Produkte pro Kalendertag",
       "Dateien bis 100 MB pro Upload",
       "Bis zu 8 Produktbilder",
       "Schaufenster mit Profilbild, Banner, Bio und Produkten",
@@ -40,6 +41,7 @@ const plans = [
     features: [
       "10 % + 0,30 € Provision pro Verkauf",
       "Bis zu 50 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 70",
+      "Bis zu 10 neue Produkte pro Kalendertag",
       "Dateien bis 1 GB pro Upload",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
       "Bis zu 15 Produktbilder",

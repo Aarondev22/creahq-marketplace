@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ListingCard as TListing } from "@/lib/listings.functions";
 import { ListingCard } from "./ListingCard";
+import { useI18n } from "@/lib/i18n";
 
 type Props = {
   title: string;
@@ -12,17 +13,18 @@ type Props = {
 };
 
 export function DiscoverRail({ title, subtitle, items, slug }: Props) {
+  const { t } = useI18n();
   if (!items?.length) return null;
 
   const Header = (
     <div className="min-w-0">
       <div className="flex items-center gap-2">
         <h2 className="truncate font-display text-3xl font-black text-brand-ink transition-colors group-hover/rail:text-brand sm:text-4xl">
-          {title}
+          {t(title)}
         </h2>
         {slug && <ArrowRight className="h-4 w-4 shrink-0 text-brand opacity-0 transition-all group-hover/rail:translate-x-1 group-hover/rail:opacity-100" />}
       </div>
-      <p className="mt-2 text-base text-muted-foreground sm:text-lg">{subtitle}</p>
+      <p className="mt-2 text-base text-muted-foreground sm:text-lg">{t(subtitle)}</p>
     </div>
   );
 
@@ -47,7 +49,7 @@ export function DiscoverRail({ title, subtitle, items, slug }: Props) {
             params={{ slug }}
             className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2 text-sm font-bold text-brand-ink transition-colors hover:border-brand hover:text-brand sm:inline-flex"
           >
-            Alle ansehen <ArrowRight className="h-3 w-3" />
+            {t("Alle ansehen")} <ArrowRight className="h-3 w-3" />
           </Link>
         )}
       </div>

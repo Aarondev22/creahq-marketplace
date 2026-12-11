@@ -15,8 +15,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { FounderBadge } from "@/components/FounderBadge";
 import { useCart } from "@/lib/cart";
+import { useI18n } from "@/lib/i18n";
 
 export function ProfileMenu() {
+  const { t } = useI18n();
   const { user, loading, isFounder, isAdmin } = useAuth();
   const navigate = useNavigate();
   const router = useRouter();
@@ -81,7 +83,7 @@ export function ProfileMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          aria-label="Profil"
+          aria-label={t("Profil")}
           className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-black text-primary-foreground transition-transform hover:scale-105 ${isFounder ? "bg-gradient-to-br from-brand to-fuchsia-600 ring-2 ring-amber-300" : "bg-gradient-to-br from-brand to-brand-ink"}`}
         >
           {user ? initial : <User className="h-5 w-5" />}
@@ -90,7 +92,7 @@ export function ProfileMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         {loading ? (
-          <DropdownMenuLabel>Lade …</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("Lade …")}</DropdownMenuLabel>
         ) : user ? (
           <>
             <DropdownMenuLabel className="flex flex-col gap-1">
@@ -99,19 +101,19 @@ export function ProfileMenu() {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link to="/dashboard" search={{ tab: "overview" as const }}><LayoutDashboard className="mr-2 h-4 w-4" /> Dashboard</Link>
+              <Link to="/dashboard" search={{ tab: "overview" as const }}><LayoutDashboard className="mr-2 h-4 w-4" /> {t("Dashboard")}</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to="/shop/$handle" params={{ handle: shopHandle || user.id }}>
-                <Store className="mr-2 h-4 w-4" /> Mein Shop
+                <Store className="mr-2 h-4 w-4" /> {t("Mein Shop")}
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" /> Einstellungen</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" /> {t("Einstellungen")}</DropdownMenuItem>
 
             <DropdownMenuItem asChild>
               <Link to="/warenkorb">
                 <ShoppingCart className="mr-2 h-4 w-4" />
-                Warenkorb
+                {t("Warenkorb")}
                 {totalCount > 0 && (
                   <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
                     {totalCount}
@@ -121,18 +123,18 @@ export function ProfileMenu() {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={handleSignOut}>
-              <LogOut className="mr-2 h-4 w-4" /> Abmelden
+              <LogOut className="mr-2 h-4 w-4" /> {t("Abmelden")}
             </DropdownMenuItem>
           </>
         ) : (
           <>
-            <DropdownMenuLabel>Willkommen bei CreaHQ</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" /> Einstellungen</DropdownMenuItem>
+            <DropdownMenuLabel>{t("Willkommen bei CreaHQ")}</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" /> {t("Einstellungen")}</DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link to="/auth" search={{ mode: "signin" }}><LogIn className="mr-2 h-4 w-4" /> Anmelden</Link>
+              <Link to="/auth" search={{ mode: "signin" }}><LogIn className="mr-2 h-4 w-4" /> {t("Anmelden")}</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link to="/auth" search={{ mode: "signup" }}><UserPlus className="mr-2 h-4 w-4" /> Registrieren</Link>
+              <Link to="/auth" search={{ mode: "signup" }}><UserPlus className="mr-2 h-4 w-4" /> {t("Registrieren")}</Link>
             </DropdownMenuItem>
           </>
         )}

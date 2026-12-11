@@ -17,6 +17,8 @@ import { Footer } from "@/components/footer/Footer";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { CartProvider } from "@/lib/cart";
+import { getInitialLanguage } from "@/lib/locale";
+import { I18nProvider } from "@/lib/i18n";
 
 function NotFoundComponent() {
   return (
@@ -147,6 +149,7 @@ function RootComponent() {
   const isHome = location.pathname === "/";
 
   useEffect(() => {
+    document.documentElement.lang = getInitialLanguage();
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
@@ -157,27 +160,29 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <CartProvider>
-        <div className={`app-canvas flex min-h-screen flex-col ${isHome ? "is-home" : "is-inner-page"}`}>
-          <Topbar />
-          <main className="relative z-0 flex-1">
-            {!isHome && (
-              <div className="theme-scenery" aria-hidden="true">
-                <span className="theme-motif motif-one" />
-                <span className="theme-motif motif-two" />
-                <span className="theme-motif motif-three" />
-                <span className="theme-motif motif-four" />
-                <span className="paint-splash splash-one" />
-                <span className="paint-splash splash-two" />
-                <span className="paint-splash splash-three" />
-              </div>
-            )}
-            <Outlet />
-          </main>
-          <Footer />
-          <Toaster />
-        </div>
-      </CartProvider>
+      <I18nProvider>
+        <CartProvider>
+          <div className={`app-canvas flex min-h-screen flex-col ${isHome ? "is-home" : "is-inner-page"}`}>
+            <Topbar />
+            <main className="relative z-0 flex-1">
+              {!isHome && (
+                <div className="theme-scenery" aria-hidden="true">
+                  <span className="theme-motif motif-one" />
+                  <span className="theme-motif motif-two" />
+                  <span className="theme-motif motif-three" />
+                  <span className="theme-motif motif-four" />
+                  <span className="paint-splash splash-one" />
+                  <span className="paint-splash splash-two" />
+                  <span className="paint-splash splash-three" />
+                </div>
+              )}
+              <Outlet />
+            </main>
+            <Footer />
+            <Toaster />
+          </div>
+        </CartProvider>
+      </I18nProvider>
     </QueryClientProvider>
   );
 }

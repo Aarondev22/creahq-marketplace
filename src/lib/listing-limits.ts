@@ -6,6 +6,12 @@ export const FREE_LISTING_LIMIT = 20;
 export const FREE_LISTING_LIMIT_UPGRADED = 40;
 export const PRO_LISTING_LIMIT = 50;
 export const PRO_LISTING_LIMIT_UPGRADED = 70;
+export const FREE_DAILY_LISTING_LIMIT = 5;
+export const PRO_DAILY_LISTING_LIMIT = 10;
+
+export function getDailyListingLimit(isPro: boolean): number {
+  return isPro ? PRO_DAILY_LISTING_LIMIT : FREE_DAILY_LISTING_LIMIT;
+}
 
 export function getFileSizeLimitBytes(isPro: boolean): number {
   return isPro ? PRO_FILE_LIMIT_BYTES : FREE_FILE_LIMIT_BYTES;

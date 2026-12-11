@@ -1,8 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag } from "lucide-react";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -14,8 +15,9 @@ import { downloadFileInBrowser } from "@/lib/browser-download";
 import { escrowState } from "@/lib/escrow";
 import { sellerPayoutCents, feeForSale } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
-import { fetchSellerStatus } from "@/lib/seller.functions";
+import { fetchSellerStatus, setSellerListingStatus } from "@/lib/seller.functions";
 import { SALES_FOR_LISTING_UPGRADE } from "@/lib/listing-limits";
+import { fetchCreatorAnalytics, type CreatorAnalyticsEvent } from "@/lib/creator-analytics.functions";
 
 const TABS = ["overview", "listings", "favorites", "orders", "sales", "vouchers"] as const;
 
@@ -37,7 +39,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 
-type MyListing = { id: string; title: string; price_cents: number; status: string; cover_url: string | null; created_at: string };
+type MyListing = { id: string; title: string; price_cents: number; status: string; cover_url: string | null; favorites_count: number; created_at: string };
 type MyOrder = { id: string; total_cents: number; shipping_cents: number; status: string; created_at: string };
 type OrderShipment = { order_id: string; carrier: string; tracking_number: string };
 type OrderReport = { target_id: string; status: string; reason: string };
@@ -69,6 +71,8 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [isPro, setIsPro] = useState(false);
   const [listingQuota, setListingQuota] = useState<{ activeListings: number; listingLimit: number; completedSales: number } | null>(null);
+  const [creatorAnalytics, setCreatorAnalytics] = useState<CreatorAnalyticsEvent[]>([]);
+  const updateListingStatus = useServerFn(setSellerListingStatus);
   const { tab } = Route.useSearch();
   const navigate = useNavigate();
   const setTab = (t: Tab) => navigate({ to: "/dashboard", search: { tab: t }, resetScroll: false });
@@ -79,13 +83,17 @@ function Dashboard() {
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) return;
 
-    const [{ data: l }, { data: o }, { data: favs }, mySales] = await Promise.all([
-      supabase.from("listings").select("id,title,price_cents,status,cover_url,created_at").eq("seller_id", u.user.id).order("created_at", { ascending: false }),
+    const [{ data: l }, { data: o }, { data: favs }, mySales, analytics] = await Promise.all([
+      supabase.from("listings").select("id,title,price_cents,status,cover_url,favorites_count,created_at").eq("seller_id", u.user.id).order("created_at", { ascending: false }),
       supabase.from("orders").select("id,total_cents,shipping_cents,status,created_at").eq("buyer_id", u.user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
       fetchMySales().catch((error: unknown) => {
         toast.error(error instanceof Error ? error.message : "Verkäufe konnten nicht geladen werden.");
         return [] as MySale[];
+      }),
+      fetchCreatorAnalytics().catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : "Shop-Statistiken konnten nicht geladen werden.");
+        return [] as CreatorAnalyticsEvent[];
       }),
     ]);
 
@@ -99,6 +107,7 @@ function Dashboard() {
     setOrders((o ?? []) as MyOrder[]);
     setFavorites((favs ?? []) as unknown as FavRow[]);
     setSales(mySales);
+    setCreatorAnalytics(analytics);
     const rev = mySales.reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents, 0);
     setRevenueCents(rev);
     setSalesCount(mySales.reduce((sum, sale) => sum + sale.qty, 0));
@@ -138,11 +147,11 @@ function Dashboard() {
 
   async function toggleListingStatus(id: string, status: string) {
     const next = status === "published" ? "draft" : "published";
-    const { error } = await supabase
-      .from("listings")
-      .update({ status: next, moderation_note: next === "draft" ? "seller_paused" : null })
-      .eq("id", id);
-    if (error) return toast.error(error.message);
+    try {
+      await updateListingStatus({ data: { id, status: next } });
+    } catch (error) {
+      return toast.error(error instanceof Error ? error.message : "Produktstatus konnte nicht geändert werden.");
+    }
     toast.success(next === "published" ? "Listing ist wieder aktiv." : "Listing pausiert.");
     setListings((l) => l.map((x) => (x.id === id ? { ...x, status: next } : x)));
   }
@@ -157,6 +166,45 @@ function Dashboard() {
 
 
   const publishedCount = listings.filter((l) => l.status === "published").length;
+  const analyticsByDay = new Map<string, { shopViews: number; listingViews: number; cartAdds: number }>();
+  const analyticsByListing = new Map<string, { views: number; cartAdds: number }>();
+  for (const event of creatorAnalytics) {
+    const daily = analyticsByDay.get(event.event_date) ?? { shopViews: 0, listingViews: 0, cartAdds: 0 };
+    if (event.event_type === "shop_view") daily.shopViews += event.event_count;
+    if (event.event_type === "listing_view") daily.listingViews += event.event_count;
+    if (event.event_type === "cart_add") daily.cartAdds += event.event_count;
+    analyticsByDay.set(event.event_date, daily);
+
+    if (event.listing_id) {
+      const listing = analyticsByListing.get(event.listing_id) ?? { views: 0, cartAdds: 0 };
+      if (event.event_type === "listing_view") listing.views += event.event_count;
+      if (event.event_type === "cart_add") listing.cartAdds += event.event_count;
+      analyticsByListing.set(event.listing_id, listing);
+    }
+  }
+  const creatorAnalyticsChart: { date: string; shopViews: number; listingViews: number; cartAdds: number }[] = [];
+  for (let daysAgo = 29; daysAgo >= 0; daysAgo--) {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() - daysAgo);
+    const key = date.toISOString().slice(0, 10);
+    const counts = analyticsByDay.get(key);
+    creatorAnalyticsChart.push({
+      date: key.slice(5),
+      shopViews: counts?.shopViews ?? 0,
+      listingViews: counts?.listingViews ?? 0,
+      cartAdds: counts?.cartAdds ?? 0,
+    });
+  }
+  const unitsSoldByListing = new Map<string, number>();
+  for (const sale of sales) {
+    unitsSoldByListing.set(sale.listing_id, (unitsSoldByListing.get(sale.listing_id) ?? 0) + sale.qty);
+  }
+  const bestSellingListing = listings
+    .map((listing) => ({ listing, units: unitsSoldByListing.get(listing.id) ?? 0 }))
+    .sort((a, b) => b.units - a.units)[0];
+  const totalShopViews = creatorAnalyticsChart.reduce((sum, day) => sum + day.shopViews, 0);
+  const totalListingViews = creatorAnalyticsChart.reduce((sum, day) => sum + day.listingViews, 0);
+  const totalCartAdds = creatorAnalyticsChart.reduce((sum, day) => sum + day.cartAdds, 0);
 
   return (
     <div className="page-shell py-10">
@@ -241,6 +289,58 @@ function Dashboard() {
               </LineChart>
             </ResponsiveContainer>
           </div>
+
+          <section className="mt-8 rounded-[2rem] border border-border bg-card p-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-black text-brand-ink">Shop- und Produktinteresse</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Ein Besucher wird je Produkt und Tag einmal gezählt · letzte 30 Tage</p>
+              </div>
+              <p className="text-sm font-bold text-brand-ink">
+                Bestverkauft: {bestSellingListing?.units ? `${bestSellingListing.listing.title} · ${bestSellingListing.units} Stück` : "Noch keine Verkäufe"}
+              </p>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <AnalyticsStat label="Shop-Aufrufe" value={totalShopViews} />
+              <AnalyticsStat label="Produktaufrufe" value={totalListingViews} />
+              <AnalyticsStat label="In den Warenkorb" value={totalCartAdds} />
+              <AnalyticsStat label="Produkt-Likes" value={listings.reduce((sum, listing) => sum + listing.favorites_count, 0)} />
+            </div>
+            <div className="mt-6 h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={creatorAnalyticsChart}>
+                  <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend />
+                  <Line type="monotone" dataKey="shopViews" name="Shop-Aufrufe" stroke="var(--brand)" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="listingViews" name="Produktaufrufe" stroke="var(--color-chart-2)" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="cartAdds" name="Warenkorb" stroke="var(--color-chart-3)" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full min-w-[36rem] text-left text-sm">
+                <thead className="border-b border-border text-xs uppercase text-muted-foreground">
+                  <tr><th className="py-2 pr-3">Produkt</th><th className="px-3 py-2">Aufrufe · 30 T.</th><th className="px-3 py-2">Warenkorb · 30 T.</th><th className="px-3 py-2">Likes</th><th className="py-2 pl-3">Verkauft</th></tr>
+                </thead>
+                <tbody>
+                  {listings.map((listing) => {
+                    const counts = analyticsByListing.get(listing.id);
+                    return (
+                      <tr key={listing.id} className="border-b border-border/70 last:border-0">
+                        <td className="max-w-72 truncate py-2 pr-3 font-semibold text-brand-ink">{listing.title}</td>
+                        <td className="px-3 py-2">{counts?.views ?? 0}</td>
+                        <td className="px-3 py-2">{counts?.cartAdds ?? 0}</td>
+                        <td className="px-3 py-2">{listing.favorites_count}</td>
+                        <td className="py-2 pl-3">{unitsSoldByListing.get(listing.id) ?? 0}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           <section className="mt-8 grid gap-6 lg:grid-cols-2">
             <div className="rounded-[2rem] border border-border bg-card p-6">
@@ -613,21 +713,25 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                 <div className="text-xs text-muted-foreground">{s.qty}× · {(s.unit_price_cents / 100).toFixed(2)} €</div>
                 {s.shipping_cents > 0 && <div className="text-xs text-muted-foreground">Versand: {eur(s.shipping_cents)}</div>}
                 {(() => {
+                  const grossCents = s.unit_price_cents * s.qty;
                   const fee = feeForSale({
                     kind: s.listing_kind === "service" ? "physical" : "digital",
-                    priceCents: s.unit_price_cents,
+                    priceCents: grossCents,
                     salesThisMonth: 0,
                     isPro: s.seller_is_pro,
                   });
+                  const platformFeeCents = s.platform_fee_cents ?? fee.feeCents;
+                  const payoutCents = s.payout_cents ?? grossCents - platformFeeCents;
                   return (
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      Plattformgebühr: <strong className="text-brand-ink">{eur(fee.feeCents * s.qty)}</strong>
-                      {" · "}Auszahlung nach Treuhandfrist: <strong className="text-brand">{eur(fee.payoutCents * s.qty + s.shipping_cents)}</strong>
+                    <div className="mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                      <div>Verkaufspreis: <strong className="text-brand-ink">{eur(grossCents)}</strong></div>
+                      <div>Einbehaltene CreaHQ-Plattformgebühr: <strong className="text-brand-ink">{eur(platformFeeCents)}</strong></div>
+                      <div>Netto-Auszahlungsbetrag: <strong className="text-brand">{eur(payoutCents + s.shipping_cents)}</strong></div>
                     </div>
                   );
                 })()}
                 {(() => { const e = escrowState(s.created_at, s.report?.status === "open"); return (
-                  <div className="mt-1 text-xs font-bold text-brand">{e.state === "held" ? `Vorschau: Frist in ${e.daysLeft} Tag${e.daysLeft === 1 ? "" : "en"} beendet` : e.state === "frozen" ? "Vorschau: wegen Meldung pausiert" : "Vorschau: Frist beendet"}</div>
+                  <div className="mt-1 text-xs font-bold text-brand">{e.state === "held" ? `In 10-Tage-Treuhand bis ${new Date(new Date(s.created_at).getTime() + 10 * 86_400_000).toLocaleDateString("de-DE")} · noch ${e.daysLeft} Tag${e.daysLeft === 1 ? "" : "e"}` : e.state === "frozen" ? "Treuhand pausiert · offene Meldung" : "Auszahlungsbereit · Treuhandfrist abgelaufen"}</div>
                 ); })()}
               </div>
               {s.listing_kind !== "service" ? null : s.shipment ? (
@@ -692,6 +796,15 @@ function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string
     <div className="rounded-2xl border border-border bg-card p-5">
       <div className="flex items-center gap-2 text-brand">{icon}<span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</span></div>
       <div className="mt-2 font-display text-3xl font-black text-brand-ink">{value}</div>
+    </div>
+  );
+}
+
+function AnalyticsStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-2xl bg-surface p-4">
+      <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className="mt-1 font-display text-2xl font-black text-brand-ink">{value.toLocaleString("de-DE")}</div>
     </div>
   );
 }

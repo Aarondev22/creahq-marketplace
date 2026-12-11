@@ -16,6 +16,7 @@ export type ShippingAddress = {
 
 export type MySale = {
   order_item_id: string;
+  listing_id: string;
   order_id: string;
   listing_title: string;
   listing_kind: string;
@@ -67,7 +68,7 @@ export const fetchMySales = createServerFn({ method: "GET" })
 
     const { data: items, error } = await context.supabase
       .from("order_items")
-      .select("id,order_id,unit_price_cents,shipping_cents,qty,created_at,payout_cents,platform_fee_cents,listings(title,kind)")
+      .select("id,listing_id,order_id,unit_price_cents,shipping_cents,qty,created_at,payout_cents,platform_fee_cents,listings(title,kind)")
       .eq("seller_id", context.userId)
       .order("created_at", { ascending: false });
     if (error) throw error;
@@ -108,6 +109,7 @@ export const fetchMySales = createServerFn({ method: "GET" })
         const report = (reports ?? []).find((entry) => entry.target_id === item.order_id);
         return {
           order_item_id: item.id,
+          listing_id: item.listing_id,
           payout_cents: item.payout_cents ?? null,
           platform_fee_cents: item.platform_fee_cents ?? null,
           order_id: item.order_id,

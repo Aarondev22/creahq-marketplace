@@ -2,6 +2,11 @@ export const MIN_FEE_CENTS = 60;
 export const PRO_MIN_FEE_CENTS = 50;
 export type ProductKind = "digital" | "physical";
 
+export function buyerProtectionFeeCents(subtotalCents: number): number {
+  if (!Number.isFinite(subtotalCents) || subtotalCents <= 0) return 0;
+  return Math.round(subtotalCents * 0.032) + 30;
+}
+
 // Standard starts at 17% digital / 12% physical; Pro is one percentage point lower.
 export const FEES = {
   digitalStartPct: 15,

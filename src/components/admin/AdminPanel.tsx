@@ -15,6 +15,7 @@ import {
   ExternalLink,
   LockKeyhole,
   MessageSquare,
+  Clock3,
 } from "lucide-react";
 import {
   listReports,
@@ -50,6 +51,7 @@ const POS_KEY = "creahq.adminPanel.pos";
 export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("reports");
   const [reports, setReports] = useState<AdminReport[]>([]);
+  const [reportState, setReportState] = useState<"open" | "closed">("open");
   const [queue, setQueue] = useState<AdminListing[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [q, setQ] = useState("");
@@ -106,7 +108,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      if (tab === "reports") setReports(await getReports());
+      if (tab === "reports") setReports(await getReports({ data: { state: reportState } }));
       else if (tab === "queue") setQueue(await getQueue());
       else if (tab === "products") setProducts(await getAll({ data: { q: dpq, filter: pf } }));
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
@@ -117,7 +119,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       setLoadedOnce(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, dpq, pf, submittedQ]);
+  }, [tab, dpq, pf, submittedQ, reportState]);
 
   useEffect(() => {
     if (open) void load();
@@ -211,7 +213,20 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
         ) : tab === "ai" ? (
           <AiConsoleTab />
         ) : tab === "reports" ? (
-          reports.length === 0 ? (
+          <>
+          <div className="mb-3 flex gap-2">
+            {([["open", "Offene Meldungen"], ["closed", "Erledigte Meldungen"]] as const).map(([state, label]) => (
+              <button
+                key={state}
+                type="button"
+                onClick={() => setReportState(state)}
+                className={`min-h-10 rounded-full px-4 text-xs font-bold ${reportState === state ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {reports.length === 0 ? (
             <Empty text="Keine Meldungen – alles ruhig." />
           ) : (
             <ul className="space-y-2">
@@ -243,7 +258,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                           }
                           onClick={async () => {
                             await doModerate({ data: { id: r.target_id, moderation_status: "rejected" } });
-                            toast.success("Produkt gesperrt");
+                            await doResolve({ data: { id: r.id, status: "resolved", adminNote: "Produkt aufgrund der Meldung gesperrt." } });
+                            toast.success("Produkt gesperrt und Meldung erledigt.");
                             void load();
                           }}
                         />
@@ -268,7 +284,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                           }
                           onClick={async () => {
                             await doBan({ data: { userId: r.target_id, ban: true } });
-                            toast.success("Nutzer gesperrt");
+                            await doResolve({ data: { id: r.id, status: "resolved", adminNote: "Nutzer aufgrund der Meldung dauerhaft gesperrt." } });
+                            toast.success("Nutzer gesperrt und Meldung erledigt.");
                             void load();
                           }}
                         />
@@ -284,7 +301,48 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                     )}
                   </div>
                   {r.status === "open" && (
-                    <div className="mt-2 flex gap-2">
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {r.target_user_id && (
+                        <details className="relative">
+                          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100">
+                            <Clock3 className="h-3.5 w-3.5" /> Pausieren
+                          </summary>
+                          <div className="absolute left-0 top-full z-10 mt-1 flex min-w-52 flex-col gap-1 rounded-2xl border border-border bg-card p-2 shadow-xl">
+                            {([
+                              [1, "1 Stunde pausieren"],
+                              [24, "24 Stunden (1 Tag) pausieren"],
+                              [168, "7 Tage pausieren"],
+                            ] as const).map(([hours, label]) => (
+                              <button
+                                key={hours}
+                                type="button"
+                                className="rounded-xl px-3 py-2 text-left text-xs font-semibold text-brand-ink hover:bg-brand-soft"
+                                onClick={async (event) => {
+                                  await doPause({ data: { userId: r.target_user_id!, hours } });
+                                  await doResolve({ data: { id: r.id, status: "resolved", adminNote: `Nutzer für ${hours} Stunde${hours === 1 ? "" : "n"} pausiert.` } });
+                                  toast.success("Nutzer pausiert und Meldung erledigt.");
+                                  void load();
+                                  event.currentTarget.closest("details")?.removeAttribute("open");
+                                }}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              className="rounded-xl px-3 py-2 text-left text-xs font-bold text-red-700 hover:bg-red-50"
+                              onClick={async () => {
+                                await doBan({ data: { userId: r.target_user_id!, ban: true } });
+                                await doResolve({ data: { id: r.id, status: "resolved", adminNote: "Nutzer dauerhaft aufgrund der Meldung gesperrt." } });
+                                toast.success("Nutzer dauerhaft gesperrt und Meldung erledigt.");
+                                void load();
+                              }}
+                            >
+                              Dauerhaft sperren
+                            </button>
+                          </div>
+                        </details>
+                      )}
                       <Action
                         label="Erledigt"
                         onClick={async () => {
@@ -295,10 +353,10 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       />
                       <Action
                         variant="ghost"
-                        label="Verwerfen"
+                        label="Unschuldig (Abweisen)"
                         onClick={async () => {
                           await doResolve({ data: { id: r.id, status: "dismissed" } });
-                          toast.success("Meldung verworfen");
+                          toast.success("Meldung als unbegründet geschlossen.");
                           void load();
                         }}
                       />
@@ -308,6 +366,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               ))}
             </ul>
           )
+          }
+          </>
         ) : tab === "queue" ? (
           queue.length === 0 ? (
             <Empty text="Keine Produkte in der Warteschlange." />

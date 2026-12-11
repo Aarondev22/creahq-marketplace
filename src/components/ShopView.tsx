@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Store, Sparkles, Star, MessageCircle, Truck, Crown, BadgeCheck, Palette } from "lucide-react";
 import { motion } from "motion/react";
@@ -9,6 +9,7 @@ import { ShopScene, ShopMarquee, ShopBadges, FxCard, accentStyle } from "@/compo
 import type { fetchShopByHandle } from "@/lib/listings.functions";
 import { ListingGridCard } from "@/components/ListingGridCard";
 import { ReportButton } from "@/components/ReportButton";
+import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 
 function Stars({ value }: { value: number }) {
   return (
@@ -39,6 +40,12 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
   const isPro = !!profile.is_pro;
   const theme = parseTheme(profile.shop_theme, isPro);
   const badges = parseBadges(profile.shop_badges, isPro);
+
+  useEffect(() => {
+    void recordCreatorAnalytics("shop_view", profile.id).catch((error: unknown) => {
+      console.warn("Shop-Aufruf konnte nicht erfasst werden.", error);
+    });
+  }, [profile.id]);
 
   const listingsBlock = (
     <section key="listings">
