@@ -147,10 +147,14 @@ export async function markConversationRead(conversationId: string): Promise<void
     throw new Error("Ungültige Chat-ID.");
   }
 
-  const { error } = await supabase.rpc("mark_conversation_read", {
-    p_conversation_id: conversationId,
-  });
-  if (error) throw new Error(error.message);
+  try {
+    const { error } = await supabase.rpc("mark_conversation_read", {
+      p_conversation_id: conversationId,
+    });
+    if (error) console.warn("markConversationRead skipped", error);
+  } catch (error) {
+    console.warn("markConversationRead skipped", error);
+  }
 }
 
 export async function fetchMessages(conversationId: string): Promise<ChatMessage[]> {

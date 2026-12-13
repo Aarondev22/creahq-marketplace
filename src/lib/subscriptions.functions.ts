@@ -176,25 +176,33 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
 export const fetchMyListingSubscriptions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<BuyerListingSubscription[]> => {
-    const { data, error } = await context.supabase
-      .from("listing_subscriptions")
-      .select("id,listing_id,unit_price_cents,buyer_protection_cents,status,current_period_end,cancel_at_period_end,listings(title)")
-      .eq("buyer_id", context.userId)
-      .order("created_at", { ascending: false });
-    if (error) throw new Error("Deine Abos konnten nicht geladen werden.");
-    return (data ?? []).map((subscription) => {
-      const listing = subscription.listings as unknown as { title: string } | null;
-      return {
-        id: subscription.id,
-        listing_id: subscription.listing_id,
-        listing_title: listing?.title ?? "Produkt",
-        unit_price_cents: subscription.unit_price_cents,
-        buyer_protection_cents: subscription.buyer_protection_cents,
-        status: subscription.status,
-        current_period_end: subscription.current_period_end,
-        cancel_at_period_end: subscription.cancel_at_period_end,
-      };
-    });
+    try {
+      const { data, error } = await context.supabase
+        .from("listing_subscriptions")
+        .select("id,listing_id,unit_price_cents,buyer_protection_cents,status,current_period_end,cancel_at_period_end,listings(title)")
+        .eq("buyer_id", context.userId)
+        .order("created_at", { ascending: false });
+      if (error) {
+        console.warn("listing_subscriptions query failed; returning an empty subscription list.", error);
+        return [];
+      }
+      return (data ?? []).map((subscription) => {
+        const listing = subscription.listings as unknown as { title: string } | null;
+        return {
+          id: subscription.id,
+          listing_id: subscription.listing_id,
+          listing_title: listing?.title ?? "Produkt",
+          unit_price_cents: subscription.unit_price_cents,
+          buyer_protection_cents: subscription.buyer_protection_cents,
+          status: subscription.status,
+          current_period_end: subscription.current_period_end,
+          cancel_at_period_end: subscription.cancel_at_period_end,
+        };
+      });
+    } catch (error) {
+      console.warn("listing_subscriptions query failed; returning an empty subscription list.", error);
+      return [];
+    }
   });
 
 export const cancelListingSubscription = createServerFn({ method: "POST" })

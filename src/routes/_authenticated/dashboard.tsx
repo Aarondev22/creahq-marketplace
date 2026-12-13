@@ -101,11 +101,11 @@ function Dashboard() {
         return [] as MySale[];
       }),
       fetchCreatorAnalytics().catch((error: unknown) => {
-        toast.error(error instanceof Error ? error.message : "Shop-Statistiken konnten nicht geladen werden.");
+        console.warn("Creator analytics unavailable; showing the empty state.", error);
         return [] as CreatorAnalyticsEvent[];
       }),
       fetchMyListingSubscriptions().catch((error: unknown) => {
-        toast.error(error instanceof Error ? error.message : "Deine Abos konnten nicht geladen werden.");
+        console.warn("Listing subscriptions unavailable; showing the empty state.", error);
         return [] as BuyerListingSubscription[];
       }),
     ]);
@@ -469,9 +469,11 @@ function Dashboard() {
               )}
             </div>
           </section>
-          {subscriptions.length > 0 && (
-            <section className="mt-8 rounded-[2rem] border border-border bg-card p-6">
-              <h2 className="font-display text-xl font-black text-brand-ink">Meine Monatsabos</h2>
+          <section className="mt-8 rounded-[2rem] border border-border bg-card p-6">
+            <h2 className="font-display text-xl font-black text-brand-ink">Meine Monatsabos</h2>
+            {subscriptions.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">Keine aktiven Abos.</p>
+            ) : (
               <ul className="mt-4 space-y-3">
                 {subscriptions.map((subscription) => {
                   const periodEnd = subscription.current_period_end
@@ -510,8 +512,8 @@ function Dashboard() {
                   );
                 })}
               </ul>
-            </section>
-          )}
+            )}
+          </section>
         </>
       )}
 
