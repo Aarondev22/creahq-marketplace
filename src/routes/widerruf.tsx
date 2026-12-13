@@ -27,8 +27,9 @@ export const Route = createFileRoute("/widerruf")({
       </p>
       <p>
         Um das Widerrufsrecht auszuüben, musst du den Verkäufer mit einer eindeutigen Erklärung über
-        deinen Entschluss informieren. Die Kontaktdaten des Verkäufers findest du in den Angebots-
-        und Bestellinformationen. Zur Fristwahrung genügt die rechtzeitige Absendung der Erklärung.
+        deinen Entschluss informieren. Die Kontaktdaten findest du auf der Produktseite und in
+        deiner Bestellbestätigung. CreaHQ ist die Plattform und nicht automatisch dein Vertragspartner.
+        Zur Fristwahrung genügt die rechtzeitige Absendung der Erklärung.
       </p>
       <h2>Vorzeitiges Erlöschen bei digitalen Inhalten</h2>
       <p>
@@ -48,13 +49,18 @@ export const Route = createFileRoute("/widerruf")({
       </p>
       <h2>Muster-Widerrufsformular</h2>
       <p>
-        Wenn du den Vertrag widerrufen willst, kannst du dieses Formular verwenden und an den
-        jeweiligen Verkäufer senden:
+        Wenn du den Vertrag widerrufen möchtest, kannst du dieses Formular ausfüllen und an den
+        Verkäufer senden, bei dem du bestellt hast. Es ist nicht an CreaHQ zu senden.
       </p>
       <div className="rounded-2xl border border-border bg-card p-5">
         <p>
-          An Aaron Petermeier – CreaHQ, Falkenberg 6, 89284 Pfaffenhofen an der Roth, Deutschland,
-          E-Mail: supportcreahq@gmail.com.
+          An den jeweiligen Verkäufer:
+          <br />
+          Name/Firma:
+          <br />
+          Anschrift:
+          <br />
+          E-Mail:
         </p>
         <p className="mt-3">
           Hiermit widerrufe(n) ich/wir (*) den von mir/uns (*) abgeschlossenen Vertrag über den Kauf

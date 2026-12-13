@@ -97,7 +97,7 @@ function Dashboard() {
       supabase.from("orders").select("id,total_cents,shipping_cents,status,created_at").eq("buyer_id", u.user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
       fetchMySales().catch((error: unknown) => {
-        toast.error(error instanceof Error ? error.message : "Verkäufe konnten nicht geladen werden.");
+        console.warn("Creator sales unavailable; showing the empty state.", error);
         return [] as MySale[];
       }),
       fetchCreatorAnalytics().catch((error: unknown) => {
@@ -532,15 +532,21 @@ function Dashboard() {
                       <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{(l.price_cents / 100).toFixed(2)} €</span>
                     </div>
                     <p className="mt-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                      {l.status === "published" ? "Aktiv" : l.status === "draft" ? "Pausiert" : l.status}
+                      {l.status === "published" ? "Aktiv" : l.status === "draft" ? "Nicht öffentlich" : l.status}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Link to="/verkaufen/neu" search={{ edit: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand">
                         <Pencil className="h-4 w-4" /> Bearbeiten
                       </Link>
-                      <Link to="/listing/$id" params={{ id: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-brand hover:text-primary-foreground">
-                        <Eye className="h-4 w-4" /> Ansehen
-                      </Link>
+                      {l.status === "published" ? (
+                        <Link to="/listing/$id" params={{ id: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-brand hover:text-primary-foreground">
+                          <Eye className="h-4 w-4" /> Ansehen
+                        </Link>
+                      ) : (
+                        <span className="inline-flex min-h-11 items-center gap-1 rounded-full bg-surface px-4 py-2 text-xs font-semibold text-muted-foreground">
+                          <Eye className="h-4 w-4" /> Nicht veröffentlicht
+                        </span>
+                      )}
                       <button onClick={() => toggleListingStatus(l.id, l.status)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand">
                         {l.status === "published" ? <><Pause className="h-4 w-4" /> Pausieren</> : <><Play className="h-4 w-4" /> Aktivieren</>}
                       </button>

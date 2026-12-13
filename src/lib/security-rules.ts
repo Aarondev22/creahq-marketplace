@@ -14,6 +14,10 @@ export function isReservedSystemName(value: string) {
 
 export const RESERVED_SYSTEM_NAME_ERROR = "Dieser Name ist für das CreaHQ-System reserviert.";
 
+export function canUseReservedSystemNames(roles: readonly string[]) {
+  return roles.includes("founder") || roles.includes("admin");
+}
+
 export function validateOfferAction(action: unknown): "accept" | "decline" | "withdraw" {
   if (action !== "accept" && action !== "decline" && action !== "withdraw") throw new Error("Ungültige Angebotsaktion.");
   return action;

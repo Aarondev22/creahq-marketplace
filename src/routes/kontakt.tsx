@@ -54,7 +54,7 @@ function ContactPage() {
         </form>
       )}
       <p className="mt-8 text-sm text-muted-foreground">
-        Oder direkt per E-Mail: <a href="mailto:hello@creahq.app">hello@creahq.app</a>
+        Oder direkt per E-Mail: <a href="mailto:supportcreahq@gmail.com">supportcreahq@gmail.com</a>
       </p>
     </PageShell>
   );

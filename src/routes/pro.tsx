@@ -26,6 +26,7 @@ const plans = [
       "Bis zu 20 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 40",
       "Bis zu 5 neue Produkte pro Kalendertag",
       "Dateien bis 100 MB pro Upload",
+      "Fünf Verkaufsstufen bis zur Mindestprovision von 10 %",
       "Bis zu 8 Produktbilder",
       "Schaufenster mit Profilbild, Banner, Bio und Produkten",
       "Kein HTML/CSS-Editor und keine Bausteine",
@@ -50,7 +51,7 @@ const plans = [
       "10 Animationen",
       "Bis zu 5 exklusive Shop-Badges",
       "Goldenes Pro-Badge am Shop",
-      "Monatliche Rabattstaffel: −1 Prozentpunkt je 25 Verkäufe, maximal −4 Prozentpunkte",
+      "Fünf Verkaufsstufen: −1 Prozentpunkt je 25 Verkäufe bis zur Mindestprovision von 5 %",
     ],
     pro: true,
   },
@@ -95,10 +96,10 @@ function ProPage() {
               </ul>
               {plan.pro && (
                 <div className="mt-8">
-                  <Link to="/redeem" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground transition hover:opacity-90">
-                    Jetzt Pro aktivieren
+                  <Link to="/redeem" className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground transition hover:bg-brand/90">
+                    Aktionscode einlösen
                   </Link>
-                  <p className="mt-3 text-center text-xs text-muted-foreground">Zahlungsanbindung im Beta-Modus. Tester können Pro über einen Aktionscode aktivieren.</p>
+                  <p className="mt-3 text-center text-xs text-muted-foreground">Die direkte Pro-Zahlung ist wegen Wartungsarbeiten vorübergehend nicht verfügbar. Vorhandene Aktionscodes kannst du weiterhin einlösen.</p>
                 </div>
               )}
             </article>

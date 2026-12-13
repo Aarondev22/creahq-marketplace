@@ -24,8 +24,8 @@ function FeesPage() {
   return (
     <PageShell
       eyebrow="Gebühren"
-      title="Fair pro Verkauf. Nix monatlich."
-      lead="Du zahlst keine Grundgebühr. Stattdessen nehmen wir nur eine kleine Provision wenn du verkaufst — und die wird mit jedem Monat besser."
+      title="Transparente Gebühren. Keine Grundgebühr."
+      lead="Der Free-Tarif hat keine monatliche Grundgebühr. Bei Verkäufen wird eine transparente Provision berechnet, die mit deinen bezahlten Verkäufen im Monat sinkt."
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-3xl border border-brand/30 bg-brand-soft/50 p-6">
@@ -42,7 +42,7 @@ function FeesPage() {
 
       <h2>So sinkt deine Gebühr</h2>
       <p>
-        Alle <strong>{FEES.tierSize} abgeschlossenen Verkäufe</strong> sinkt die Provision um <strong>{FEES.reductionPerTier} Prozentpunkt</strong>. Bis zu fünf Stufen sind möglich. Free fällt auf höchstens 10 %, Pro auf höchstens 5 %. Am 1. jedes Monats startet die Zählung neu.
+        Mit jeweils <strong>{FEES.tierSize} bezahlten Verkäufen</strong> sinkt die Provision um <strong>{FEES.reductionPerTier} Prozentpunkt</strong>. Es gibt bis zu fünf Stufen. Free fällt auf mindestens 10 %, Pro auf mindestens 5 %. Am ersten Tag jedes Monats beginnt die Zählung neu.
       </p>
 
       <div className="not-prose rounded-3xl border border-border bg-card p-5">
@@ -75,7 +75,7 @@ function FeesPage() {
         </div>
       </div>
 
-      <h2>Beispiel: digitaler Shop, voll im Flow</h2>
+      <h2>Beispielstaffeln für digitale Produkte</h2>
       <ul>
         <li>Free: 0–24 Verkäufe 15 %, 25–49 14 %, 50–74 13 %, 75–99 12 %, 100–124 11 %, ab 125 10 % plus 0,40 €.</li>
         <li>Pro: 0–24 Verkäufe 10 %, 25–49 9 %, 50–74 8 %, 75–99 7 %, 100–124 6 %, ab 125 5 % plus 0,30 €.</li>
@@ -84,14 +84,14 @@ function FeesPage() {
         <li>Am 1. des nächsten Monats startet die Staffel wieder bei 0 Verkäufen.</li>
       </ul>
 
-      <h2>Was sonst noch?</h2>
+      <h2>Weitere Kosten</h2>
       <ul>
         <li>Die feste Gebühr und die Prozentprovision werden pro Verkauf gemeinsam berechnet.</li>
         <li>Keine CreaHQ-Setup- oder Listinggebühr für den Standard-Shop.</li>
       </ul>
 
       <div className="not-prose mt-10 flex flex-wrap items-center gap-3">
-        <Link to="/auth" search={{ mode: "signin" as const }} className="group inline-flex items-center gap-2 rounded-full bg-brand-ink px-6 py-3 text-sm font-bold text-primary-foreground transition-transform hover:scale-105">
+        <Link to="/auth" search={{ mode: "signin" as const }} className="group inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground transition-colors hover:bg-brand/90">
           <Store className="h-4 w-4" /> Shop kostenlos eröffnen
           <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
         </Link>

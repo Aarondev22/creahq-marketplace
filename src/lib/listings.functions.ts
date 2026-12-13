@@ -18,6 +18,26 @@ function serverPublic() {
     } },
   });
 }
+
+async function fetchPublicShopImprint(supa: ReturnType<typeof serverPublic>, profileId: string) {
+  const { data, error } = await supa
+    .from("profiles")
+    .select("shop_imprint")
+    .eq("id", profileId)
+    .maybeSingle();
+  if (error) {
+    console.warn("Shop legal details are unavailable.", error);
+    return null;
+  }
+  return data?.shop_imprint ?? null;
+}
+
+function isMissingListingPricingColumn(error: { code?: string; message?: string }) {
+  const message = (error.message ?? "").toLowerCase();
+  return (error.code === "42703" || error.code === "PGRST204") &&
+    (message.includes("price_model") || message.includes("billing_interval"));
+}
+
 export const fetchMarketplaceSettings = createServerFn({ method: "GET" }).handler(async () => {
   const { data, error } = await serverPublic().from("platform_settings").select("physical_enabled").eq("id", 1).maybeSingle();
   if (error) throw new Error("Verkaufsfreigabe konnte nicht geladen werden.");
@@ -571,25 +591,52 @@ export type ListingDetail = ListingCard & {
 };
 
 const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock`;
+const DETAIL_COLS_WITHOUT_PRICING = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock`;
 
 export const fetchListingById = createServerFn({ method: "GET" })
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data }): Promise<ListingDetail | null> => {
     const supa = serverPublic();
-    const { data: row } = await supa
+    const result = await supa
       .from("listings")
       .select(DETAIL_COLS)
       .eq("id", data.id)
       .eq("status", "published").eq("moderation_status", "approved")
       .maybeSingle();
+    let row = result.data;
+    if (result.error) {
+      if (!isMissingListingPricingColumn(result.error)) {
+        console.error("fetchListingById query failed.", result.error);
+        throw new Error("Produkt konnte nicht geladen werden.");
+      }
+      console.warn("Listing pricing columns are unavailable; using legacy defaults.", result.error);
+      const legacy = await supa
+        .from("listings")
+        .select(DETAIL_COLS_WITHOUT_PRICING)
+        .eq("id", data.id)
+        .eq("status", "published").eq("moderation_status", "approved")
+        .maybeSingle();
+      if (legacy.error) {
+        console.error("fetchListingById legacy query failed.", legacy.error);
+        throw new Error("Produkt konnte nicht geladen werden.");
+      }
+      row = legacy.data
+        ? { ...legacy.data, price_model: "fixed", billing_interval: "one_time" }
+        : null;
+    }
     if (!row) return null;
-    const { data: seller } = await supa
+    const { data: seller, error: sellerError } = await supa
       .from("profiles")
-      .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_imprint")
+      .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme")
       .eq("id", row.seller_id)
       .maybeSingle();
+    if (sellerError) console.warn("Listing seller profile is unavailable.", sellerError);
     const activeSeller = seller
-      ? { ...seller, is_pro: isProActive(seller.is_pro, seller.pro_expires_at) }
+      ? {
+          ...seller,
+          is_pro: isProActive(seller.is_pro, seller.pro_expires_at),
+          shop_imprint: await fetchPublicShopImprint(supa, seller.id),
+        }
       : null;
     return { ...(row as unknown as Omit<ListingDetail, "seller">), seller: activeSeller };
   });
@@ -643,45 +690,53 @@ export const fetchShopByHandle = createServerFn({ method: "GET" })
   .inputValidator((d: { handle: string }) => ({ handle: String(d.handle) }))
   .handler(async ({ data }) => {
     const supa = serverPublic();
-    const cols = "id,handle,display_name,bio,avatar_url,theme_color,banner_url,shop_sections,highlight_listing_id,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_shipping_default,shop_imprint";
+    const cols = "id,handle,display_name,bio,avatar_url,theme_color,banner_url,shop_sections,highlight_listing_id,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_shipping_default";
     const h = decodeURIComponent(data.handle).trim().replace(/^@/, "").toLowerCase().slice(0, 64);
     const safe = h.replace(/[^a-z0-9-]/gi, "");
-    let { data: profile } = await supa.from("profiles").select(cols).ilike("handle", h).maybeSingle();
+    const handleResult = await supa.from("profiles").select(cols).ilike("handle", h).maybeSingle();
+    if (handleResult.error) throw new Error("Shop konnte nicht geladen werden.");
+    let profile = handleResult.data;
     if (!profile && /^[0-9a-f-]{36}$/i.test(h)) {
-      ({ data: profile } = await supa.from("profiles").select(cols).eq("id", h).maybeSingle());
+      const idResult = await supa.from("profiles").select(cols).eq("id", h).maybeSingle();
+      if (idResult.error) throw new Error("Shop konnte nicht geladen werden.");
+      profile = idResult.data;
     }
     if (!profile && safe) {
-      const { data: nameMatch } = await supa
+      const nameResult = await supa
         .from("profiles")
         .select(cols)
         .ilike("display_name", `%${safe}%`)
         .limit(1)
         .maybeSingle();
-      profile = nameMatch;
+      if (nameResult.error) throw new Error("Shop konnte nicht geladen werden.");
+      profile = nameResult.data;
     }
     if (!profile && safe) {
-      const { data: handleMatch } = await supa
+      const handleMatchResult = await supa
         .from("profiles")
         .select(cols)
         .ilike("handle", `${safe}-%`)
         .limit(1)
         .maybeSingle();
-      profile = handleMatch;
+      if (handleMatchResult.error) throw new Error("Shop konnte nicht geladen werden.");
+      profile = handleMatchResult.data;
     }
     if (!profile) return null;
-    const { data: listings } = await supa
+    const { data: listings, error: listingsError } = await supa
       .from("listings")
       .select(SAFE_COLS)
       .eq("seller_id", profile.id)
       .eq("status", "published").eq("moderation_status", "approved")
       .order("created_at", { ascending: false });
+    if (listingsError) throw new Error("Produkte dieses Shops konnten nicht geladen werden.");
 
     const { data: reviews } = await supa.from("reviews").select("rating").eq("seller_id", profile.id);
+    const shopImprint = await fetchPublicShopImprint(supa, profile.id);
     const count = reviews?.length ?? 0;
     const avg = count > 0 ? Math.round(((reviews ?? []).reduce((a, r) => a + (r.rating ?? 0), 0) / count) * 10) / 10 : 0;
 
     return {
-      profile: { ...profile, is_pro: isProActive(profile.is_pro, profile.pro_expires_at) },
+      profile: { ...profile, is_pro: isProActive(profile.is_pro, profile.pro_expires_at), shop_imprint: shopImprint },
       listings: (listings ?? []) as ListingCard[],
       rating: { avg, count },
     };

@@ -176,7 +176,7 @@ export function FlagLangDoodle({ onClose }: { onClose: () => void }) {
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 sm:px-6">
         <p className="max-w-3xl text-xs text-muted-foreground">
-          Die automatische Flaggen-Erkennung ist vorübergehend deaktiviert. Deine Sprache kannst du über „Schließen“ manuell auswählen.
+          Die automatische Spracherkennung ist wegen Wartungsarbeiten deaktiviert. Deine Sprache kannst du weiterhin manuell auswählen.
         </p>
         <button
           type="button"

@@ -11,13 +11,13 @@ const topics = [
   { id: "sellers", label: "Für Verkäufer", questions: [
     ["Was kostet mein Shop?", "Free: 15 % plus 0,40 € (mindestens 0,60 €). Pro: 10 % plus 0,30 € (mindestens 0,50 €) und 4,99 € monatlich. Kostenpflichtige Produkte kosten mindestens 1,00 €; Gratis-Downloads sind ab 0,00 € möglich. Alle 25 Verkäufe sinkt die Provision um einen Prozentpunkt, höchstens fünf Stufen – bis zu 10 % (Free) bzw. 5 % (Pro)."],
     ["Muss ich meinen Shop programmieren?", "Nein. Dein Shop hat bereits eine Standarddarstellung. Optional kannst du ihn im Shop-Studio mit HTML und CSS gestalten. Suche und Produktseiten bleiben einheitlich."],
-    ["Was bietet Pro für 4,99 € im Monat?", "Pro ergänzt den visuellen Baustein-Baukasten, die Code-Option, fünf Designvorlagen, zehn Animationen, bis zu fünf Badges und Pro Spotlight. Der bezahlte Abo-Abschluss ist noch nicht verfügbar."],
+    ["Was bietet Pro für 4,99 € im Monat?", "Pro ergänzt den visuellen Baustein-Baukasten, die Code-Option, fünf Designvorlagen, zehn Animationen, bis zu fünf Badges und Pro Spotlight. Der bezahlte Abo-Abschluss ist wegen Wartungsarbeiten vorübergehend nicht verfügbar."],
   ]},
   { id: "safety", label: "Sicherheit & Auszahlung", questions: [
     ["Sind alle Dateien und Bilder garantiert sicher?", "Nein. Technische Prüfungen und Meldungen können Risiken reduzieren, aber Schadsoftware oder Fälschungen nicht vollständig ausschließen. Öffne keine verdächtigen Dateien und melde auffällige Angebote."],
     ["Was bedeutet der Echtheitsnachweis?", "Verkäufer können ein Foto ihres Werks mit einem handgeschriebenen Zettel einreichen. Das Team prüft den Nachweis. Ein geprüftes Foto ist keine Garantie für Echtheit oder eine umfassende Produktprüfung."],
     ["Wofür ist die 10-Tage-Haltefrist gedacht?", "Vorgesehen ist, Verkaufserlöse vor der Auszahlung zehn Tage zurückzuhalten; bei offenen Reklamationen kann die Auszahlung pausieren. Die tatsächliche Zahlungsabwicklung muss vor dem Verkaufsstart eingerichtet werden. Das ist keine Garantie eines rechtlichen Treuhandkontos."],
-    ["Entscheidet eine KI automatisch über Beschwerden?", "Eine vollständige automatische KI-Fallentscheidung ist derzeit nicht verfügbar. Kontaktiere zuerst den Verkäufer und reiche nachvollziehbare Belege ein. Gesetzliche Ansprüche werden durch eine technische Prüfung nicht ersetzt."],
+    ["Entscheidet eine KI automatisch über Beschwerden?", "Die automatische Fallentscheidung ist wegen Wartungsarbeiten derzeit nicht verfügbar. Kontaktiere zuerst den Verkäufer und reiche nachvollziehbare Belege ein. Gesetzliche Ansprüche werden durch eine technische Prüfung nicht ersetzt."],
   ]},
 ];
 
