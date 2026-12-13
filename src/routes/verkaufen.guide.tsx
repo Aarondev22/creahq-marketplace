@@ -1,15 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Banknote, Check, Download, FileCheck2, MessageSquare, Scale, ShieldCheck, Sparkles } from "lucide-react";
 import { PageShell } from "@/components/PageShell";
-import { Instagram, Music2, Camera, Package, Truck, Banknote, ShieldCheck, MessageSquare, Sparkles, Scale, Clock } from "lucide-react";
-import { FEES, feeForSale } from "@/lib/fees";
+import { FEES } from "@/lib/fees";
 
 export const Route = createFileRoute("/verkaufen/guide")({
   head: () => ({
     meta: [
       { title: "Verkäufer-Guide — CreaHQ" },
-      { name: "description", content: "Alles, was du als digitaler Verkäufer auf CreaHQ wissen musst: Marketing, Downloads, Gebühren und Streitfälle." },
+      { name: "description", content: "Praktische Hinweise zu digitalen Listings, Shop-Angaben, Gebühren und Verkäufen auf CreaHQ." },
       { property: "og:title", content: "Verkäufer-Guide — CreaHQ" },
-      { property: "og:description", content: "Marketing, digitale Downloads, Gebühren und Streitfälle auf einen Blick." },
+      { property: "og:description", content: "Digitale Listings, Shop-Angaben und Gebühren verständlich erklärt." },
     ],
   }),
   component: GuidePage,
@@ -19,162 +19,119 @@ function GuidePage() {
   return (
     <PageShell
       eyebrow="Verkäufer-Guide"
-      title="So holst du das Beste aus deinem Shop."
-      lead="Marketing, Downloads, Gebühren und digitale Verkaufstipps. Lies einmal durch — und du bist startklar."
+      title="Dein digitaler Shop, Schritt für Schritt."
+      lead="Die wichtigsten Punkte, um ein Produkt verständlich einzustellen, Käufer gut zu informieren und deinen Verkauf im Blick zu behalten."
     >
-      <div className="space-y-12">
-        <Block icon={<Sparkles className="h-6 w-6" />} title="1. Marketing — Social Media bringt Käufer">
-          <p className="text-muted-foreground">CreaHQ pusht dich auf der Startseite, aber der größte Hebel bleibt dein eigenes Publikum. Pro Plattform unsere Best Practices:</p>
-          <div className="mt-5 grid gap-4 md:grid-cols-3">
-            <Card icon={<Instagram className="h-5 w-5" />} title="Instagram & TikTok">
-              <ul className="space-y-1.5 text-sm text-muted-foreground">
-                <li>3–5 Reels/Woche, Behind-the-Scenes deines Werks</li>
-                <li>Hashtags: <code className="text-brand">#creahq</code>, <code className="text-brand">#handmade</code>, dein Genre</li>
-                <li>Verlinke dein Shop-Profil: <code className="text-brand">creahq.app/shop/dein-handle</code></li>
-                <li>Beste Zeit: 18–21 Uhr werktags</li>
-              </ul>
-            </Card>
-            <Card icon={<Camera className="h-5 w-5" />} title="Pinterest">
-              <ul className="space-y-1.5 text-sm text-muted-foreground">
-                <li>Pin pro Listing mit hoher Auflösung (1000×1500)</li>
-                <li>Beschreibung mit Suchbegriffen, nicht Hashtags</li>
-                <li>Boards thematisch: "Wohnzimmer-Prints", "Geschenkideen"</li>
-                <li>Langer Tail — Pins bringen 6–12 Monate Traffic</li>
-              </ul>
-            </Card>
-            <Card icon={<Music2 className="h-5 w-5" />} title="YouTube Shorts">
-              <ul className="space-y-1.5 text-sm text-muted-foreground">
-                <li>Speed-Up vom Produktionsprozess (30–60 Sek.)</li>
-                <li>Beschreibung mit Shop-Link &amp; 3 Keywords</li>
-                <li>Kommentare beantworten = Reichweite</li>
-                <li>1–2 Shorts/Woche reichen für Sichtbarkeit</li>
-              </ul>
-            </Card>
-          </div>
-          <div className="mt-5 rounded-2xl border border-dashed border-brand/40 bg-brand-soft/30 p-4 text-sm">
-            <strong className="text-brand-ink">UTM-Tipp:</strong> Hänge an deine Shop-URL <code className="text-brand">?utm_source=instagram</code> — du siehst dann im Dashboard, woher Besucher kommen.
-          </div>
-        </Block>
+      <div className="not-prose mb-8 grid gap-3 sm:grid-cols-3">
+        <QuickLink to="/gebuehren" icon={<Banknote className="h-5 w-5" />} label="Gebühren verstehen" />
+        <QuickLink to="/hilfe" icon={<MessageSquare className="h-5 w-5" />} label="Häufige Fragen" />
+        <QuickLink to="/kontakt" icon={<ShieldCheck className="h-5 w-5" />} label="Hilfe erhalten" />
+      </div>
 
-        <Block icon={<Scale className="h-6 w-6" />} title="6. Rechtliches — was du einhalten musst">
-          <p className="text-muted-foreground">
-            Als Verkäufer bist du gewerblich unterwegs — auch wenn du klein anfängst. Halt dich an ein paar Basics, dann bleibt der Shop sauber:
-          </p>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <Card icon={<ShieldCheck className="h-5 w-5" />} title="Impressum &amp; Kontakt">
-              <p className="text-sm text-muted-foreground">Pflicht in DE/AT/CH: vollständiger Name, Adresse, E-Mail. Bei Gewerbe zusätzlich USt-IdNr. und Handelsregister. CreaHQ verlinkt dein Impressum automatisch im Shop.</p>
-            </Card>
-            <Card icon={<Banknote className="h-5 w-5" />} title="Steuern &amp; Rechnungen">
-              <p className="text-sm text-muted-foreground">Kleinunternehmer? Vermerk „Kein Ausweis der Umsatzsteuer gemäß §19 UStG" auf jede Rechnung. Sonst gilt der Regelsteuersatz. CreaHQ liefert Rechnungs-PDFs für Käufer und dich.</p>
-            </Card>
-            <Card icon={<Package className="h-5 w-5" />} title="Widerruf &amp; Rückgabe">
-              <p className="text-sm text-muted-foreground">Verbraucher haben 14 Tage Widerrufsrecht. Digitale Downloads &amp; personalisierte Produkte können ausgeschlossen werden — musst du im Listing klar sagen.</p>
-            </Card>
-            <Card icon={<Sparkles className="h-5 w-5" />} title="Urheberrecht &amp; Marken">
-              <p className="text-sm text-muted-foreground">Verkauf nur, was du selbst erstellt hast oder wofür du klare Lizenzen hast. Keine Charaktere von Disney, Nintendo &amp; Co. ohne Berechtigung — sonst Take-Down.</p>
-            </Card>
+      <div className="space-y-10">
+        <GuideSection icon={<FileCheck2 className="h-5 w-5" />} title="1. Richte deinen Shop vollständig ein">
+          <p>Ergänze ein klares Profil und die rechtlichen Angaben deines Shops. Ein Impressum ist vor der Veröffentlichung eines Verkaufsangebots erforderlich. Käufer können so erkennen, mit welchem Shop sie Kontakt aufnehmen.</p>
+          <div className="not-prose mt-4 rounded-2xl border border-brand/20 bg-brand-soft/40 p-4 text-sm leading-6 text-brand-ink">
+            Beschreibe dein Angebot und deine Rolle ehrlich. Rechtliche Pflichten können je nach deiner Tätigkeit unterschiedlich sein; dieser Guide ersetzt keine individuelle Rechts- oder Steuerberatung.
           </div>
-          <div className="mt-5 rounded-2xl border border-dashed border-brand/40 bg-brand-soft/30 p-4 text-sm">
-            <strong className="text-brand-ink">Kurz gesagt:</strong> Sei ehrlich, halt dich an Grundregeln, hol dir bei Zweifel kurz eine Auskunft (IHK, Steuerberater). CreaHQ prüft stichprobenartig und moderiert bei Meldungen.
-          </div>
-        </Block>
+        </GuideSection>
 
-        <Block icon={<Clock className="h-6 w-6" />} title="7. Aktivitäts-Regel — nach 6 Monaten wird aufgeräumt">
-          <p className="text-muted-foreground">
-            Damit der Marktplatz frisch bleibt, gilt eine einfache Regel:
-          </p>
-          <div className="mt-4 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-            <strong>Listings ohne Verkauf werden nach 6 Monaten automatisch offline genommen.</strong>
-            <p className="mt-1 text-amber-900/80">Du bekommst 14 Tage vorher eine Erinnerung per E-Mail. Mit einem Klick verlängerst du das Listing, aktualisierst Bilder oder änderst den Preis — dann läuft die Frist von vorn.</p>
-          </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Offline heißt <em>nicht gelöscht</em>: dein Listing bleibt im Dashboard und du kannst es jederzeit reaktivieren. So bleiben Suche und Rails voll mit Sachen, die wirklich verfügbar sind.
-          </p>
-        </Block>
-
-
-        <Block icon={<Banknote className="h-6 w-6" />} title="3. Auszahlungen und Gebühren">
-          <p className="mt-3 text-sm text-muted-foreground">
-            Für digitale Verkäufe gilt die CreaHQ-Gebühr aus Prozentanteil und 0,40 € Festbetrag bei Free beziehungsweise 0,30 € bei Pro. Kostenpflichtige Produkte müssen mindestens 1,00 € kosten; Gratis-Downloads sind ab 0,00 € möglich.
-          </p>
-          <div className="mt-5 rounded-2xl border border-border bg-card p-5">
-            <h4 className="font-display text-lg font-black text-brand-ink">Gebühren-Beispiel</h4>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {[
-                { type: "Digital", units: 5, price: 20 },
-                { type: "Digital", units: 30, price: 20 },
-                { type: "Digital", units: 100, price: 20 },
-                { type: "Digital", units: 125, price: 20 },
-              ].map((c, i) => {
-                const fee = feeForSale({ kind: "digital", priceCents: c.price * 100, salesThisMonth: c.units });
-                return (
-                  <div key={i} className="rounded-xl border border-border bg-surface p-3 text-sm">
-                    <div className="font-semibold text-brand-ink">{c.type}, Verkauf #{c.units + 1} @ {c.price}€</div>
-                    <div className="mt-1 text-muted-foreground">Gebühr: <strong className="text-brand">{fee.feeRate.toFixed(1)}%</strong> = {(fee.feeCents / 100).toFixed(2)}€</div>
-                    <div className="text-muted-foreground">Auszahlungsbetrag: <strong className="text-brand-ink">{(fee.payoutCents / 100).toFixed(2)}€</strong></div>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">Nach jeweils 25 Verkäufen sinkt die Provision um einen Prozentpunkt, höchstens fünf Stufen. Free fällt nicht unter 10 %, Pro nicht unter 5 %. Die Staffel startet am 1. jedes Monats neu.</p>
-          </div>
-        </Block>
-
-        <Block icon={<ShieldCheck className="h-6 w-6" />} title="4. Streitfälle & Schaden — wer haftet?">
-          <p className="text-muted-foreground">
-            Bei digitalen Produkten liegt der Schwerpunkt auf Dateiintegrität, Lizenz und der vereinbarten Nutzung. Käufer sollten Format, Inhalt und Dateigröße vor dem Kauf prüfen.
-          </p>
-          <div className="mt-4 grid gap-3 md:grid-cols-3">
-            <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 text-sm">
-              <strong className="text-emerald-900">Datei funktioniert</strong>
-              <p className="mt-1 text-emerald-900/80">Käufer erhält die freigegebenen Dateien direkt und behält Zugang zu seinem Kaufbeleg.</p>
-            </div>
-            <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-sm">
-              <strong className="text-amber-900">Datei fehlerhaft</strong>
-              <p className="mt-1 text-amber-900/80">Käufer meldet den Fehler mit Beleg. Verkäufer erhält Gelegenheit zur Nachbesserung.</p>
-            </div>
-            <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-sm">
-              <strong className="text-rose-900">Missbrauch oder Betrug</strong>
-              <p className="mt-1 text-rose-900/80">CreaHQ prüft Meldungen und kann das Listing sperren oder den Fall moderieren.</p>
+        <GuideSection icon={<Sparkles className="h-5 w-5" />} title="2. Erstelle ein Listing, das Fragen beantwortet">
+          <p>Ein guter Titel benennt das Produkt, nicht nur den Stil. Beschreibe, was genau enthalten ist, in welchem Format und Umfang die Datei bereitgestellt wird und welche Voraussetzungen zur Nutzung nötig sind.</p>
+          <div className="not-prose mt-4 grid gap-3 sm:grid-cols-2">
+            <Checklist title="Vor dem Veröffentlichen prüfen" items={[
+              "Vorschaubilder zeigen das tatsächliche Produkt.",
+              "Dateityp, Inhalt und eventuelle Softwarevoraussetzungen sind genannt.",
+              "Preis und Nutzungsrechte sind klar beschrieben.",
+              "Du darfst die angebotenen Inhalte und Bestandteile verwenden.",
+            ]} />
+            <div className="rounded-2xl border border-border bg-card p-4">
+              <h3 className="font-bold text-brand-ink">Digitale Bereitstellung</h3>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">CreaHQ ist auf digitale Produkte ausgerichtet. Lade die Datei über den Produkteditor hoch und prüfe vor dem Veröffentlichen, ob sie vollständig und korrekt ist. Die angezeigte Dateigrößenbegrenzung hängt vom Tarif ab.</p>
             </div>
           </div>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Beweismittel sind Screenshots, Beschreibung, Dateiformat und Chatverlauf.
-          </p>
-        </Block>
+        </GuideSection>
 
-        <Block icon={<MessageSquare className="h-6 w-6" />} title="5. Chat — direkt mit Käufern reden">
-          <p className="text-muted-foreground">
-            Käufer können dich über jeden Shop und jedes Listing anschreiben. Im Chat kannst du <strong className="text-brand-ink">private Preisangebote</strong> schicken — nur für diesen einen Käufer gültig, mit Ablaufdatum. Perfekt für Sonderpreise, Custom-Aufträge oder Stammkunden-Rabatte.
-          </p>
-        </Block>
+        <GuideSection icon={<Banknote className="h-5 w-5" />} title="3. Preise und Gebühren">
+          <p>Die Verkaufsgebühr setzt sich aus einem prozentualen Anteil und einem festen Betrag zusammen. Die konkrete Stufe richtet sich nach den abgeschlossenen Verkäufen des aktuellen Monats.</p>
+          <div className="not-prose mt-4 grid gap-3 sm:grid-cols-2">
+            <FeeCard title="Free" start="15 %" floor={`${FEES.digitalFloorPct} %`} fixed="0,40 €" minimum="0,60 €" />
+            <FeeCard title="Pro" start="10 %" floor={`${FEES.proFloorPct} %`} fixed="0,30 €" minimum="0,50 €" />
+          </div>
+          <p className="mt-3">Alle 25 Verkäufe sinkt der Prozentsatz um einen Prozentpunkt. Nach fünf Stufen ist der Mindestwert erreicht. Vollständige Details und Beispiele findest du in der <Link to="/gebuehren">Gebührenübersicht</Link>.</p>
+        </GuideSection>
 
-        <div className="rounded-3xl border-2 border-brand bg-brand-soft p-8 text-center">
-          <h3 className="font-display text-2xl font-black text-brand-ink">Fragen offen?</h3>
-          <p className="mt-2 text-sm text-muted-foreground">Schreib uns über <a href="/kontakt" className="font-semibold text-brand hover:underline">Kontakt</a>. Wir antworten in 24h.</p>
+        <GuideSection icon={<Download className="h-5 w-5" />} title="4. Nach dem Verkauf">
+          <p>Nach bestätigter Zahlung erhält der Käufer Zugriff auf die bereitgestellte digitale Datei. Im Dashboard siehst du Verkäufe, Gebühren und eine Vorschau des Auszahlungsstatus. Die tatsächliche Auszahlung ist derzeit wegen Wartungsarbeiten nicht verfügbar; offene Vorgänge können den angezeigten Status beeinflussen.</p>
+          <div className="not-prose mt-4 rounded-2xl border border-brand/20 bg-brand-soft/40 p-4 text-sm leading-6 text-brand-ink">
+            Halte Dateien und Listing-Beschreibung auf demselben Stand. Wenn du eine Frage zum Kauf klären musst, nutze den Nachrichtenbereich und bleib bei konkreten, nachvollziehbaren Informationen.
+          </div>
+        </GuideSection>
+
+        <GuideSection icon={<MessageSquare className="h-5 w-5" />} title="5. Kommunikation und Support">
+          <p>Antworte auf Käuferfragen sachlich und mit den relevanten Details zu Inhalt, Dateiformat und Nutzung. Private Preisangebote können im Chat erstellt werden, wenn diese Funktion für die Unterhaltung verfügbar ist.</p>
+          <p>Bei einem technischen Problem helfen eine genaue Beschreibung und ein Screenshot oft weiter. Plattformfragen kannst du über die <Link to="/kontakt">Kontaktseite</Link> senden.</p>
+        </GuideSection>
+
+        <GuideSection icon={<Scale className="h-5 w-5" />} title="6. Rechte und Verantwortung">
+          <p>Du bist für die von dir eingestellten Inhalte, Produktinformationen und erforderlichen Rechte verantwortlich. Nutze keine fremden Marken, Werke oder geschützten Bestandteile ohne die notwendige Erlaubnis.</p>
+          <p>Prüfe außerdem, welche Informations-, Steuer- und Verbraucherpflichten für dein Angebot gelten. Hinweise zur Plattform findest du in den <Link to="/agb">AGB</Link>; bei individuellen Fragen wende dich bitte an eine qualifizierte Beratungsstelle.</p>
+        </GuideSection>
+
+        <div className="not-prose rounded-3xl border border-brand/25 bg-brand-soft/50 p-5 sm:p-7">
+          <div className="flex items-start gap-3">
+            <Check className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+            <div>
+              <h2 className="font-display text-xl font-black text-brand-ink">Bereit, dein erstes Produkt einzustellen?</h2>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">Prüfe Shop-Angaben und Produktdetails, bevor du veröffentlichst. So wissen Käufer von Anfang an, was sie erhalten.</p>
+              <Link to="/verkaufen/neu" search={{ edit: undefined }} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition-colors hover:bg-brand/90">
+                Produkt erstellen
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
     </PageShell>
   );
 }
 
-function Block({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+function QuickLink({ to, icon, label }: { to: "/gebuehren" | "/hilfe" | "/kontakt"; icon: React.ReactNode; label: string }) {
+  return (
+    <Link to={to} className="flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card px-4 text-sm font-bold text-brand-ink transition-colors hover:border-brand hover:text-brand">
+      <span className="text-brand">{icon}</span>{label}
+    </Link>
+  );
+}
+
+function GuideSection({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
     <section>
       <div className="mb-3 flex items-center gap-3">
-        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand text-primary-foreground">{icon}</span>
-        <h2 className="font-display text-2xl font-black text-brand-ink sm:text-3xl">{title}</h2>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-white">{icon}</span>
+        <h2 className="font-display text-xl font-black text-brand-ink sm:text-2xl">{title}</h2>
       </div>
-      {children}
+      <div className="space-y-3 text-sm leading-7 text-muted-foreground">{children}</div>
     </section>
   );
 }
 
-function Card({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+function Checklist({ title, items }: { title: string; items: string[] }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-5">
-      <div className="mb-2 flex items-center gap-2 text-brand">{icon}<strong className="text-brand-ink">{title}</strong></div>
-      {children}
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <h3 className="font-bold text-brand-ink">{title}</h3>
+      <ul className="mt-2 space-y-2">
+        {items.map((item) => <li key={item} className="flex gap-2 text-sm leading-5 text-muted-foreground"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{item}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+function FeeCard({ title, start, floor, fixed, minimum }: { title: string; start: string; floor: string; fixed: string; minimum: string }) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <h3 className="font-display text-lg font-black text-brand-ink">{title}</h3>
+      <p className="mt-2 text-sm text-muted-foreground">Start: <strong className="text-brand-ink">{start}</strong> · Mindestprovision: <strong className="text-brand-ink">{floor}</strong></p>
+      <p className="mt-1 text-sm text-muted-foreground">Fester Anteil: {fixed} · Mindestgebühr: {minimum}</p>
     </div>
   );
 }

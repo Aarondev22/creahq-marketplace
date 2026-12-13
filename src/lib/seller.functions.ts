@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { validatePhysicalShipping } from "@/lib/shipping";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isProActive } from "@/lib/shopTheme";
 import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
@@ -189,6 +188,9 @@ export const updateListing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: CreateListingInput & { id: string }) => ({ ...d, id: String(d.id) }))
   .handler(async ({ data, context }): Promise<CreateListingResult> => {
+    if (data.kind !== "digital") {
+      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    }
     if (!data.acceptedRules) throw new Error("Bitte akzeptiere zuerst die Verkaufsregeln.");
     const title = String(data.title ?? "").trim().slice(0, 140);
     if (title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
@@ -204,7 +206,6 @@ export const updateListing = createServerFn({ method: "POST" })
     if (data.billingInterval === "monthly") {
       const monthlyPriceError = validateMonthlyPriceCents(priceCents);
       if (monthlyPriceError) throw new Error(monthlyPriceError);
-      if (data.kind !== "digital") throw new Error("Monatsabos sind nur für digitale Produkte verfügbar.");
     }
     const { data: userRes } = await context.supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
@@ -213,12 +214,15 @@ export const updateListing = createServerFn({ method: "POST" })
     validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
-      .select("status")
+      .select("status,kind")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
     if (existingListingError) throw new Error("Der Produktstatus konnte nicht geprüft werden.");
     if (!existingListing) throw new Error("Listing nicht gefunden oder keine Berechtigung zum Bearbeiten.");
+    if (existingListing.kind !== "digital") {
+      throw new Error("Dieses frühere Listing kann nicht bearbeitet werden. CreaHQ unterstützt nur digitale Produkte.");
+    }
     if (existingListing.status !== "published") {
       if (!plan.shop_imprint?.trim()) {
         await ensureShopImprint(context.supabase, context.userId, data.shopImprint);
@@ -229,13 +233,6 @@ export const updateListing = createServerFn({ method: "POST" })
       if (quotaError) throw new Error(quotaError);
     }
 
-    let shipping: ReturnType<typeof validatePhysicalShipping> | null = null;
-    if (data.kind === "service") {
-      const { data: setting, error } = await context.supabase.from("platform_settings").select("physical_enabled").eq("id", 1).maybeSingle();
-      if (error) throw new Error("Verkaufsfreigabe konnte nicht geprüft werden.");
-      shipping = validatePhysicalShipping(setting?.physical_enabled === true, data);
-    }
-
     const images = (data.images ?? []).filter((url) => /^https:\/\//i.test(url)).slice(0, 8);
     const { data: row, error } = await context.supabase
       .from("listings")
@@ -243,17 +240,17 @@ export const updateListing = createServerFn({ method: "POST" })
         title,
         description,
         category: String(data.category ?? "").slice(0, 80) || null,
-        kind: data.kind,
+        kind: "digital",
         status: "published",
         moderation_status: "approved",
         moderation_note: null,
         price_cents: priceCents,
         price_model: data.priceModel,
         billing_interval: data.billingInterval,
-        shipping_mode: data.kind === "digital" ? "digital" : data.shippingMode === "extra" ? "extra" : "included",
-        shipping_price_cents: data.kind === "digital" ? 0 : Math.max(0, Math.round(Number(data.shippingPriceCents) || 0)),
-        shipping_carrier: shipping?.shippingCarrier ?? null,
-        processing_time: shipping?.processingTime ?? null,
+        shipping_mode: "digital",
+        shipping_price_cents: 0,
+        shipping_carrier: null,
+        processing_time: null,
         cover_url: images[0] ?? null,
         images,
         location: String(data.location ?? "").slice(0, 120) || null,
@@ -275,6 +272,9 @@ export const createListing = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<CreateListingResult> => {
     const { supabase, userId } = context;
 
+    if (data.kind !== "digital") {
+      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    }
     if (!data.acceptedRules) throw new Error("Bitte akzeptiere zuerst die Verkaufsregeln.");
     const title = String(data.title ?? "").trim().slice(0, 140);
     if (title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
@@ -290,7 +290,6 @@ export const createListing = createServerFn({ method: "POST" })
     if (data.billingInterval === "monthly") {
       const monthlyPriceError = validateMonthlyPriceCents(priceCents);
       if (monthlyPriceError) throw new Error(monthlyPriceError);
-      if (data.kind !== "digital") throw new Error("Monatsabos sind nur für digitale Produkte verfügbar.");
     }
 
     const { data: userRes } = await supabase.auth.getUser();
@@ -319,15 +318,8 @@ export const createListing = createServerFn({ method: "POST" })
       throw new Error(`Tageslimit erreicht: Du kannst maximal ${dailyLimit} Produkte pro Kalendertag anlegen.`);
     }
 
-    let shipping: ReturnType<typeof validatePhysicalShipping> | null = null;
-    if (data.kind === "service") {
-      const { data: setting, error: settingError } = await supabase.from("platform_settings").select("physical_enabled").eq("id", 1).maybeSingle();
-      if (settingError) throw new Error("Verkaufsfreigabe konnte nicht geprüft werden.");
-      shipping = validatePhysicalShipping(setting?.physical_enabled === true, data);
-    } else if (data.kind !== "digital") throw new Error("Ungültige Produktart.");
     const moderation_status = "approved";
 
-    const kind = data.kind === "service" ? "service" : "digital";
     const { data: row, error } = await supabase
       .from("listings")
       .insert({
@@ -335,14 +327,14 @@ export const createListing = createServerFn({ method: "POST" })
         title,
         description,
         category: String(data.category ?? "").slice(0, 80) || null,
-        kind,
+        kind: "digital",
         price_cents: priceCents,
         price_model: data.priceModel,
         billing_interval: data.billingInterval,
-        shipping_mode: kind === "digital" ? "digital" : data.shippingMode === "extra" ? "extra" : "included",
-        shipping_price_cents: kind === "digital" ? 0 : Math.max(0, Math.round(Number(data.shippingPriceCents) || 0)),
-        shipping_carrier: shipping?.shippingCarrier ?? null,
-        processing_time: shipping?.processingTime ?? null,
+        shipping_mode: "digital",
+        shipping_price_cents: 0,
+        shipping_carrier: null,
+        processing_time: null,
         cover_url: data.images[0] ?? null,
         images: (data.images ?? []).slice(0, 8),
         location: String(data.location ?? "").slice(0, 120) || null,
@@ -381,12 +373,15 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: listing, error: listingError } = await context.supabase
       .from("listings")
-      .select("status,moderation_status")
+      .select("status,moderation_status,kind")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
     if (listingError) throw new Error("Das Produkt konnte nicht geprüft werden.");
     if (!listing) throw new Error("Produkt nicht gefunden.");
+    if (data.status === "published" && listing.kind !== "digital") {
+      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    }
 
     if (data.status === "published" && listing.status !== "published") {
       if (listing.moderation_status !== "approved") {

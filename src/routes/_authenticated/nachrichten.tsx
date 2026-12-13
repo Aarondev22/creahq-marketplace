@@ -61,6 +61,10 @@ function MessagesPage() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const active = useMemo(() => convs.find((x) => x.id === c) ?? null, [convs, c]);
+  const visibleConvs = useMemo(
+    () => convs.filter((conversation) => conversation.last_message_preview !== null || conversation.id === c),
+    [convs, c],
+  );
   const listingImages = active
     ? [...new Set([active.listing_cover, ...active.listing_images].filter((image): image is string => !!image))]
     : [];
@@ -245,7 +249,7 @@ function MessagesPage() {
                 <div key={i} className="h-16 animate-pulse rounded-2xl bg-brand-soft/50" />
               ))}
             </div>
-          ) : convs.length === 0 ? (
+          ) : visibleConvs.length === 0 ? (
             <div className="px-4 py-10 text-center">
               <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-brand">
                 <MessagesSquare className="h-6 w-6" />
@@ -257,7 +261,7 @@ function MessagesPage() {
             </div>
           ) : (
             <ul className="max-h-[70vh] space-y-1 overflow-y-auto xl:max-h-[calc(100vh-9rem)]">
-              {convs.map((conv) => {
+              {visibleConvs.map((conv) => {
                 const isActive = conv.id === c;
                 return (
                   <li key={conv.id}>

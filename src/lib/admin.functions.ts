@@ -42,6 +42,50 @@ export type AdminReport = {
   target_user_id: string | null;
 };
 
+export type AdminContactMessage = {
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  handled: boolean;
+  created_at: string;
+};
+
+export const listContactMessages = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AdminContactMessage[]> => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
+      .from("contact_messages")
+      .select("id,name,email,message,handled,created_at")
+      .order("handled", { ascending: true })
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Error("Kontakt-Nachrichten konnten nicht geladen werden.");
+    return (data ?? []) as AdminContactMessage[];
+  });
+
+export const markContactMessageHandled = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => {
+    const id = String(d?.id ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      throw new Error("Ungültige Nachrichten-ID.");
+    }
+    return { id };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("contact_messages")
+      .update({ handled: true })
+      .eq("id", data.id);
+    if (error) throw new Error("Nachricht konnte nicht als erledigt markiert werden.");
+    return { ok: true };
+  });
+
 export const listReports = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { state: "open" | "closed" }) => ({
@@ -151,6 +195,16 @@ export const moderateListing = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: listing, error: listingError } = await supabaseAdmin
+      .from("listings")
+      .select("kind")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (listingError) throw new Error("Produktstatus konnte nicht geprüft werden.");
+    if (!listing) throw new Error("Produkt nicht gefunden.");
+    if (data.moderation_status === "approved" && listing.kind !== "digital") {
+      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    }
     const { error } = await supabaseAdmin
       .from("listings")
       .update(
@@ -349,6 +403,16 @@ export const setListingStatus = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: listing, error: listingError } = await supabaseAdmin
+      .from("listings")
+      .select("kind")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (listingError) throw new Error("Produktstatus konnte nicht geprüft werden.");
+    if (!listing) throw new Error("Produkt nicht gefunden.");
+    if (data.status === "published" && listing.kind !== "digital") {
+      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    }
     const { error } = await supabaseAdmin
       .from("listings")
       .update({
@@ -571,36 +635,4 @@ export const deleteRedeemCode = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.from(table).delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
-  });
-
-export { fetchMarketplaceSettings as getPlatformSettings } from "@/lib/listings.functions";
-
-export const setPhysicalEnabled = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: { enabled: boolean; notify: boolean }) => ({ enabled: !!d.enabled, notify: !!d.notify }))
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context as Ctx);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("platform_settings")
-      .update({ physical_enabled: data.enabled, updated_at: new Date().toISOString() }).eq("id", 1);
-    if (error) throw new Error(error.message);
-    let sent = 0;
-    if (data.notify) {
-      const { data: users } = await supabaseAdmin.from("profiles").select("id").limit(50000);
-      const rows = (users ?? []).map((u: { id: string }) => ({
-        user_id: u.id,
-        category: "system",
-        title: data.enabled ? "Update: Physische Produkte sind jetzt verfügbar" : "Update: CreaHQ ist wieder rein digital",
-        body: data.enabled
-          ? "Ab sofort können auf CreaHQ neben digitalen Downloads auch physische Produkte mit Sendungsverfolgung verkauft werden."
-          : "Physische Produkte sind vorübergehend pausiert. Digitale Downloads laufen wie gewohnt weiter.",
-        link: "/hilfe",
-      }));
-      for (let i = 0; i < rows.length; i += 500) {
-        const { error: e } = await supabaseAdmin.from("notifications").insert(rows.slice(i, i + 500));
-        if (e) throw new Error(e.message);
-      }
-      sent = rows.length;
-    }
-    return { ok: true, sent };
   });

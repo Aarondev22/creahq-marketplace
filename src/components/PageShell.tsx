@@ -22,7 +22,7 @@ export function PageShell({
         {title}
       </h1>
       {lead && <p className="mt-3 text-base text-muted-foreground sm:text-lg">{lead}</p>}
-      <div className="prose prose-neutral mt-8 max-w-none text-[15px] leading-relaxed text-foreground/90 [&_h2]:mt-10 [&_h2]:font-display [&_h2]:text-2xl [&_h2]:font-black [&_h2]:text-brand-ink [&_h3]:mt-6 [&_h3]:font-display [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-brand-ink [&_a]:text-brand [&_a]:underline [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5 [&_p]:my-3">
+      <div className="prose prose-neutral mt-8 max-w-none text-[15px] leading-relaxed text-foreground/90 [&_h2]:mt-10 [&_h2]:font-display [&_h2]:text-2xl [&_h2]:font-black [&_h2]:text-brand-ink [&_h3]:mt-6 [&_h3]:font-display [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-brand-ink [&_p_a]:text-brand [&_p_a]:underline [&_li_a]:text-brand [&_li_a]:underline [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5 [&_p]:my-3">
         {children}
       </div>
     </section>

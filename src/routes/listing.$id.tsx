@@ -63,7 +63,7 @@ export const Route = createFileRoute("/listing/$id")({
     <div className="p-10 text-center text-sm text-muted-foreground">{(error as Error).message}</div>
   ),
   notFoundComponent: () => (
-    <div className="p-10 text-center text-sm text-muted-foreground">Listing nicht gefunden.</div>
+    <div className="p-10 text-center text-sm text-muted-foreground">Produkt nicht gefunden oder derzeit nicht öffentlich verfügbar.</div>
   ),
 });
 
@@ -596,7 +596,7 @@ function RelatedRails({
             ? {
                 to: "/shop/$handle" as const,
                 params: { handle: sellerHandle ?? sellerId },
-                label: "Alle Produkte des Shops ansehen â†’",
+                label: "Alle Produkte des Shops ansehen",
               }
             : null
         }

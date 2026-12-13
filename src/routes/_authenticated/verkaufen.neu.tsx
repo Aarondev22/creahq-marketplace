@@ -3,11 +3,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Truck, Star, MoveLeft, MoveRight, FileDown, Palette, Lock } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { createListing, fetchListingForEdit, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
-import { fetchMarketplaceSettings } from "@/lib/listings.functions";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
 import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
 import {
@@ -81,7 +80,6 @@ function NewListingPage() {
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
   });
-  const [physicalEnabled, setPhysicalEnabled] = useState(false);
   const [sellerStatus, setSellerStatus] = useState<Awaited<ReturnType<typeof fetchSellerStatus>> | null>(null);
   const [shopImprint, setShopImprint] = useState("");
   const listingLimitReached = !editId && !!sellerStatus && sellerStatus.activeListings >= sellerStatus.listingLimit;
@@ -101,7 +99,6 @@ function NewListingPage() {
         setSellerStatusError(true);
         console.warn("Seller status unavailable; fee preview will be omitted.", error);
       });
-    fetchMarketplaceSettings().then((settings) => setPhysicalEnabled(settings.physicalEnabled)).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -112,6 +109,11 @@ function NewListingPage() {
         if (!active) return;
         if (!listing) {
           toast.error("Listing nicht gefunden oder du hast keine Bearbeitungsrechte.");
+          navigate({ to: "/dashboard", search: { tab: "listings" }, replace: true });
+          return;
+        }
+        if (listing.kind !== "digital") {
+          toast.error("Dieses frühere Listing ist nicht mehr bearbeitbar. CreaHQ unterstützt derzeit nur digitale Produkte.");
           navigate({ to: "/dashboard", search: { tab: "listings" }, replace: true });
           return;
         }
@@ -369,7 +371,7 @@ function NewListingPage() {
           {step === 1 && !editId && (
             <div>
               <h2 className="font-display text-2xl font-black text-brand-ink">Was verkaufst du?</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Wähle die passende Produktart für dein Angebot.</p>
+              <p className="mt-1 text-sm text-muted-foreground">CreaHQ ist auf digitale Produkte ausgerichtet.</p>
               <div className="mt-5 grid gap-4">
                 <KindCard
                   active={data.kind === "digital"}
@@ -378,15 +380,6 @@ function NewListingPage() {
                   title="Digital"
                   desc="Downloads, Templates, Presets, 3D-Dateien, Fonts, Code. Käufer laden sofort nach der Zahlung herunter."
                 />
-                {physicalEnabled && (
-                  <KindCard
-                    active={data.kind === "service"}
-                    onClick={() => { update("kind", "service"); update("shippingMode", "included"); update("billingInterval", "one_time"); }}
-                    icon={<Truck className="h-6 w-6" />}
-                    title="Physisch"
-                    desc="Versende handgemachte oder andere physische Produkte an deine Käufer."
-                  />
-                )}
               </div>
             </div>
           )}
