@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyerProtectionFeeCents, calculateTipSplit, feeCents, feeRate } from "./fees";
+import { buyerProtectionFeeCents, calculateTipSplit, feeCents, feeRate, validateTipCents } from "./fees";
 
 describe("buyerProtectionFeeCents", () => {
   it("does not charge free or invalid subtotals", () => {
@@ -40,6 +40,14 @@ describe("Gebührenstaffeln", () => {
 });
 
 describe("calculateTipSplit", () => {
+  it("accepts only zero or whole-cent tips of at least two euros", () => {
+    expect(validateTipCents(0)).toBeNull();
+    expect(validateTipCents(200)).toBeNull();
+    expect(validateTipCents(199)).toContain("2,00 €");
+    expect(validateTipCents(2.5)).toContain("ganzen Cent");
+    expect(validateTipCents(-200)).toContain("ganzen Cent");
+  });
+
   it("is free below the 2 euro minimum", () => {
     expect(calculateTipSplit(199)).toEqual({
       creatorShareCents: 0,

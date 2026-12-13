@@ -1,12 +1,25 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Trash2, Minus, Plus, ShoppingBag, Lock, Loader2 } from "lucide-react";
+import { Trash2, Minus, Plus, ShoppingBag, Lock, Loader2, Heart } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/hooks/useAuth";
 import { createCheckoutSession } from "@/lib/checkout.functions";
 import { fetchShippingEstimate } from "@/lib/listings.functions";
-import { buyerProtectionFeeCents } from "@/lib/fees";
+import { buyerProtectionFeeCents, validateTipCents } from "@/lib/fees";
+
+const QUICK_TIPS = [0, 200, 500, 1000] as const;
+
+function parseTipCents(value: string): number | null {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function formatTipCents(cents: number) {
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
 
 export const Route = createFileRoute("/warenkorb")({
   head: () => ({
@@ -27,7 +40,7 @@ export const Route = createFileRoute("/warenkorb")({
 });
 
 function CartPage() {
-  const { items, removeItem, setQty, totalCents } = useCart();
+  const { items, removeItem, setQty, setItemTip, totalCents } = useCart();
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -37,6 +50,53 @@ function CartPage() {
   const [shippingCents, setShippingCents] = useState<number | null>(null);
   const [shippingLoading, setShippingLoading] = useState(false);
   const protectionFeeCents = buyerProtectionFeeCents(totalCents);
+  const totalTipCents = items.reduce((sum, item) => sum + (item.tip_cents ?? 0), 0);
+  const [customTipIds, setCustomTipIds] = useState<Set<string>>(() => new Set());
+  const [customTipDrafts, setCustomTipDrafts] = useState<Record<string, string>>({});
+  const isCustomTip = (id: string, tipCents: number) =>
+    customTipIds.has(id) || (tipCents > 0 && !QUICK_TIPS.some((quickTip) => quickTip === tipCents));
+  const getCustomTipDraft = (id: string, tipCents: number) =>
+    customTipDrafts[id] ?? (isCustomTip(id, tipCents) ? formatTipCents(tipCents) : "");
+  const getCustomTipError = (id: string, tipCents: number) => {
+    const draft = getCustomTipDraft(id, tipCents);
+    if (!draft.trim()) return "Bitte gib mindestens 2,00 € Trinkgeld ein.";
+    const parsed = parseTipCents(draft);
+    if (parsed === null) return "Bitte einen Betrag mit höchstens zwei Nachkommastellen angeben.";
+    return validateTipCents(parsed);
+  };
+  const hasInvalidCustomTips = items.some((item) =>
+    isCustomTip(item.id, item.tip_cents ?? 0) &&
+    getCustomTipError(item.id, item.tip_cents ?? 0) !== null
+  );
+
+  function chooseQuickTip(id: string, tipCents: number) {
+    setCustomTipIds((current) => {
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+    setCustomTipDrafts((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    setItemTip(id, tipCents);
+  }
+
+  function chooseCustomTip(id: string, currentTipCents: number) {
+    setCustomTipIds((current) => new Set(current).add(id));
+    setCustomTipDrafts((current) => ({
+      ...current,
+      [id]: currentTipCents >= 200 ? formatTipCents(currentTipCents) : "",
+    }));
+    if (currentTipCents < 200) setItemTip(id, 0);
+  }
+
+  function updateCustomTip(id: string, value: string) {
+    setCustomTipDrafts((current) => ({ ...current, [id]: value }));
+    const parsed = parseTipCents(value);
+    setItemTip(id, parsed !== null && validateTipCents(parsed) === null ? parsed : 0);
+  }
 
   useEffect(() => {
     let active = true;
@@ -80,6 +140,10 @@ function CartPage() {
       toast.error("Bitte bestätige zuerst den Download-Hinweis.");
       return;
     }
+    if (hasInvalidCustomTips) {
+      toast.error("Bitte korrigiere die eigenen Trinkgeldbeträge.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await createCheckoutSession({
@@ -89,6 +153,7 @@ function CartPage() {
             qty: i.qty,
             offer_id: i.offer_id,
             ...(i.price_model === "pwyw" ? { unit_price_cents: i.price_cents } : {}),
+            tip_cents: i.tip_cents ?? 0,
           })),
           waiverAccepted: waiver,
           discountCode: discountCode.trim().toUpperCase() || undefined,
@@ -186,6 +251,74 @@ function CartPage() {
             >
               <Trash2 className="h-4 w-4" />
             </button>
+            <div className="basis-full rounded-2xl border border-border/70 bg-surface/70 p-4">
+              <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-brand-ink">
+                <Heart className="h-4 w-4 text-brand" />
+                Trinkgeld für den Creator (optional)
+              </div>
+              <p className="mb-3 text-xs text-muted-foreground">
+                80 % gehen an den Creator, 20 % an CreaHQ. Auf Trinkgeld fällt kein Käuferschutz an.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { cents: 0, label: "Kein Trinkgeld" },
+                  { cents: 200, label: "+2,00 €" },
+                  { cents: 500, label: "+5,00 €" },
+                  { cents: 1000, label: "+10,00 €" },
+                ].map((tip) => (
+                  <button
+                    key={tip.cents}
+                    type="button"
+                    aria-pressed={!isCustomTip(item.id, item.tip_cents ?? 0) && (item.tip_cents ?? 0) === tip.cents}
+                    onClick={() => chooseQuickTip(item.id, tip.cents)}
+                    className={`min-h-10 rounded-full border px-4 text-xs font-bold transition-colors ${
+                      !isCustomTip(item.id, item.tip_cents ?? 0) && (item.tip_cents ?? 0) === tip.cents
+                        ? "border-brand bg-brand text-primary-foreground"
+                        : "border-border bg-card text-brand-ink hover:border-brand/50"
+                    }`}
+                  >
+                    {tip.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-pressed={isCustomTip(item.id, item.tip_cents ?? 0)}
+                  onClick={() => chooseCustomTip(item.id, item.tip_cents ?? 0)}
+                  className={`min-h-10 rounded-full border px-4 text-xs font-bold transition-colors ${
+                    isCustomTip(item.id, item.tip_cents ?? 0)
+                      ? "border-brand bg-brand text-primary-foreground"
+                      : "border-border bg-card text-brand-ink hover:border-brand/50"
+                  }`}
+                >
+                  Eigener Betrag
+                </button>
+              </div>
+              {isCustomTip(item.id, item.tip_cents ?? 0) && (
+                <div className="mt-3 max-w-xs">
+                  <label htmlFor={`tip-${item.id}`} className="mb-1 block text-xs font-semibold text-brand-ink">
+                    Eigener Trinkgeldbetrag in Euro
+                  </label>
+                  <div className="relative">
+                    <input
+                      id={`tip-${item.id}`}
+                      type="text"
+                      inputMode="decimal"
+                      value={getCustomTipDraft(item.id, item.tip_cents ?? 0)}
+                      onChange={(event) => updateCustomTip(item.id, event.target.value)}
+                      aria-invalid={Boolean(getCustomTipError(item.id, item.tip_cents ?? 0))}
+                      placeholder="Mindestens 2,00"
+                      className="min-h-11 w-full rounded-xl border border-border bg-card px-3 pr-9 text-sm font-semibold text-brand-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                    />
+                    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">€</span>
+                  </div>
+                  {getCustomTipError(item.id, item.tip_cents ?? 0) && (
+                    <p role="alert" className="mt-1 text-xs font-semibold text-destructive">
+                      {getCustomTipError(item.id, item.tip_cents ?? 0)}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </li>
         ))}
       </ul>
@@ -201,6 +334,10 @@ function CartPage() {
             <strong>+{(protectionFeeCents / 100).toFixed(2)} €</strong>
           </div>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-muted-foreground">
+            <span>Trinkgeld gesamt</span>
+            <strong>+{(totalTipCents / 100).toFixed(2)} €</strong>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-muted-foreground">
             <span>Versand</span>
             <strong>{shippingLoading ? "wird berechnet …" : shippingCents === null ? "im Checkout" : `${(shippingCents / 100).toFixed(2)} €`}</strong>
           </div>
@@ -208,7 +345,7 @@ function CartPage() {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-soft/60 px-4 py-3.5">
           <div className="font-display text-base font-bold text-brand-ink sm:text-lg">Gesamtsumme vor Rabattcode</div>
           <div className="font-display text-2xl font-black tracking-tight text-brand sm:text-3xl">
-            {((totalCents + protectionFeeCents + (shippingCents ?? 0)) / 100).toFixed(2)} €
+            {((totalCents + protectionFeeCents + totalTipCents + (shippingCents ?? 0)) / 100).toFixed(2)} €
           </div>
         </div>
       </div>
@@ -257,7 +394,7 @@ function CartPage() {
 
       <button
         onClick={checkout}
-        disabled={busy || authLoading || !waiver}
+        disabled={busy || authLoading || !waiver || hasInvalidCustomTips}
         className="group relative mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-brand px-6 text-base font-bold text-primary-foreground brand-glow transition-all duration-300 hover:scale-[1.01] hover:shadow-[0_0_22px_color-mix(in_oklab,var(--brand)_35%,transparent)] disabled:opacity-60"
       >
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-[600%]" />

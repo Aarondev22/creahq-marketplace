@@ -682,6 +682,7 @@ export type Database = {
       order_items: {
         Row: {
           created_at: string
+          creator_tip_cents: number
           fee_rate: number | null
           fulfilled_at: string | null
           id: string
@@ -690,15 +691,18 @@ export type Database = {
           order_id: string
           payout_cents: number | null
           platform_fee_cents: number | null
+          platform_tip_cents: number
           qty: number
           seller_id: string
           shipping_cents: number
           title_snapshot: string | null
+          tip_cents: number
           unit_price_cents: number
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          creator_tip_cents?: number
           fee_rate?: number | null
           fulfilled_at?: string | null
           id?: string
@@ -707,14 +711,17 @@ export type Database = {
           order_id: string
           payout_cents?: number | null
           platform_fee_cents?: number | null
+          platform_tip_cents?: number
           qty?: number
           seller_id: string
           shipping_cents?: number
           title_snapshot?: string | null
+          tip_cents?: number
           unit_price_cents: number
         }
         Update: {
           created_at?: string
+          creator_tip_cents?: number
           fee_rate?: number | null
           fulfilled_at?: string | null
           id?: string
@@ -723,10 +730,12 @@ export type Database = {
           order_id?: string
           payout_cents?: number | null
           platform_fee_cents?: number | null
+          platform_tip_cents?: number
           qty?: number
           seller_id?: string
           shipping_cents?: number
           title_snapshot?: string | null
+          tip_cents?: number
           unit_price_cents?: number
         }
         Relationships: [
