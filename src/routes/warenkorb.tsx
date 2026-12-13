@@ -131,6 +131,7 @@ function CartPage() {
   }, [items]);
 
   async function checkout() {
+    if (busy || items.length === 0) return;
     if (!user) {
       toast.error("Bitte melde dich zuerst an.");
       navigate({ to: "/auth", search: { mode: "signin" as const } });
@@ -394,7 +395,7 @@ function CartPage() {
 
       <button
         onClick={checkout}
-        disabled={busy || authLoading || !waiver || hasInvalidCustomTips}
+        disabled={busy || items.length === 0 || authLoading || !waiver || hasInvalidCustomTips}
         className="group relative mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-brand px-6 text-base font-bold text-primary-foreground brand-glow transition-all duration-300 hover:scale-[1.01] hover:shadow-[0_0_22px_color-mix(in_oklab,var(--brand)_35%,transparent)] disabled:opacity-60"
       >
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-[600%]" />

@@ -144,7 +144,7 @@ function MessagesPage() {
     if (!c || !myId || convsLoading || !active?.has_unread) return;
     markConversationRead(c)
       .then(() => setConvs((current) => current.map((conv) => conv.id === c ? { ...conv, has_unread: false } : conv)))
-      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Nachrichten konnten nicht als gelesen markiert werden."));
+      .catch((error: unknown) => console.warn("markConversationRead skipped", error));
   }, [c, myId, convsLoading, active?.has_unread]);
 
   useEffect(() => {

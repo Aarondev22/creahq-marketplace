@@ -16,7 +16,22 @@ function parseEventType(value: string): CreatorAnalyticsEvent["event_type"] {
 export const fetchCreatorAnalytics = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<CreatorAnalyticsEvent[]> => {
-    const { data, error } = await context.supabase.rpc("get_creator_analytics");
-    if (error) throw new Error("Deine Shop-Statistiken konnten nicht geladen werden.");
-    return (data ?? []).map((event) => ({ ...event, event_type: parseEventType(event.event_type) }));
+    let events: {
+      event_date: string;
+      listing_id: string | null;
+      event_type: string;
+      event_count: number;
+    }[];
+    try {
+      const { data, error } = await context.supabase.rpc("get_creator_analytics");
+      if (error) {
+        console.warn("get_creator_analytics failed; returning empty analytics.", error);
+        return [];
+      }
+      events = data ?? [];
+    } catch (error) {
+      console.warn("get_creator_analytics failed; returning empty analytics.", error);
+      return [];
+    }
+    return events.map((event) => ({ ...event, event_type: parseEventType(event.event_type) }));
   });

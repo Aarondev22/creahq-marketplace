@@ -60,29 +60,65 @@ export type CreateListingInput = {
 
 const SHOP_IMPRINT_REQUIRED_MESSAGE =
   "Rechtliche Angaben des Shops (Impressum gem. § 5 DDG) sind vor dem ersten Verkauf gesetzlich vorgeschrieben.";
+const SHOP_IMPRINT_SCHEMA_MESSAGE =
+  "Die Impressumsangaben können nicht gespeichert werden, weil die Datenbankspalte noch fehlt. Bitte aktualisiere die Datenbank und versuche es erneut.";
+
+function isMissingShopImprintColumn(error: { code?: string; message?: string }) {
+  return (
+    (error.code === "42703" || error.code === "PGRST204") &&
+    (error.message ?? "").toLowerCase().includes("shop_imprint")
+  );
+}
+
+async function fetchSellerProfile(supabase: SupabaseClient<Database>, userId: string) {
+  const result = await supabase
+    .from("profiles")
+    .select("is_pro,pro_expires_at,shop_imprint")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!result.error) {
+    return { profile: result.data, shopImprintColumnAvailable: true };
+  }
+  if (!isMissingShopImprintColumn(result.error)) {
+    throw new Error(result.error.message);
+  }
+
+  console.warn("profiles.shop_imprint is unavailable; loading seller status without it.", result.error);
+  const fallback = await supabase
+    .from("profiles")
+    .select("is_pro,pro_expires_at")
+    .eq("id", userId)
+    .maybeSingle();
+  if (fallback.error) throw new Error(fallback.error.message);
+  return {
+    profile: fallback.data ? { ...fallback.data, shop_imprint: null } : null,
+    shopImprintColumnAvailable: false,
+  };
+}
 
 async function ensureShopImprint(
   supabase: SupabaseClient<Database>,
   userId: string,
   submittedImprint: string | undefined,
 ) {
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("shop_imprint")
-    .eq("id", userId)
-    .maybeSingle();
-  if (error || !profile) throw new Error("Deine Shop-Angaben konnten nicht geprüft werden.");
+  const { profile, shopImprintColumnAvailable } = await fetchSellerProfile(supabase, userId);
+  if (!profile) throw new Error("Deine Shop-Angaben konnten nicht geprüft werden.");
   if (profile.shop_imprint?.trim()) return;
 
   const shopImprint = String(submittedImprint ?? "").trim();
   if (!shopImprint) throw new Error(SHOP_IMPRINT_REQUIRED_MESSAGE);
   if (shopImprint.length > 2000) throw new Error("Die rechtlichen Angaben dürfen höchstens 2.000 Zeichen enthalten.");
+  if (!shopImprintColumnAvailable) throw new Error(SHOP_IMPRINT_SCHEMA_MESSAGE);
 
   const { error: updateError } = await supabase
     .from("profiles")
     .update({ shop_imprint: shopImprint })
     .eq("id", userId);
-  if (updateError) throw new Error("Die rechtlichen Shop-Angaben konnten nicht gespeichert werden.");
+  if (updateError) {
+    if (isMissingShopImprintColumn(updateError)) throw new Error(SHOP_IMPRINT_SCHEMA_MESSAGE);
+    throw new Error("Die rechtlichen Shop-Angaben konnten nicht gespeichert werden.");
+  }
 }
 
 const ALLOWED = new Set(["zip","rar","7z","stl","obj","blend","pdf","png","jpg","jpeg","svg","mp3","wav","midi","epub"]);
@@ -172,12 +208,8 @@ export const updateListing = createServerFn({ method: "POST" })
     }
     const { data: userRes } = await context.supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
-    const { data: plan, error: planError } = await context.supabase
-      .from("profiles")
-      .select("is_pro,pro_expires_at,shop_imprint")
-      .eq("id", context.userId)
-      .maybeSingle();
-    if (planError || !plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
+    const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
+    if (!plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
     validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
@@ -265,12 +297,8 @@ export const createListing = createServerFn({ method: "POST" })
     if (!userRes.user?.email_confirmed_at) {
       throw new Error("E-Mail nicht bestätigt: Bitte bestätige zuerst deine E-Mail-Adresse, dann kannst du verkaufen.");
     }
-    const { data: plan, error: planError } = await supabase
-      .from("profiles")
-      .select("is_pro,pro_expires_at,shop_imprint")
-      .eq("id", userId)
-      .maybeSingle();
-    if (planError || !plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
+    const { profile: plan } = await fetchSellerProfile(supabase, userId);
+    if (!plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
     await ensureShopImprint(supabase, userId, data.shopImprint);
     const isPro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
     validateDigitalFile(data, isPro);
@@ -364,12 +392,9 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
       if (listing.moderation_status !== "approved") {
         throw new Error("Dieses Produkt kann erst nach der Moderationsfreigabe veröffentlicht werden.");
       }
-      const { data: plan, error: planError } = await context.supabase
-        .from("profiles")
-        .select("is_pro,pro_expires_at,shop_imprint")
-        .eq("id", context.userId)
-        .maybeSingle();
-      if (planError || !plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
+      const { profile: plan, shopImprintColumnAvailable } = await fetchSellerProfile(context.supabase, context.userId);
+      if (!plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
+      if (!shopImprintColumnAvailable) throw new Error(SHOP_IMPRINT_SCHEMA_MESSAGE);
       if (!plan.shop_imprint?.trim()) {
         throw new Error(`${SHOP_IMPRINT_REQUIRED_MESSAGE} Ergänze sie in den Einstellungen oder beim Anlegen eines Listings.`);
       }
@@ -411,16 +436,22 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
     const monthStart = new Date();
     monthStart.setUTCDate(1);
     monthStart.setUTCHours(0, 0, 0, 0);
-    const [{ count }, { data: profile, error: profileError }, { data: soldItems, error: salesError }] = await Promise.all([
+    const [todayResult, sellerProfileResult, salesResult] = await Promise.all([
       context.supabase
-      .from("listings")
-      .select("id", { count: "exact", head: true })
-      .eq("seller_id", context.userId)
-      .gte("created_at", today.toISOString()),
-      context.supabase.from("profiles").select("is_pro,pro_expires_at,shop_imprint").eq("id", context.userId).maybeSingle(),
-      context.supabase.from("order_items").select("order_id,qty").eq("seller_id", context.userId).gte("created_at", monthStart.toISOString()),
+        .from("listings")
+        .select("id", { count: "exact", head: true })
+        .eq("seller_id", context.userId)
+        .gte("created_at", today.toISOString()),
+      fetchSellerProfile(context.supabase, context.userId),
+      context.supabase
+        .from("order_items")
+        .select("order_id,qty")
+        .eq("seller_id", context.userId)
+        .gte("created_at", monthStart.toISOString()),
     ]);
-    if (profileError) throw new Error(profileError.message);
+    const { count } = todayResult;
+    const { profile } = sellerProfileResult;
+    const { data: soldItems, error: salesError } = salesResult;
     if (salesError) throw new Error("Deine Verkäufe für die Gebührenvorschau konnten nicht geladen werden.");
     const orderIds = [...new Set((soldItems ?? []).map((item) => item.order_id))];
     let salesThisMonth = 0;
