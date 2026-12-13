@@ -413,8 +413,10 @@ export type Database = {
           location: string | null
           moderation_note: string | null
           moderation_status: string
+          price_model: string
           price_cents: number
           processing_time: string | null
+          billing_interval: string
           seller_id: string
           shipping_carrier: string | null
           shipping_mode: string
@@ -444,8 +446,10 @@ export type Database = {
           location?: string | null
           moderation_note?: string | null
           moderation_status?: string
+          price_model?: string
           price_cents: number
           processing_time?: string | null
+          billing_interval?: string
           seller_id: string
           shipping_carrier?: string | null
           shipping_mode?: string
@@ -474,8 +478,10 @@ export type Database = {
           location?: string | null
           moderation_note?: string | null
           moderation_status?: string
+          price_model?: string
           price_cents?: number
           processing_time?: string | null
+          billing_interval?: string
           seller_id?: string
           shipping_carrier?: string | null
           shipping_mode?: string
@@ -491,6 +497,69 @@ export type Database = {
           verification_status?: string
         }
         Relationships: []
+      }
+      listing_subscriptions: {
+        Row: {
+          buyer_id: string
+          buyer_protection_cents: number
+          cancel_at_period_end: boolean
+          created_at: string
+          currency: string
+          current_period_end: string | null
+          id: string
+          listing_id: string
+          seller_id: string
+          status: string
+          stripe_checkout_session_id: string | null
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          unit_price_cents: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          buyer_id: string
+          buyer_protection_cents: number
+          cancel_at_period_end?: boolean
+          created_at?: string
+          currency?: string
+          current_period_end?: string | null
+          id?: string
+          listing_id: string
+          seller_id: string
+          status?: string
+          stripe_checkout_session_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          unit_price_cents: number
+          updated_at?: string
+        }
+        Update: {
+          buyer_id?: string
+          buyer_protection_cents?: number
+          cancel_at_period_end?: boolean
+          created_at?: string
+          currency?: string
+          current_period_end?: string | null
+          id?: string
+          listing_id?: string
+          seller_id?: string
+          status?: string
+          stripe_checkout_session_id?: string | null
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          unit_price_cents?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listing_subscriptions_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       messages: {
         Row: {
@@ -688,12 +757,14 @@ export type Database = {
           download_consent_at: string | null
           download_consent_version: string | null
           id: string
+          listing_subscription_id: string | null
           paid_at: string | null
           shipping_address: Json | null
           shipping_cents: number
           shop_credit_cents: number
           status: Database["public"]["Enums"]["order_status"]
           stripe_session_id: string | null
+          stripe_invoice_id: string | null
           total_cents: number
           updated_at: string
         }
@@ -708,12 +779,14 @@ export type Database = {
           download_consent_at?: string | null
           download_consent_version?: string | null
           id?: string
+          listing_subscription_id?: string | null
           paid_at?: string | null
           shipping_address?: Json | null
           shipping_cents?: number
           shop_credit_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
           stripe_session_id?: string | null
+          stripe_invoice_id?: string | null
           total_cents?: number
           updated_at?: string
         }
@@ -727,12 +800,14 @@ export type Database = {
           download_consent_at?: string | null
           download_consent_version?: string | null
           id?: string
+          listing_subscription_id?: string | null
           paid_at?: string | null
           shipping_address?: Json | null
           shipping_cents?: number
           shop_credit_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
           stripe_session_id?: string | null
+          stripe_invoice_id?: string | null
           total_cents?: number
           updated_at?: string
         }
@@ -742,6 +817,13 @@ export type Database = {
             columns: ["discount_code_id"]
             isOneToOne: false
             referencedRelation: "discount_codes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_listing_subscription_id_fkey"
+            columns: ["listing_subscription_id"]
+            isOneToOne: false
+            referencedRelation: "listing_subscriptions"
             referencedColumns: ["id"]
           },
         ]
@@ -1313,6 +1395,16 @@ export type Database = {
       reserve_discount_code: {
         Args: { _code_id: string; _order_id: string }
         Returns: boolean
+      }
+      record_listing_subscription_invoice: {
+        Args: {
+          _amount_paid: number
+          _currency: string
+          _stripe_invoice_id: string
+          _stripe_subscription_id: string
+          _subscription_id: string
+        }
+        Returns: string
       }
     }
     Enums: {

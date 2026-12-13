@@ -1,3 +1,19 @@
+export const RESERVED_SYSTEM_NAMES = [
+  "creahq",
+  "admin",
+  "administrator",
+  "support",
+  "team",
+  "moderator",
+] as const;
+
+export function isReservedSystemName(value: string) {
+  const normalized = value.normalize("NFKC").trim().toLocaleLowerCase("de-DE");
+  return RESERVED_SYSTEM_NAMES.includes(normalized as (typeof RESERVED_SYSTEM_NAMES)[number]);
+}
+
+export const RESERVED_SYSTEM_NAME_ERROR = "Dieser Name ist für das CreaHQ-System reserviert.";
+
 export function validateOfferAction(action: unknown): "accept" | "decline" | "withdraw" {
   if (action !== "accept" && action !== "decline" && action !== "withdraw") throw new Error("Ungültige Angebotsaktion.");
   return action;

@@ -84,7 +84,12 @@ function CartPage() {
     try {
       const res = await createCheckoutSession({
         data: {
-          items: items.map((i) => ({ listing_id: i.id, qty: i.qty, offer_id: i.offer_id })),
+          items: items.map((i) => ({
+            listing_id: i.id,
+            qty: i.qty,
+            offer_id: i.offer_id,
+            ...(i.price_model === "pwyw" ? { unit_price_cents: i.price_cents } : {}),
+          })),
           waiverAccepted: waiver,
           discountCode: discountCode.trim().toUpperCase() || undefined,
           useShopCredit,
@@ -149,7 +154,7 @@ function CartPage() {
                 {item.title}
               </Link>
               <div className="mt-1 text-sm text-muted-foreground">
-                {(item.price_cents / 100).toFixed(2)} € · Stück
+                {item.price_model === "pwyw" ? "Dein Wunschpreis: " : ""}{(item.price_cents / 100).toFixed(2)} € · Stück
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">

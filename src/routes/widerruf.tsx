@@ -18,11 +18,6 @@ export const Route = createFileRoute("/widerruf")({
       title="Widerrufsbelehrung"
       lead="Informationen für Verbraucher:innen zu Bestellungen bei Verkäufern auf CreaHQ."
     >
-      <p className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-        CreaHQ vermittelt Bestellungen; dein Vertragspartner ist der jeweilige Verkäufer. Diese
-        Vorlage muss vor dem Livegang anhand des konkreten Geschäftsmodells rechtlich geprüft und
-        vervollständigt werden.
-      </p>
       <h2>Widerrufsrecht</h2>
       <p>
         Verbraucher:innen haben bei einem Fernabsatzvertrag grundsätzlich das Recht, binnen vierzehn
@@ -58,8 +53,8 @@ export const Route = createFileRoute("/widerruf")({
       </p>
       <div className="rounded-2xl border border-border bg-card p-5">
         <p>
-          An [Name/Firma des Verkäufers], [Anschrift des Verkäufers], [E-Mail-Adresse des
-          Verkäufers]:
+          An Aaron Petermeier – CreaHQ, Falkenberg 6, 89284 Pfaffenhofen an der Roth, Deutschland,
+          E-Mail: supportcreahq@gmail.com.
         </p>
         <p className="mt-3">
           Hiermit widerrufe(n) ich/wir (*) den von mir/uns (*) abgeschlossenen Vertrag über den Kauf

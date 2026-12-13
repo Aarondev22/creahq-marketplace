@@ -33,6 +33,9 @@ import { ReportButton } from "@/components/ReportButton";
 import { downloadFileInBrowser } from "@/lib/browser-download";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 import { SellerLegalNotice } from "@/components/SellerLegalNotice";
+import { createListingSubscriptionCheckout } from "@/lib/subscriptions.functions";
+import { validateBuyerPriceCents } from "@/lib/launch-rules";
+import { buyerProtectionFeeCents } from "@/lib/fees";
 
 const listingQuery = (id: string) =>
   queryOptions({
@@ -90,6 +93,20 @@ function ListingView({
   const [freeBusy, setFreeBusy] = useState(false);
   const [freeDownloadSuccess, setFreeDownloadSuccess] = useState(false);
   const [fileInfo, setFileInfo] = useState<{ name: string; size?: number }[]>([]);
+  const [buyerPrice, setBuyerPrice] = useState((l.price_cents / 100).toFixed(2));
+  const [subscriptionBusy, setSubscriptionBusy] = useState(false);
+  const buyerPriceCents = Math.round(Number(buyerPrice.replace(",", ".")) * 100);
+  const buyerPriceError = l.price_model === "pwyw"
+    ? validateBuyerPriceCents(l.price_cents, buyerPriceCents)
+    : null;
+  const subscriptionPriceCents = l.price_model === "pwyw" ? buyerPriceCents : l.price_cents;
+  const subscriptionProtectionCents = l.billing_interval === "monthly"
+    ? buyerProtectionFeeCents(subscriptionPriceCents)
+    : 0;
+
+  useEffect(() => {
+    setBuyerPrice((l.price_cents / 100).toFixed(2));
+  }, [l.id, l.price_cents]);
 
   useEffect(() => {
     void recordCreatorAnalytics("listing_view", l.id).catch((error: unknown) => {
@@ -132,18 +149,39 @@ function ListingView({
     return () => { active = false; };
   }, [l.id]);
 
-  function handleAddToCart() {
+  function handleAddToCart(priceCents = l.price_cents) {
     void recordCreatorAnalytics("cart_add", l.id).catch((error: unknown) => {
       console.warn("Warenkorb-Aktion konnte nicht erfasst werden.", error);
     });
     addItem({
       id: l.id,
       title: l.title,
-      price_cents: l.price_cents,
+      price_cents: priceCents,
       cover_url: l.cover_url,
       kind: l.kind,
+      price_model: l.price_model,
     });
     toast.success("In den Warenkorb gelegt!");
+  }
+
+  async function handleSubscribe() {
+    if (buyerPriceError) {
+      toast.error(buyerPriceError);
+      return;
+    }
+    setSubscriptionBusy(true);
+    try {
+      const result = await createListingSubscriptionCheckout({
+        data: {
+          listingId: l.id,
+          ...(l.price_model === "pwyw" ? { unitPriceCents: buyerPriceCents } : {}),
+        },
+      });
+      window.location.assign(result.url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Das Abo konnte nicht gestartet werden.");
+      setSubscriptionBusy(false);
+    }
   }
 
   async function handleFreeDownload() {
@@ -331,9 +369,35 @@ function ListingView({
 
         <div className="mt-8 flex items-end gap-4">
            <div className="font-display text-4xl font-extrabold text-brand">
+            {l.price_model === "pwyw" ? "ab " : ""}
             {(l.price_cents / 100).toFixed(2)} €
+            {l.billing_interval === "monthly" ? " / Monat" : ""}
           </div>
         </div>
+        {l.price_model === "pwyw" && (
+          <div className="mt-4 max-w-sm">
+            <label htmlFor="buyer-price" className="mb-1.5 block text-sm font-bold text-brand-ink">Dein Wunschpreis{l.billing_interval === "monthly" ? " pro Monat" : ""}</label>
+            <div className="flex items-center gap-2">
+              <input
+                id="buyer-price"
+                type="number"
+                min={(l.price_cents / 100).toFixed(2)}
+                step="0.01"
+                value={buyerPrice}
+                onChange={(event) => setBuyerPrice(event.target.value)}
+                className="min-h-12 w-full rounded-xl border border-border bg-background px-4 text-base font-semibold focus:border-brand focus:outline-none"
+              />
+              <span className="font-bold text-muted-foreground">€{l.billing_interval === "monthly" ? " / Monat" : ""}</span>
+            </div>
+            {buyerPriceError && <p role="alert" className="mt-1 text-xs font-semibold text-destructive">{buyerPriceError}</p>}
+            <p className="mt-1 text-xs text-muted-foreground">Mindestbetrag: {(l.price_cents / 100).toFixed(2)} €{l.billing_interval === "monthly" ? " pro Monat" : ""}. Du kannst freiwillig mehr zahlen.</p>
+          </div>
+        )}
+        {l.billing_interval === "monthly" && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Monatlich: Produkt {(subscriptionPriceCents / 100).toFixed(2)} € + CreaHQ Käuferschutz {(subscriptionProtectionCents / 100).toFixed(2)} € = {((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € gesamt.
+          </p>
+        )}
         {isDigital && (
           <p className="mt-1 text-xs font-medium text-muted-foreground">
             Endpreis (digitale Bereitstellung) · Keine MwSt.-Ausweisung gem. § 19 UStG
@@ -355,15 +419,29 @@ function ListingView({
           )}
           <button
             type="button"
-            onClick={l.price_cents === 0 && l.kind === "digital" ? handleFreeDownload : handleAddToCart}
-            disabled={freeBusy}
+            onClick={() => {
+              if (l.billing_interval === "monthly") {
+                void handleSubscribe();
+              } else if (l.price_model === "fixed" && l.price_cents === 0 && l.kind === "digital") {
+                void handleFreeDownload();
+              } else {
+                handleAddToCart(l.price_model === "pwyw" ? buyerPriceCents : l.price_cents);
+              }
+            }}
+            disabled={freeBusy || subscriptionBusy || Boolean(buyerPriceError)}
              className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5"
           >
             {freeBusy
               ? "Wird vorbereitet …"
-              : l.price_cents === 0 && l.kind === "digital"
+              : subscriptionBusy
+                ? "Abo wird vorbereitet …"
+                : l.billing_interval === "monthly"
+                  ? `Jetzt abonnieren für ${((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € / Monat`
+                  : l.price_model === "fixed" && l.price_cents === 0 && l.kind === "digital"
                 ? "Kostenlos herunterladen"
-                : "In den Warenkorb"}
+                : l.price_model === "pwyw"
+                  ? `Wunschpreis · ${((buyerPriceCents || 0) / 100).toFixed(2)} € · in den Warenkorb`
+                  : "In den Warenkorb"}
           </button>
           <button
             type="button"

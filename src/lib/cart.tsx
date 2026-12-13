@@ -7,6 +7,7 @@ export type CartItem = {
   cover_url: string | null;
   qty: number;
   kind?: "digital" | "service";
+  price_model?: "fixed" | "pwyw";
   /** Gesetzt, wenn der Artikel zu einem angenommenen Preisvorschlag gekauft wird. */
   offer_id?: string;
 };
@@ -46,7 +47,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (existing) {
         return prev.map((x) =>
           x.id === item.id
-            ? { ...x, qty: item.kind === "digital" || x.kind === "digital" ? 1 : x.qty + 1 }
+            ? { ...x, ...item, qty: item.kind === "digital" || x.kind === "digital" ? 1 : x.qty + 1 }
             : x,
         );
       }

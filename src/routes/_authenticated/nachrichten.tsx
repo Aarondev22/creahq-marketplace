@@ -575,9 +575,6 @@ function MessagesPage() {
                 </div>
               )}
               <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-11 items-center justify-center rounded-full border border-border px-3 text-center text-sm font-bold text-brand-ink hover:border-brand xl:text-base">Zum Produkt</Link>
-              <button type="button" onClick={() => { setOfferOpen(true); listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" }); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand px-3 text-sm font-bold text-primary-foreground xl:min-h-12 xl:text-base">
-                <Tag className="h-4 w-4" /> Preisvorschlag
-              </button>
             </div>
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">Wähle einen Produkt-Chat, um Artikeldetails und Preisvorschläge zu sehen.</p>

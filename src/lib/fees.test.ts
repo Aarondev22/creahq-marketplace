@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyerProtectionFeeCents } from "./fees";
+import { buyerProtectionFeeCents, calculateTipSplit, feeCents, feeRate } from "./fees";
 
 describe("buyerProtectionFeeCents", () => {
   it("does not charge free or invalid subtotals", () => {
@@ -12,5 +12,52 @@ describe("buyerProtectionFeeCents", () => {
     expect(buyerProtectionFeeCents(2000)).toBe(94);
     expect(buyerProtectionFeeCents(1)).toBe(30);
     expect(buyerProtectionFeeCents(100)).toBe(33);
+  });
+});
+
+describe("Gebührenstaffeln", () => {
+  it("senkt Free in fünf Stufen bis auf 10 Prozent", () => {
+    expect(feeRate("digital", 0)).toBe(15);
+    expect(feeRate("digital", 24)).toBe(15);
+    expect(feeRate("digital", 25)).toBe(14);
+    expect(feeRate("digital", 100)).toBe(11);
+    expect(feeRate("digital", 125)).toBe(10);
+    expect(feeRate("digital", 250)).toBe(10);
+  });
+
+  it("senkt Pro in fünf Stufen bis auf 5 Prozent", () => {
+    expect(feeRate("digital", 0, true)).toBe(10);
+    expect(feeRate("digital", 25, true)).toBe(9);
+    expect(feeRate("digital", 100, true)).toBe(6);
+    expect(feeRate("digital", 125, true)).toBe(5);
+    expect(feeRate("digital", 250, true)).toBe(5);
+  });
+
+  it("respects the Free and Pro minimum fees", () => {
+    expect(feeCents(100)).toBe(60);
+    expect(feeCents(100, true)).toBe(50);
+  });
+});
+
+describe("calculateTipSplit", () => {
+  it("is free below the 2 euro minimum", () => {
+    expect(calculateTipSplit(199)).toEqual({
+      creatorShareCents: 0,
+      creahqShareCents: 0,
+      buyerProtectionFeeCents: 0,
+    });
+  });
+
+  it("splits tips 80/20 without buyer protection fees", () => {
+    expect(calculateTipSplit(200)).toEqual({
+      creatorShareCents: 160,
+      creahqShareCents: 40,
+      buyerProtectionFeeCents: 0,
+    });
+    expect(calculateTipSplit(251)).toEqual({
+      creatorShareCents: 200,
+      creahqShareCents: 51,
+      buyerProtectionFeeCents: 0,
+    });
   });
 });

@@ -25,6 +25,35 @@ export type OrderDownload = {
   file_name: string;
 };
 
+export function isSubscriptionDownloadActive(
+  status: string,
+  periodEnd: string | null,
+  now = Date.now(),
+) {
+  return (
+    ["active", "trialing", "past_due"].includes(status) &&
+    periodEnd !== null &&
+    Date.parse(periodEnd) > now
+  );
+}
+
+async function assertSubscriptionDownloadActive(
+  supabase: SupabaseClient<Database>,
+  subscriptionId: string | null,
+) {
+  if (!subscriptionId) return true;
+  const { data: subscription, error } = await supabase
+    .from("listing_subscriptions")
+    .select("status,current_period_end")
+    .eq("id", subscriptionId)
+    .maybeSingle();
+  if (error) throw new Error("Der Abo-Zugriff konnte nicht geprüft werden.");
+  return Boolean(
+    subscription &&
+      isSubscriptionDownloadActive(subscription.status, subscription.current_period_end),
+  );
+}
+
 export async function createSignedDownloadUrl(
   sign: (
     path: string,
@@ -116,12 +145,13 @@ export const fetchOrderDownloads = createServerFn({ method: "GET" })
 
     const { data: order, error: orderError } = await context.supabase
       .from("orders")
-      .select("id,status")
+      .select("id,status,listing_subscription_id")
       .eq("id", data.orderId)
       .eq("buyer_id", context.userId)
       .maybeSingle();
     if (orderError) throw new Error("Bestellung konnte nicht geprüft werden.");
     if (!order || (order.status !== "paid" && order.status !== "fulfilled")) return [];
+    if (!(await assertSubscriptionDownloadActive(context.supabase, order.listing_subscription_id))) return [];
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: items, error: itemsError } = await supabaseAdmin
@@ -152,13 +182,16 @@ export const createOrderDownloadUrl = createServerFn({ method: "POST" })
 
     const { data: order, error: orderError } = await context.supabase
       .from("orders")
-      .select("id,status")
+      .select("id,status,listing_subscription_id")
       .eq("id", data.orderId)
       .eq("buyer_id", context.userId)
       .maybeSingle();
     if (orderError) throw new Error("Bestellung konnte nicht geprüft werden.");
     if (!order || (order.status !== "paid" && order.status !== "fulfilled")) {
       throw new Error("Downloads sind erst nach bestätigter Zahlung verfügbar.");
+    }
+    if (!(await assertSubscriptionDownloadActive(context.supabase, order.listing_subscription_id))) {
+      throw new Error("Der Download ist nur während eines aktiven Abonnements verfügbar.");
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

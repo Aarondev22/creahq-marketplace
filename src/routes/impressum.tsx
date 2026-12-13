@@ -14,17 +14,16 @@ export const Route = createFileRoute("/impressum")({
   }),
   component: () => (
     <PageShell title="Impressum" lead="Angaben gemäß § 5 Digitale-Dienste-Gesetz (DDG).">
-      <p><em>Hinweis: Die folgenden Angaben sind Launch-Platzhalter und müssen vor Veröffentlichung durch den Betreiber ergänzt werden.</em></p>
       <h2>Anbieter</h2>
-      <p><strong>[Vorname Nachname]</strong><br /><strong>[Firmenname]</strong><br /><strong>[Anschrift]</strong></p>
+      <p><strong>Aaron Petermeier</strong><br />Falkenberg 6<br />89284 Pfaffenhofen an der Roth<br />Deutschland</p>
       <h2>Kontakt</h2>
-      <p>E-Mail: <strong>[E-Mail]</strong><br />Telefon: [optional]</p>
+      <p>E-Mail: <strong>supportcreahq@gmail.com</strong><br />Telefon: +49 163 9187635</p>
       <h2>Umsatzsteuer</h2>
-      <p>USt-IdNr. gemäß § 27a UStG: [falls vorhanden] – bzw. Kleinunternehmer nach § 19 UStG.</p>
+      <p>Kleinunternehmerregelung gemäß § 19 UStG; es wird keine Umsatzsteuer ausgewiesen.</p>
       <h2>Verantwortlich für den Inhalt (§ 18 Abs. 2 MStV)</h2>
-      <p>[Vorname Nachname], Anschrift wie oben.</p>
+      <p>Aaron Petermeier, Anschrift wie oben.</p>
       <h2>Zentrale Kontaktstelle (Art. 11 & 12 DSA)</h2>
-      <p>Für Behörden und Nutzer: [kontakt@creahq.de]. Kommunikation auf Deutsch und Englisch.</p>
+      <p>Für Behörden und Nutzer: supportcreahq@gmail.com. Kommunikation auf Deutsch und Englisch.</p>
       <h2>Rechtsverletzungen melden</h2>
       <p>Rechtswidrige Inhalte können über den Melde-Knopf auf jeder Produkt- und Shopseite gemeldet werden. Wir prüfen unverzüglich und entfernen rechtswidrige Inhalte.</p>
       <h2>Streitschlichtung</h2>

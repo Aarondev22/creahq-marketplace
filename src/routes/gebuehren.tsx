@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { PageShell } from "@/components/PageShell";
-import { FEES, feeForSale, type ProductKind } from "@/lib/fees";
+import { FEES, feeForSale } from "@/lib/fees";
 import { Store, ArrowRight } from "lucide-react";
 
 export const Route = createFileRoute("/gebuehren")({
@@ -15,12 +15,11 @@ export const Route = createFileRoute("/gebuehren")({
 });
 
 function FeesPage() {
-  const [kind, setKind] = useState<ProductKind>("digital");
   const [sales, setSales] = useState(0);
   const [isPro, setIsPro] = useState(false);
-  const rate = feeForSale({ kind, salesThisMonth: sales, isPro, priceCents: 2000 }).feeRate;
+  const rate = feeForSale({ kind: "digital", salesThisMonth: sales, isPro, priceCents: 2000 }).feeRate;
   const price = 2000; // 20 €
-  const fee = feeForSale({ kind, salesThisMonth: sales, isPro, priceCents: price }).feeCents;
+  const fee = feeForSale({ kind: "digital", salesThisMonth: sales, isPro, priceCents: price }).feeCents;
 
   return (
     <PageShell
@@ -32,18 +31,18 @@ function FeesPage() {
         <div className="rounded-3xl border border-brand/30 bg-brand-soft/50 p-6">
           <div className="text-xs font-bold uppercase tracking-widest text-brand">Free</div>
           <div className="mt-2 font-display text-5xl font-black text-brand-ink">{FEES.digitalStartPct}<span className="text-2xl">%</span></div>
-          <div className="text-sm text-sm text-muted-foreground">15 % Provision · 0,40 € Festanteil</div>
+          <div className="text-sm text-muted-foreground">15 % Provision · 0,40 € Festanteil · mindestens 0,60 €</div>
         </div>
         <div className="rounded-3xl border border-amber-300/60 bg-amber-100/40 p-6">
           <div className="text-xs font-bold uppercase tracking-widest text-amber-700">Pro · 4,99 € / Monat</div>
           <div className="mt-2 font-display text-5xl font-black text-brand-ink">{FEES.proDigitalStartPct}<span className="text-2xl">%</span></div>
-          <div className="text-sm text-muted-foreground">10 % Provision · 0,30 € Festanteil</div>
+          <div className="text-sm text-muted-foreground">10 % Provision · 0,30 € Festanteil · mindestens 0,50 €</div>
         </div>
       </div>
 
       <h2>So sinkt deine Gebühr</h2>
       <p>
-        Alle <strong>{FEES.tierSize} abgeschlossenen Verkäufe</strong> sinkt die Provision um <strong>{FEES.reductionPerTier} Prozentpunkt</strong>. Bis zu vier Stufen sind möglich. Free fällt auf höchstens 11 %, Pro auf höchstens 6 %. Am 1. jedes Monats startet die Zählung neu.
+        Alle <strong>{FEES.tierSize} abgeschlossenen Verkäufe</strong> sinkt die Provision um <strong>{FEES.reductionPerTier} Prozentpunkt</strong>. Bis zu fünf Stufen sind möglich. Free fällt auf höchstens 10 %, Pro auf höchstens 5 %. Am 1. jedes Monats startet die Zählung neu.
       </p>
 
       <div className="not-prose rounded-3xl border border-border bg-card p-5">
@@ -61,30 +60,13 @@ function FeesPage() {
           >
             Pro
           </button>
-          <button
-            onClick={() => setKind("digital")}
-            className={`rounded-full px-4 py-2 text-sm font-bold ${kind === "digital" ? "bg-brand text-primary-foreground" : "border border-border bg-card text-brand-ink"}`}
-          >
-            Digital
-          </button>
-          <button
-            onClick={() => setKind("physical")}
-            className={`rounded-full px-4 py-2 text-sm font-bold ${kind === "physical" ? "bg-brand text-primary-foreground" : "border border-border bg-card text-brand-ink"}`}
-          >
-            Physisch
-          </button>
+          <span className="rounded-full border border-border px-4 py-2 text-sm font-bold text-brand-ink">Digital</span>
         </div>
         <label className="mt-5 block text-sm font-semibold text-brand-ink">
           Verkäufe diesen Monat: <span className="text-brand">{sales}</span>
         </label>
         <input
-          type="range"
-          min={0}
-          max={300}
-          step={1}
-          value={sales}
-          onChange={(e) => setSales(Number(e.target.value))}
-          className="mt-2 w-full accent-[oklch(var(--brand))]"
+          type="range" min={0} max={300} step={1} value={sales} onChange={(e) => setSales(Number(e.target.value))} className="mt-2 w-full accent-[oklch(var(--brand))]"
         />
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Stat label="Aktueller Satz" value={`${rate} %`} />
@@ -95,8 +77,9 @@ function FeesPage() {
 
       <h2>Beispiel: digitaler Shop, voll im Flow</h2>
       <ul>
-        <li>Free: 0–24 Verkäufe 15 %, 25–49 14 %, 50–74 13 %, 75–99 12 %, ab 100 11 % plus 0,40 €.</li>
-        <li>Pro: 0–24 Verkäufe 10 %, 25–49 9 %, 50–74 8 %, 75–99 7 %, ab 100 6 % plus 0,30 €.</li>
+        <li>Free: 0–24 Verkäufe 15 %, 25–49 14 %, 50–74 13 %, 75–99 12 %, 100–124 11 %, ab 125 10 % plus 0,40 €.</li>
+        <li>Pro: 0–24 Verkäufe 10 %, 25–49 9 %, 50–74 8 %, 75–99 7 %, 100–124 6 %, ab 125 5 % plus 0,30 €.</li>
+        <li>Mindestgebühr pro Verkauf: Free 0,60 €, Pro 0,50 €.</li>
         <li>Mindestpreis: kostenpflichtige Produkte ab 1,00 €, Gratis-Downloads ab 0,00 €.</li>
         <li>Am 1. des nächsten Monats startet die Staffel wieder bei 0 Verkäufen.</li>
       </ul>
