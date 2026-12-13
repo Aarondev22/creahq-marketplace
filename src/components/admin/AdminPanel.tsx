@@ -742,7 +742,7 @@ function CodesTab() {
               return (
                 <tr key={item.id} className="border-t border-border">
                   <td className="p-3 font-mono font-bold text-brand-ink">{item.code}</td>
-                  <td className="p-3">{item.code_type === "beta_tester" ? "Alt-Beta" : item.code_type === "founder" ? "Founder" : item.code_type === "discount" ? `${item.discount_percent}% Rabatt` : `Pro · ${item.duration_days ?? "dauerhaft"} Tage`}</td>
+                  <td className="p-3">{item.code_type === "beta_tester" ? "Frühzugang" : item.code_type === "founder" ? "Founder" : item.code_type === "discount" ? `${item.discount_percent}% Rabatt` : `Pro · ${item.duration_days ?? "dauerhaft"} Tage`}</td>
                   <td className="p-3">{item.used_count} / {item.max_uses ?? "∞"}</td>
                   <td className="p-3"><span className={exhausted || (item.valid_until !== null && new Date(item.valid_until) <= new Date()) ? "font-bold text-muted-foreground" : "font-bold text-emerald-700"}>{exhausted ? "Eingelöst" : item.valid_until !== null && new Date(item.valid_until) <= new Date() ? "Abgelaufen" : "Aktiv"}</span></td>
                   <td className="p-3"><Action variant="ghost" label="Löschen" onClick={async () => { await removeCode({ data: { id: item.id, codeType: item.code_type } }); toast.success("Code gelöscht."); await load(); }} /></td>

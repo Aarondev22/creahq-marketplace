@@ -12,7 +12,7 @@ export function PageShell({
   children: ReactNode;
 }) {
   return (
-    <section className="relative mx-auto max-w-3xl px-5 py-10 sm:px-6 sm:py-14">
+    <section className="relative mx-auto w-full max-w-7xl px-5 py-10 sm:px-6 sm:py-14">
       {eyebrow && (
         <div className="mb-3 inline-flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-1 text-xs font-bold uppercase tracking-wide text-brand">
           {eyebrow}

@@ -7,11 +7,15 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShopEditor } from "@/components/ShopEditor";
 import { ShopDesignEditor } from "@/components/ShopDesignEditor";
-import { isReservedSystemName, RESERVED_SYSTEM_NAME_ERROR } from "@/lib/security-rules";
+import { canUseReservedSystemNames, isReservedSystemName, RESERVED_SYSTEM_NAME_ERROR } from "@/lib/security-rules";
+import { updateProfileIdentity } from "@/lib/profile.functions";
+import { useAuth } from "@/hooks/useAuth";
 
 const HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
 
 export function SettingsContent({ section = "profile" }: { section?: "profile" | "shop" | "studio" }) {
+  const { roles, loading: authLoading } = useAuth();
+  const canUseReservedNames = canUseReservedSystemNames(roles);
   const qc = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -51,7 +55,11 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
         setHandleStatus("idle");
         return;
       }
-      if (isReservedSystemName(clean)) {
+      if (authLoading) {
+        setHandleStatus("checking");
+        return;
+      }
+      if (isReservedSystemName(clean) && !canUseReservedNames) {
         setHandleStatus("reserved");
         return;
       }
@@ -71,7 +79,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
         .maybeSingle();
       setHandleStatus(data ? "taken" : "free");
     },
-    [originalHandle]
+    [originalHandle, authLoading, canUseReservedNames]
   );
 
   useEffect(() => {
@@ -124,7 +132,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const cleanHandle = handle.trim().toLowerCase();
-    if (isReservedSystemName(displayName) || isReservedSystemName(cleanHandle)) {
+    if (!canUseReservedNames && (isReservedSystemName(displayName) || isReservedSystemName(cleanHandle))) {
       return setError(RESERVED_SYSTEM_NAME_ERROR);
     }
     if (!displayName.trim()) return setError("Anzeigename darf nicht leer sein.");
@@ -144,14 +152,9 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
         if (exists) throw new Error("Dieser Handle ist schon vergeben.");
       }
 
-      const { error: err } = await supabase
-        .from("profiles")
-        .update({ display_name: displayName.trim(), handle: cleanHandle })
-        .eq("id", userId);
-      if (err) {
-        if (err.code === "23505") throw new Error("Dieser Handle ist schon vergeben.");
-        throw err;
-      }
+      await updateProfileIdentity({
+        data: { displayName: displayName.trim(), handle: cleanHandle },
+      });
 
       await supabase.auth.updateUser({ data: { display_name: displayName.trim() } });
 
@@ -185,7 +188,8 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
             : handleStatus === "reserved"
               ? RESERVED_SYSTEM_NAME_ERROR
             : "";
-  const hasReservedName = isReservedSystemName(displayName) || isReservedSystemName(handle);
+  const hasReservedName = !canUseReservedNames &&
+    (isReservedSystemName(displayName) || isReservedSystemName(handle));
 
   return (
     <div className="w-full min-w-0">
@@ -259,7 +263,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
 
           <Button
             type="submit"
-            disabled={saving || handleStatus === "taken" || handleStatus === "invalid" || handleStatus === "reserved" || hasReservedName}
+            disabled={saving || authLoading || handleStatus === "taken" || handleStatus === "invalid" || handleStatus === "reserved" || hasReservedName}
             className="inline-flex min-h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60"
           >
             <Check className="h-4 w-4" /> {saving ? "Speichere …" : "Speichern"}

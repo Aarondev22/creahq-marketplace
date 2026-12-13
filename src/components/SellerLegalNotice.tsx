@@ -35,7 +35,7 @@ export function SellerLegalNotice({ imprint }: { imprint: string | null | undefi
           {legalText ? (
             <p className="whitespace-pre-wrap break-words">{legalText}</p>
           ) : (
-            <p className="text-muted-foreground">Verkäufer befindet sich in der CreaHQ Beta-Phase.</p>
+            <p className="text-muted-foreground">Keine zusätzlichen rechtlichen Angaben hinterlegt.</p>
           )}
         </div>
       </DialogContent>

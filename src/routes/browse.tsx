@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useSuspenseQuery, useQuery, queryOptions } from "@tanstack/react-query";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
 import { searchListings, fetchCategories, fetchMarketplaceSettings, type SearchInput } from "@/lib/listings.functions";
 import { ListingGridCard } from "@/components/ListingGridCard";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 type Sort = "new" | "price_asc" | "price_desc";
 type Kind = "" | "digital" | "service";
 
-type BrowseSearch = { q: string; kind: Kind; cat: string; min: string; max: string; sort: Sort };
+type BrowseSearch = { q: string; kind: Kind; cat: string; min: string; max: string; sort: Sort; page?: number };
 
 const listQuery = (s: SearchInput) =>
   queryOptions({
@@ -27,6 +27,8 @@ function toInput(s: BrowseSearch): SearchInput {
     min: s.min ? Number(s.min) : 0,
     max: s.max ? Number(s.max) : 0,
     sort: s.sort,
+    limit: 48,
+    offset: ((s.page ?? 1) - 1) * 48,
   };
 }
 
@@ -38,6 +40,7 @@ export const Route = createFileRoute("/browse")({
     min: typeof search.min === "string" ? search.min : "",
     max: typeof search.max === "string" ? search.max : "",
     sort: search.sort === "price_asc" || search.sort === "price_desc" ? search.sort : "new",
+    page: Number.isSafeInteger(Number(search.page)) && Number(search.page) > 0 ? Number(search.page) : 1,
   }),
   loaderDeps: ({ search }) => ({ search }),
   loader: ({ context, deps }) => context.queryClient.ensureQueryData(listQuery(toInput(deps.search))),
@@ -60,12 +63,14 @@ function BrowsePage() {
   const { t } = useI18n();
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const { data: items } = useSuspenseQuery(listQuery(toInput(search)));
+  const { data: result } = useSuspenseQuery(listQuery(toInput(search)));
+  const items = result.items;
+  const page = search.page ?? 1;
   const { data: categories } = useQuery(catQuery);
   const { data: settings } = useQuery({ queryKey: ["platform-settings"], queryFn: () => fetchMarketplaceSettings(), staleTime: 0 });
 
   const set = (patch: Partial<BrowseSearch>) =>
-    navigate({ to: "/browse", search: { ...search, ...patch }, resetScroll: false });
+    navigate({ to: "/browse", search: { ...search, ...patch, page: patch.page ?? 1 }, resetScroll: false });
 
   const hasFilters = Boolean(search.kind || search.cat || search.min || search.max || search.sort !== "new");
 
@@ -79,7 +84,7 @@ function BrowsePage() {
         {search.q ? <>{t("Ergebnisse für")} „<span className="text-brand">{search.q}</span>"</> : t("Alles auf einen Blick")}
       </h1>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-soft px-4 py-3">
-        <p className="font-bold text-brand-ink">{items.length} {t(items.length === 1 ? "Produkt" : "Produkte")}</p>
+        <p className="font-bold text-brand-ink">{items.length} {t(items.length === 1 ? "Produkt auf dieser Seite" : "Produkte auf dieser Seite")}</p>
         <div className="inline-flex max-w-full items-center rounded-full border border-brand/20 bg-card p-1 shadow-sm">
           <Popover>
             <PopoverTrigger asChild>
@@ -145,6 +150,27 @@ function BrowsePage() {
             <ListingGridCard key={l.id} listing={l} />
           ))}
         </div>
+      )}
+      {(page > 1 || result.hasMore) && (
+        <nav aria-label={t("Produktseiten")} className="mt-8 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => set({ page: page - 1 })}
+            className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 text-sm font-semibold text-brand-ink hover:border-brand disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ChevronLeft className="h-4 w-4" /> {t("Zurück")}
+          </button>
+          <span className="text-sm font-semibold text-muted-foreground">{t("Seite")} {page}</span>
+          <button
+            type="button"
+            disabled={!result.hasMore}
+            onClick={() => set({ page: page + 1 })}
+            className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 text-sm font-semibold text-brand-ink hover:border-brand disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {t("Weitere Produkte")} <ChevronRight className="h-4 w-4" />
+          </button>
+        </nav>
       )}
     </section>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManageRole, isReservedSystemName, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
+import { canManageRole, canUseReservedSystemNames, isReservedSystemName, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
 
 describe("Sicherheitsgrenzen", () => {
   it("verwirft unbekannte Angebotsaktionen statt fremde Angebote zurückzuziehen", () => {
@@ -20,5 +20,10 @@ describe("Sicherheitsgrenzen", () => {
     expect(isReservedSystemName("CreaHQ")).toBe(true);
     expect(isReservedSystemName("team")).toBe(true);
     expect(isReservedSystemName("artist_admin")).toBe(false);
+  });
+  it("erlaubt reservierte Namen ausschließlich Foundern und Admins", () => {
+    expect(canUseReservedSystemNames(["founder"])).toBe(true);
+    expect(canUseReservedSystemNames(["admin"])).toBe(true);
+    expect(canUseReservedSystemNames(["seller"])).toBe(false);
   });
 });

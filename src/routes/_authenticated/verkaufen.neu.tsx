@@ -66,8 +66,8 @@ type WizardData = {
 };
 
 const SIGNED_URL_TTL = 60 * 60 * 24 * 365;
-const TOTAL_STEPS = 4;
-const STEP_LABELS = ["Art", "Basics", "Preis & Datei", "Bilder & Check"];
+const TOTAL_STEPS = 5;
+const STEP_LABELS = ["Art", "Basics", "Preismodell", "Preis & Datei", "Bilder & Check"];
 
 function NewListingPage() {
   const { edit: editId } = Route.useSearch();
@@ -99,7 +99,7 @@ function NewListingPage() {
       })
       .catch((error: unknown) => {
         setSellerStatusError(true);
-        toast.error(error instanceof Error ? error.message : "Dein Tarif konnte nicht geprüft werden.");
+        console.warn("Seller status unavailable; fee preview will be omitted.", error);
       });
     fetchMarketplaceSettings().then((settings) => setPhysicalEnabled(settings.physicalEnabled)).catch(() => undefined);
   }, []);
@@ -168,7 +168,7 @@ function NewListingPage() {
   function validate(target: number) {
     const e: Record<string, string> = {};
     if (target > 2 && !data.title.trim()) e.title = "Titel ist ein Pflichtfeld.";
-    if (target > 3) {
+    if (target > 4) {
       const p = parseFloat(data.price.replace(",", "."));
       if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
       else {
@@ -181,11 +181,11 @@ function NewListingPage() {
       else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
     }
     setErrors(e);
-    return Object.keys(e).length === 0;
+    return e;
   }
 
   function next() {
-    if (!validate(step + 1)) return;
+    if (Object.keys(validate(step + 1)).length > 0) return;
     setStep((s) => Math.min(TOTAL_STEPS, s + 1));
   }
 
@@ -198,7 +198,11 @@ function NewListingPage() {
   }
 
   async function submit() {
-    if (!validate(TOTAL_STEPS + 1)) { setStep(editId ? 2 : 1); return; }
+    const validationErrors = validate(TOTAL_STEPS + 1);
+    if (Object.keys(validationErrors).length > 0) {
+      setStep(validationErrors.price || validationErrors.file ? 4 : validationErrors.title ? 2 : editId ? 2 : 1);
+      return;
+    }
     for (const file of data.downloadFiles) {
       const extension = file.name.toLowerCase().split(".").pop() ?? "";
       if (BLOCKED_DANGEROUS_EXTENSIONS.has(extension)) {
@@ -304,7 +308,7 @@ function NewListingPage() {
       </Link>
 
       <h1 className="mt-5 font-display text-4xl font-black text-brand-ink sm:text-5xl">{editId ? "Listing bearbeiten" : "Neues Listing"}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{editId ? "Aktualisiere die Angaben zu deinem Angebot." : "In vier Schritten online — du kannst später alles ändern."}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{editId ? "Aktualisiere die Angaben zu deinem Angebot." : "In fünf klaren Schritten online — du kannst später alles ändern."}</p>
       {sellerStatus && !editId && (
         <p className="mt-3 inline-flex rounded-full border border-brand/20 bg-brand-soft/50 px-4 py-2 text-xs font-bold text-brand-ink">
           Heute noch {Math.max(0, sellerStatus.dailyLimit - sellerStatus.todayCount)} von {sellerStatus.dailyLimit} Uploads übrig{sellerStatus.isPro ? " · Pro" : " · Free"}
@@ -420,21 +424,32 @@ function NewListingPage() {
 
           {step === 3 && (
             <div className="space-y-5">
-              <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
-              <Field label="Preismodell">
+              <h2 className="font-display text-2xl font-black text-brand-ink">Preismodell</h2>
+              <p className="text-sm text-muted-foreground">Wähle zuerst, wie dein Produkt verkauft werden soll. Den konkreten Betrag legst du im nächsten Schritt fest.</p>
+              <Field label="Preisgestaltung">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <ChoiceChip active={data.priceModel === "fixed"} onClick={() => update("priceModel", "fixed")} label="Fester Preis" />
                   <ChoiceChip active={data.priceModel === "pwyw"} onClick={() => update("priceModel", "pwyw")} label="Zahle was du willst" />
                 </div>
-                {data.priceModel === "pwyw" && <p className="mt-2 text-xs text-muted-foreground">Lege einen Mindestpreis fest. Käufer können freiwillig mehr bezahlen.</p>}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {data.priceModel === "pwyw"
+                    ? "Du bestimmst einen Mindestbetrag. Käufer können freiwillig mehr bezahlen."
+                    : "Du legst einen festen Preis fest; kostenlose Produkte sind ebenfalls möglich."}
+                </p>
               </Field>
-              <Field label="Verkaufsart">
+              <Field label="Abrechnung">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <ChoiceChip active={data.billingInterval === "one_time"} onClick={() => update("billingInterval", "one_time")} label="Einmalkauf" />
                   {data.kind === "digital" && <ChoiceChip active={data.billingInterval === "monthly"} onClick={() => update("billingInterval", "monthly")} label="Monatliches Abo" />}
                 </div>
-                {data.billingInterval === "monthly" && <p className="mt-2 text-xs text-muted-foreground">Der Betrag wird jeden Monat wiederkehrend berechnet. Abonnements können im Dashboard gekündigt werden.</p>}
+                {data.billingInterval === "monthly" && <p className="mt-2 text-xs text-muted-foreground">Der Betrag wird monatlich berechnet. Käufer können ihr Abo im Dashboard kündigen.</p>}
               </Field>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-5">
+              <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
               <Field
                 label={data.priceModel === "pwyw" ? "Mindestpreis in €" : data.billingInterval === "monthly" ? "Preis pro Monat in €" : "Preis in €"}
                 hint={data.billingInterval === "monthly" ? "Mindestens 1,00 € pro Monat" : data.priceModel === "pwyw" ? "0,00 € oder mindestens 1,00 €; Käufer können mehr bezahlen" : "0,00 € für kostenlos oder mindestens 1,00 € für Bezahlartikel"}
@@ -454,7 +469,7 @@ function NewListingPage() {
                 if (!sellerStatus) {
                   return (
                     <p className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
-                      {sellerStatusError ? "Dein Tarif konnte nicht geprüft werden; die Gebührenvorschau ist nicht verfügbar." : "Gebührenvorschau wird geladen …"}
+                      {sellerStatusError ? "Die Gebührenvorschau ist aktuell nicht verfügbar. Die Gebühr wird bei einem Verkauf serverseitig berechnet." : "Gebührenvorschau wird geladen …"}
                     </p>
                   );
                 }
@@ -566,7 +581,7 @@ function NewListingPage() {
             </div>
           )}
 
-          {step === 4 && (
+          {step === 5 && (
             <div className="space-y-6">
               <div>
                 <h2 className="font-display text-2xl font-black text-brand-ink">Fotos</h2>

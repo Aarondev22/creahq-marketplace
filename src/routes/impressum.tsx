@@ -15,7 +15,7 @@ export const Route = createFileRoute("/impressum")({
   component: () => (
     <PageShell title="Impressum" lead="Angaben gemäß § 5 Digitale-Dienste-Gesetz (DDG).">
       <h2>Anbieter</h2>
-      <p><strong>Aaron Petermeier</strong><br />Falkenberg 6<br />89284 Pfaffenhofen an der Roth<br />Deutschland</p>
+      <p><strong>Aaron Petermeier</strong><br />Falkenweg 6<br />89284 Pfaffenhofen an der Roth<br />Deutschland</p>
       <h2>Kontakt</h2>
       <p>E-Mail: <strong>supportcreahq@gmail.com</strong><br />Telefon: +49 163 9187635</p>
       <h2>Umsatzsteuer</h2>

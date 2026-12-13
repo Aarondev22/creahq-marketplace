@@ -346,7 +346,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     if (!secret || totalCents < 100) {
       await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId);
       await supabaseAdmin.from("discount_code_reservations").delete().eq("order_id", orderId);
-      return { error: !secret ? "Zahlungen sind derzeit noch nicht verfügbar." : "Der verbleibende Zahlbetrag muss mindestens 1,00 € betragen. Bitte passe den Warenkorb an." };
+      return { error: !secret ? "Zahlungen sind wegen Wartungsarbeiten vorübergehend nicht verfügbar." : "Der verbleibende Zahlbetrag muss mindestens 1,00 € betragen. Bitte passe den Warenkorb an." };
     }
 
     const { default: Stripe } = await import("stripe");

@@ -24,7 +24,7 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
   }))
   .handler(async ({ data, context }): Promise<{ url: string }> => {
     const secret = process.env.STRIPE_SECRET_KEY;
-    if (!secret) throw new Error("Zahlungen sind derzeit noch nicht verfügbar.");
+    if (!secret) throw new Error("Zahlungen sind wegen Wartungsarbeiten vorübergehend nicht verfügbar.");
 
     const { data: profile, error: profileError } = await context.supabase
       .from("profiles")
@@ -225,7 +225,7 @@ export const cancelListingSubscription = createServerFn({ method: "POST" })
     if (subscription.cancel_at_period_end) return { ok: true };
 
     const secret = process.env.STRIPE_SECRET_KEY;
-    if (!secret) throw new Error("Die Abo-Verwaltung ist derzeit nicht verfügbar.");
+    if (!secret) throw new Error("Die Abo-Verwaltung ist wegen Wartungsarbeiten vorübergehend nicht verfügbar.");
     const { default: Stripe } = await import("stripe");
     const stripe = new Stripe(secret);
     const updated = await stripe.subscriptions.update(subscription.stripe_subscription_id, {
