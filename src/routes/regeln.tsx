@@ -25,11 +25,10 @@ export const Route = createFileRoute("/regeln")({
 const SECTIONS = [
   {
     icon: Ban,
-    title: "Verbotene Ware",
+    title: "Verbotene Inhalte",
     items: [
-      "Waffen, Drogen, Medikamente, Tabak und Alkohol",
       "Gestohlene, gefälschte oder raubkopierte Artikel und Software",
-      "Accounts, Keys, Follower, Bewertungen oder Dienstleistungen zum Täuschen",
+    "Schadsoftware, Zugangsdaten, Bewertungen oder Inhalte zum Täuschen",
       "Inhalte für Erwachsene, Gewaltverherrlichung, Hass oder Diskriminierung",
       "Alles, was in Deutschland oder der EU rechtswidrig ist",
     ],
@@ -39,10 +38,9 @@ const SECTIONS = [
     title: "Ehrliche Listings",
     items: [
       "Titel, Bilder und Beschreibung müssen zum echten Produkt passen",
-      "Eigene Bilder verwenden — keine geklauten Fotos aus fremden Shops",
-      "Preis, Versandkosten und Lieferzeit klar angeben",
-      "Keine Dubletten: maximal 3 neue Listings pro Tag und Account",
-      "Ohne Verkauf werden Listings nach 6 Monaten automatisch offline genommen",
+      "Nur Bilder und Vorschauen verwenden, für die du die erforderlichen Rechte hast",
+      "Preis, Dateiformat, Inhalt und Nutzungsrechte klar angeben",
+      "Keine irreführenden Beschreibungen, kopierten Listings oder künstlichen Bewertungen",
     ],
   },
   {
@@ -60,7 +58,7 @@ const SECTIONS = [
     title: "Recht & Pflichten der Shops",
     items: [
       "Als gewerblicher Shop: Impressum, Widerruf und Steuern selbst einhalten",
-      "Versand sicher verpacken und Tracking eintragen",
+      "Shop-Impressum vor der Veröffentlichung vollständig hinterlegen",
       "Bestätigte E-Mail-Adresse ist Pflicht, bevor du verkaufst",
       "Digitale Produkte müssen unmittelbar nach Zahlung bereitgestellt werden",
     ],
@@ -87,7 +85,7 @@ function RulesPage() {
         Verkaufs- & Nutzungsregeln
       </h1>
       <p className="mt-3 text-base text-muted-foreground">
-        CreaHQ soll ein sicherer Marktplatz für digitale und physische Produkte sein. Wer hier
+        CreaHQ ist ein Marktplatz für digitale Produkte. Wer hier
         verkauft oder kauft, akzeptiert diese Regeln.
       </p>
 

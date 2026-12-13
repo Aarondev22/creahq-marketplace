@@ -46,9 +46,9 @@ export function SellerInvite() {
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Link
                 to="/auth" search={{ mode: "signup" as const }}
-                className="group inline-flex items-center gap-2 rounded-full bg-brand-ink px-7 py-3.5 text-base font-bold text-primary-foreground transition-transform hover:scale-105"
+                className="group inline-flex items-center gap-2 rounded-full bg-brand-ink px-7 py-3.5 text-base font-bold text-white transition-transform hover:scale-105"
               >
-                Shop eröffnen
+                Shop kostenlos eröffnen
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
               <Link to="/gebuehren" className="text-sm font-semibold text-brand hover:underline">

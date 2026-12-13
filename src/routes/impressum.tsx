@@ -17,7 +17,7 @@ export const Route = createFileRoute("/impressum")({
       <h2>Anbieter</h2>
       <p><strong>Aaron Petermeier</strong><br />Falkenweg 6<br />89284 Pfaffenhofen an der Roth<br />Deutschland</p>
       <h2>Kontakt</h2>
-      <p>E-Mail: <strong>supportcreahq@gmail.com</strong><br />Telefon: +49 163 9187635</p>
+      <p>E-Mail: <strong>supportcreahq@gmail.com</strong></p>
       <h2>Umsatzsteuer</h2>
       <p>Kleinunternehmerregelung gemäß § 19 UStG; es wird keine Umsatzsteuer ausgewiesen.</p>
       <h2>Verantwortlich für den Inhalt (§ 18 Abs. 2 MStV)</h2>

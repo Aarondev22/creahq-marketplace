@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Trash2, Minus, Plus, ShoppingBag, Lock, Loader2, Heart } from "lucide-react";
+import { Trash2, Minus, Plus, ShoppingBag, Lock, Loader2, Heart, ChevronDown, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,6 +19,10 @@ function parseTipCents(value: string): number | null {
 
 function formatTipCents(cents: number) {
   return (cents / 100).toFixed(2).replace(".", ",");
+}
+
+function formatEuro(cents: number) {
+  return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
 }
 
 export const Route = createFileRoute("/warenkorb")({
@@ -59,7 +63,7 @@ function CartPage() {
     customTipDrafts[id] ?? (isCustomTip(id, tipCents) ? formatTipCents(tipCents) : "");
   const getCustomTipError = (id: string, tipCents: number) => {
     const draft = getCustomTipDraft(id, tipCents);
-    if (!draft.trim()) return "Bitte gib mindestens 2,00 € Trinkgeld ein.";
+    if (!draft.trim()) return null;
     const parsed = parseTipCents(draft);
     if (parsed === null) return "Bitte einen Betrag mit höchstens zwei Nachkommastellen angeben.";
     return validateTipCents(parsed);
@@ -68,6 +72,8 @@ function CartPage() {
     isCustomTip(item.id, item.tip_cents ?? 0) &&
     getCustomTipError(item.id, item.tip_cents ?? 0) !== null
   );
+  const hasShipping = items.some((item) => item.kind !== "digital");
+  const hasUnsupportedItems = hasShipping;
 
   function chooseQuickTip(id: string, tipCents: number) {
     setCustomTipIds((current) => {
@@ -106,6 +112,13 @@ function CartPage() {
         active = false;
       };
     }
+    if (items.some((item) => item.kind !== "digital")) {
+      setShippingCents(0);
+      setShippingLoading(false);
+      return () => {
+        active = false;
+      };
+    }
 
     setShippingLoading(true);
     fetchShippingEstimate({
@@ -132,6 +145,10 @@ function CartPage() {
 
   async function checkout() {
     if (busy || items.length === 0) return;
+    if (hasUnsupportedItems) {
+      toast.error("Entferne nicht mehr unterstützte Produkte aus dem Warenkorb.");
+      return;
+    }
     if (!user) {
       toast.error("Bitte melde dich zuerst an.");
       navigate({ to: "/auth", search: { mode: "signin" as const } });
@@ -197,214 +214,253 @@ function CartPage() {
   }
 
   return (
-    <div className="page-shell py-12">
-      <h1 className="font-display text-4xl font-black text-brand-ink">Dein Warenkorb</h1>
+    <div className="page-shell py-8 sm:py-12">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand">Dein Einkauf</p>
+          <h1 className="mt-1 font-display text-3xl font-black tracking-tight text-brand-ink sm:text-4xl">Warenkorb</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{items.length} {items.length === 1 ? "Produkt" : "Produkte"}</p>
+        </div>
+        <Link
+          to="/browse"
+          search={{ q: "", kind: "", cat: "", min: "", max: "", sort: "new" }}
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-4 text-sm font-semibold text-brand-ink transition-colors hover:border-brand hover:text-brand"
+        >
+          Weiterstöbern <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
 
-      <ul className="mt-8 space-y-3">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className="flex flex-wrap items-center gap-4 rounded-[1.75rem] border border-border bg-card p-4 transition-colors hover:border-brand/40"
-          >
-            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-soft to-amber-100/40">
-              {item.cover_url && (
-                <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover" />
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <Link
-                to="/listing/$id"
-                params={{ id: item.id }}
-                className="truncate font-semibold text-brand-ink hover:text-brand"
-              >
-                {item.title}
-              </Link>
-              <div className="mt-1 text-sm text-muted-foreground">
-                {item.price_model === "pwyw" ? "Dein Wunschpreis: " : ""}{(item.price_cents / 100).toFixed(2)} € · Stück
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                aria-label="Weniger"
-                onClick={() => setQty(item.id, item.qty - 1)}
-                className="grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-brand-soft"
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-              <span className="w-6 text-center text-sm font-black">{item.qty}</span>
-              {item.kind !== "digital" && (
-                <button
-                  aria-label="Mehr"
-                  onClick={() => setQty(item.id, item.qty + 1)}
-                  className="grid h-11 w-11 place-items-center rounded-full border border-border hover:bg-brand-soft"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <div className="w-20 shrink-0 text-right text-sm font-black text-brand">
-              {((item.price_cents * item.qty) / 100).toFixed(2)} €
-            </div>
-            <button
-              aria-label="Entfernen"
-              onClick={() => removeItem(item.id)}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-red-50 text-red-600 hover:bg-red-100"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-            <div className="basis-full rounded-2xl border border-border/70 bg-surface/70 p-4">
-              <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-brand-ink">
-                <Heart className="h-4 w-4 text-brand" />
-                Trinkgeld für den Creator (optional)
-              </div>
-              <p className="mb-3 text-xs text-muted-foreground">
-                80 % gehen an den Creator, 20 % an CreaHQ. Auf Trinkgeld fällt kein Käuferschutz an.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {[
-                  { cents: 0, label: "Kein Trinkgeld" },
-                  { cents: 200, label: "+2,00 €" },
-                  { cents: 500, label: "+5,00 €" },
-                  { cents: 1000, label: "+10,00 €" },
-                ].map((tip) => (
-                  <button
-                    key={tip.cents}
-                    type="button"
-                    aria-pressed={!isCustomTip(item.id, item.tip_cents ?? 0) && (item.tip_cents ?? 0) === tip.cents}
-                    onClick={() => chooseQuickTip(item.id, tip.cents)}
-                    className={`min-h-10 rounded-full border px-4 text-xs font-bold transition-colors ${
-                      !isCustomTip(item.id, item.tip_cents ?? 0) && (item.tip_cents ?? 0) === tip.cents
-                        ? "border-brand bg-brand text-primary-foreground"
-                        : "border-border bg-card text-brand-ink hover:border-brand/50"
-                    }`}
-                  >
-                    {tip.label}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  aria-pressed={isCustomTip(item.id, item.tip_cents ?? 0)}
-                  onClick={() => chooseCustomTip(item.id, item.tip_cents ?? 0)}
-                  className={`min-h-10 rounded-full border px-4 text-xs font-bold transition-colors ${
-                    isCustomTip(item.id, item.tip_cents ?? 0)
-                      ? "border-brand bg-brand text-primary-foreground"
-                      : "border-border bg-card text-brand-ink hover:border-brand/50"
-                  }`}
-                >
-                  Eigener Betrag
-                </button>
-              </div>
-              {isCustomTip(item.id, item.tip_cents ?? 0) && (
-                <div className="mt-3 max-w-xs">
-                  <label htmlFor={`tip-${item.id}`} className="mb-1 block text-xs font-semibold text-brand-ink">
-                    Eigener Trinkgeldbetrag in Euro
-                  </label>
-                  <div className="relative">
-                    <input
-                      id={`tip-${item.id}`}
-                      type="text"
-                      inputMode="decimal"
-                      value={getCustomTipDraft(item.id, item.tip_cents ?? 0)}
-                      onChange={(event) => updateCustomTip(item.id, event.target.value)}
-                      aria-invalid={Boolean(getCustomTipError(item.id, item.tip_cents ?? 0))}
-                      placeholder="Mindestens 2,00"
-                      className="min-h-11 w-full rounded-xl border border-border bg-card px-3 pr-9 text-sm font-semibold text-brand-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-                    />
-                    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">€</span>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.72fr)] lg:gap-7">
+        <section aria-label="Produkte im Warenkorb">
+          <ul className="space-y-3">
+            {items.map((item) => {
+              const tipCents = item.tip_cents ?? 0;
+              const customTip = isCustomTip(item.id, tipCents);
+              return (
+                <li key={item.id} className="rounded-3xl border border-border bg-card p-3.5 shadow-sm transition-colors hover:border-brand/35 sm:p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Link
+                      to="/listing/$id"
+                      params={{ id: item.id }}
+                      aria-label={`Produkt ansehen: ${item.title}`}
+                      className="h-[4.25rem] w-[4.25rem] shrink-0 overflow-hidden rounded-2xl bg-brand-soft"
+                    >
+                      {item.cover_url ? (
+                        <img src={item.cover_url} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="grid h-full w-full place-items-center"><ShoppingBag className="h-5 w-5 text-brand/70" /></span>
+                      )}
+                    </Link>
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        to="/listing/$id"
+                        params={{ id: item.id }}
+                        className="block truncate text-sm font-bold text-brand-ink hover:text-brand sm:text-base"
+                      >
+                        {item.title}
+                      </Link>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {item.price_model === "pwyw" ? "Dein Wunschpreis · " : ""}
+                        {formatEuro(item.price_cents)} pro Stück
+                      </p>
+                      <div className="mt-2 flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label="Menge verringern"
+                          onClick={() => setQty(item.id, item.qty - 1)}
+                          className="grid h-8 w-8 place-items-center rounded-full border border-border text-brand-ink hover:bg-brand-soft"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="min-w-5 text-center text-xs font-bold tabular-nums">{item.qty}</span>
+                        {item.kind !== "digital" && (
+                          <button
+                            type="button"
+                            aria-label="Menge erhöhen"
+                            onClick={() => setQty(item.id, item.qty + 1)}
+                            className="grid h-8 w-8 place-items-center rounded-full border border-border text-brand-ink hover:bg-brand-soft"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-2 self-stretch">
+                      <strong className="text-sm font-black tabular-nums text-brand-ink sm:text-base">{formatEuro(item.price_cents * item.qty)}</strong>
+                      <button
+                        type="button"
+                        aria-label={`${item.title} entfernen`}
+                        onClick={() => removeItem(item.id)}
+                        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                  {getCustomTipError(item.id, item.tip_cents ?? 0) && (
-                    <p role="alert" className="mt-1 text-xs font-semibold text-destructive">
-                      {getCustomTipError(item.id, item.tip_cents ?? 0)}
+
+                  {item.kind !== "digital" && (
+                    <p className="mt-3 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800">
+                      Dieses frühere Listing ist nicht mehr verfügbar. CreaHQ unterstützt nur digitale Produkte.
                     </p>
                   )}
+                  <details open={tipCents > 0 || customTip} className="mt-3 border-t border-border/70 pt-2.5">
+                    <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-xs font-semibold text-brand-ink [&::-webkit-details-marker]:hidden">
+                      <Heart className="h-4 w-4 shrink-0 text-brand" />
+                      <span className="flex-1">
+                        {tipCents > 0 ? `Trinkgeld für den Creator · ${formatEuro(tipCents)}` : "Trinkgeld für den Creator (optional)"}
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+                    </summary>
+                    <p className="mb-2 mt-1 pl-6 text-[11px] leading-4 text-muted-foreground">
+                      80 % erhält der Creator. Auf Trinkgeld fällt kein Käuferschutz an.
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 pl-6">
+                      {[
+                        { cents: 0, label: "Kein Trinkgeld" },
+                        { cents: 200, label: "+2,00 €" },
+                        { cents: 500, label: "+5,00 €" },
+                        { cents: 1000, label: "+10,00 €" },
+                      ].map((tip) => (
+                        <button
+                          key={tip.cents}
+                          type="button"
+                          aria-pressed={!customTip && tipCents === tip.cents}
+                          onClick={() => chooseQuickTip(item.id, tip.cents)}
+                          className={`min-h-8 rounded-full border px-3 text-[11px] font-semibold transition-colors ${
+                            !customTip && tipCents === tip.cents
+                              ? "border-brand bg-brand text-primary-foreground"
+                              : "border-border bg-background text-brand-ink hover:border-brand/50"
+                          }`}
+                        >
+                          {tip.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        aria-pressed={customTip}
+                        onClick={() => chooseCustomTip(item.id, tipCents)}
+                        className={`min-h-8 rounded-full border px-3 text-[11px] font-semibold transition-colors ${
+                          customTip ? "border-brand bg-brand text-primary-foreground" : "border-border bg-background text-brand-ink hover:border-brand/50"
+                        }`}
+                      >
+                        Eigener Betrag
+                      </button>
+                    </div>
+                    {customTip && (
+                      <div className="mt-2 max-w-xs pl-6">
+                        <label htmlFor={`tip-${item.id}`} className="mb-1 block text-[11px] font-semibold text-brand-ink">
+                          Eigener Betrag in Euro
+                        </label>
+                        <div className="relative">
+                          <input
+                            id={`tip-${item.id}`}
+                            type="text"
+                            inputMode="decimal"
+                            value={getCustomTipDraft(item.id, tipCents)}
+                            onChange={(event) => updateCustomTip(item.id, event.target.value)}
+                            aria-invalid={Boolean(getCustomTipError(item.id, tipCents))}
+                            placeholder="Mindestens 2,00"
+                            className="min-h-10 w-full rounded-xl border border-border bg-background px-3 pr-8 text-sm font-semibold text-brand-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                          />
+                          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">€</span>
+                        </div>
+                        {getCustomTipError(item.id, tipCents) && (
+                          <p role="alert" className="mt-1 text-xs font-semibold text-destructive">{getCustomTipError(item.id, tipCents)}</p>
+                        )}
+                      </div>
+                    )}
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <aside className="lg:sticky lg:top-5">
+          <div className="rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-5">
+            <div className="mb-4">
+              <h2 className="font-display text-lg font-black text-brand-ink">Bestellübersicht</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Alle Kosten vor dem Bezahlen im Blick.</p>
+            </div>
+            <div className="space-y-2.5 border-b border-border pb-4 text-sm">
+              <div className="flex justify-between gap-3 text-brand-ink">
+                <span>Produkte</span><strong className="tabular-nums">{formatEuro(totalCents)}</strong>
+              </div>
+              <div className="flex justify-between gap-3 text-muted-foreground">
+                <span>CreaHQ Käuferschutz</span><strong className="tabular-nums">{formatEuro(protectionFeeCents)}</strong>
+              </div>
+              {totalTipCents > 0 && (
+                <div className="flex justify-between gap-3 text-muted-foreground">
+                  <span>Creator-Trinkgeld</span><strong className="tabular-nums">{formatEuro(totalTipCents)}</strong>
+                </div>
+              )}
+              {hasShipping && (
+                <div className="flex justify-between gap-3 text-muted-foreground">
+                  <span>Versand</span>
+                  <strong className="tabular-nums">{shippingLoading ? "wird berechnet …" : shippingCents === null ? "im Checkout" : formatEuro(shippingCents)}</strong>
                 </div>
               )}
             </div>
-          </li>
-        ))}
-      </ul>
+            <div className="mt-4 flex items-end justify-between gap-3 rounded-2xl bg-brand-soft/70 px-4 py-3">
+              <span className="text-sm font-bold text-brand-ink">Gesamt</span>
+              <strong className="font-display text-2xl font-black tracking-tight text-brand tabular-nums">
+                {formatEuro(totalCents + protectionFeeCents + totalTipCents + (shippingCents ?? 0))}
+              </strong>
+            </div>
 
-      <div className="mt-8 rounded-[1.75rem] border border-border bg-gradient-to-br from-brand-soft/55 via-card to-card p-5 shadow-sm sm:p-6">
-        <div className="space-y-2.5 border-b border-border/80 pb-4 text-sm">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-brand-ink">
-            <span>Zwischensumme der Produkte</span>
-            <strong>{(totalCents / 100).toFixed(2)} €</strong>
+            <details className="mt-4 rounded-2xl border border-border px-3.5 py-3">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-brand-ink [&::-webkit-details-marker]:hidden">
+                Gutschein oder Rabattcode <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              </summary>
+              <input
+                value={discountCode}
+                onChange={(event) => setDiscountCode(event.target.value.toUpperCase())}
+                maxLength={40}
+                aria-label="Gutschein- oder Rabattcode"
+                placeholder="Code eingeben"
+                className="mt-3 min-h-10 w-full rounded-xl border border-border bg-background px-3 font-mono text-sm"
+              />
+              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+                Creator-Rabattcodes und Shop-Gutscheine werden im Checkout geprüft. Plattform-Codes löst du in deinem Konto ein.
+              </p>
+            </details>
+
+            <label className="mt-3 flex items-start gap-2.5 rounded-2xl border border-border px-3.5 py-3 text-xs leading-5 text-brand-ink">
+              <input
+                type="checkbox"
+                checked={useShopCredit}
+                onChange={(event) => setUseShopCredit(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand,#7c3aed)]"
+              />
+              <span>Vorhandenes Shop-Guthaben für diesen Kauf nutzen</span>
+            </label>
+
+            <label className="mt-3 flex items-start gap-2.5 text-[11px] leading-4 text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={waiver}
+                onChange={(event) => setWaiver(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand,#7c3aed)]"
+              />
+              <span>
+                Ich stimme dem Beginn der digitalen Bereitstellung vor Ablauf der Widerrufsfrist zu und bestätige, dass ich dadurch mein Widerrufsrecht verliere.
+              </span>
+            </label>
+
+            <button
+              type="button"
+              onClick={checkout}
+              disabled={busy || items.length === 0 || authLoading || !waiver || hasInvalidCustomTips || hasUnsupportedItems}
+              className="group relative mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground transition-all duration-300 hover:shadow-[0_0_22px_color-mix(in_oklab,var(--brand)_35%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-[600%]" />
+              {busy ? <Loader2 className="relative z-10 h-4 w-4 animate-spin" /> : <Lock className="relative z-10 h-4 w-4" />}
+              <span className="relative z-10">{busy ? "Checkout wird geöffnet …" : "Sicher bezahlen"}</span>
+            </button>
+            <p className="mt-2 text-center text-[11px] text-muted-foreground">Verschlüsselte Zahlung über Stripe.</p>
           </div>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-muted-foreground">
-            <span>CreaHQ Käuferschutz (3,2 % + 0,30 €)</span>
-            <strong>+{(protectionFeeCents / 100).toFixed(2)} €</strong>
-          </div>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-muted-foreground">
-            <span>Trinkgeld gesamt</span>
-            <strong>+{(totalTipCents / 100).toFixed(2)} €</strong>
-          </div>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-muted-foreground">
-            <span>Versand</span>
-            <strong>{shippingLoading ? "wird berechnet …" : shippingCents === null ? "im Checkout" : `${(shippingCents / 100).toFixed(2)} €`}</strong>
-          </div>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-soft/60 px-4 py-3.5">
-          <div className="font-display text-base font-bold text-brand-ink sm:text-lg">Gesamtsumme vor Rabattcode</div>
-          <div className="font-display text-2xl font-black tracking-tight text-brand sm:text-3xl">
-            {((totalCents + protectionFeeCents + totalTipCents + (shippingCents ?? 0)) / 100).toFixed(2)} €
-          </div>
-        </div>
+        </aside>
       </div>
-
-      <label className="mt-4 block rounded-3xl border border-border bg-card p-5 text-sm font-semibold text-brand-ink">
-        Shop-Gutschein oder Rabattcode
-        <input
-          value={discountCode}
-          onChange={(event) => setDiscountCode(event.target.value.toUpperCase())}
-          maxLength={40}
-          placeholder="Code eingeben"
-          className="mt-2 min-h-12 w-full rounded-2xl border border-border bg-background px-4 font-mono text-sm"
-        />
-        <span className="mt-1 block text-xs font-normal text-muted-foreground">
-          Gib hier deinen Creator-Rabattcode oder Euro-Wertgutschein für diesen Shop ein.
-          Plattform-Upgrades gehören unter Mein Konto → Code einlösen.
-        </span>
-        <span className="mt-1 block text-xs font-normal text-muted-foreground">
-          Der Rabatt wird vor der Zahlung geprüft und im Checkout abgezogen.
-        </span>
-      </label>
-
-      <label className="mt-3 flex items-start gap-3 rounded-3xl border border-border bg-card p-5 text-sm text-brand-ink">
-        <input
-          type="checkbox"
-          checked={useShopCredit}
-          onChange={(event) => setUseShopCredit(event.target.checked)}
-          className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand,#7c3aed)]"
-        />
-        <span>Vorhandenes Shop-Guthaben für diesen Kauf nutzen</span>
-      </label>
-
-      <label className="mt-4 flex items-start gap-3 rounded-3xl border border-border bg-surface p-5">
-        <input
-          type="checkbox"
-          checked={waiver}
-          onChange={(e) => setWaiver(e.target.checked)}
-          className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--brand,#7c3aed)]"
-        />
-        <span className="text-sm text-brand-ink">
-          Ich stimme ausdrücklich zu, dass mit der Ausführung des Vertrags vor Ablauf der
-          Widerrufsfrist begonnen wird. Mir ist bekannt, dass ich dadurch mein Widerrufsrecht
-          verliere.
-        </span>
-      </label>
-
-      <button
-        onClick={checkout}
-        disabled={busy || items.length === 0 || authLoading || !waiver || hasInvalidCustomTips}
-        className="group relative mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-brand px-6 text-base font-bold text-primary-foreground brand-glow transition-all duration-300 hover:scale-[1.01] hover:shadow-[0_0_22px_color-mix(in_oklab,var(--brand)_35%,transparent)] disabled:opacity-60"
-      >
-        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-[600%]" />
-        {busy ? <Loader2 className="relative z-10 h-5 w-5 animate-spin" /> : <Lock className="relative z-10 h-5 w-5" />}
-        <span className="relative z-10">{busy ? "Checkout wird geöffnet …" : "Sicher bezahlen"}</span>
-      </button>
-      <p className="mt-2 text-center text-xs text-muted-foreground">
-        Zahlung läuft verschlüsselt über Stripe.
-      </p>
     </div>
   );
 }

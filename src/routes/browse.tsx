@@ -1,13 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useSuspenseQuery, useQuery, queryOptions } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
-import { searchListings, fetchCategories, fetchMarketplaceSettings, type SearchInput } from "@/lib/listings.functions";
+import { searchListings, fetchCategories, type SearchInput } from "@/lib/listings.functions";
 import { ListingGridCard } from "@/components/ListingGridCard";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/lib/i18n";
 
 type Sort = "new" | "price_asc" | "price_desc";
-type Kind = "" | "digital" | "service";
+type Kind = "" | "digital";
 
 type BrowseSearch = { q: string; kind: Kind; cat: string; min: string; max: string; sort: Sort; page?: number };
 
@@ -35,7 +35,7 @@ function toInput(s: BrowseSearch): SearchInput {
 export const Route = createFileRoute("/browse")({
   validateSearch: (search: Record<string, unknown>): BrowseSearch => ({
     q: typeof search.q === "string" ? search.q : "",
-    kind: search.kind === "digital" || search.kind === "service" ? search.kind : "",
+    kind: search.kind === "digital" ? search.kind : "",
     cat: typeof search.cat === "string" ? search.cat : "",
     min: typeof search.min === "string" ? search.min : "",
     max: typeof search.max === "string" ? search.max : "",
@@ -47,7 +47,7 @@ export const Route = createFileRoute("/browse")({
   head: () => ({
     meta: [
       { title: "Stöbern & Filtern — CreaHQ" },
-      { name: "description", content: "Durchsuche alle Produkte auf CreaHQ: digital oder physisch, nach Preis, Kategorie und Neuheit gefiltert." },
+      { name: "description", content: "Durchsuche digitale Kreativprodukte auf CreaHQ nach Preis, Kategorie und Neuheit." },
       { property: "og:title", content: "Stöbern & Filtern — CreaHQ" },
       { property: "og:description", content: "Finde Kreativprodukte von echten Creatorn." },
       { property: "og:type", content: "website" },
@@ -67,7 +67,6 @@ function BrowsePage() {
   const items = result.items;
   const page = search.page ?? 1;
   const { data: categories } = useQuery(catQuery);
-  const { data: settings } = useQuery({ queryKey: ["platform-settings"], queryFn: () => fetchMarketplaceSettings(), staleTime: 0 });
 
   const set = (patch: Partial<BrowseSearch>) =>
     navigate({ to: "/browse", search: { ...search, ...patch, page: patch.page ?? 1 }, resetScroll: false });
@@ -101,10 +100,9 @@ function BrowsePage() {
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 <Chip label={t("Alles")} active={search.kind === ""} onClick={() => set({ kind: "" })} />
                 <Chip label={t("Digital")} active={search.kind === "digital"} onClick={() => set({ kind: "digital" })} />
-                <Chip label={settings?.physicalEnabled ? t("Physisch") : `${t("Physisch")} · ${t("aus")}`} active={search.kind === "service"} onClick={() => set({ kind: "service" })} />
               </div>
               <label className="block text-xs font-bold text-muted-foreground">
                 {t("Kategorie")}

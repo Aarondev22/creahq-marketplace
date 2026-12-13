@@ -24,7 +24,7 @@ export const Route = createFileRoute("/shop/$handle")({
   head: ({ params }) => ({
     meta: [
       { title: `@${params.handle} — Shop auf CreaHQ` },
-      { name: "description", content: `Alle Produkte von @${params.handle} auf CreaHQ: digitale & physische Sachen direkt von Creator zu Käufer.` },
+      { name: "description", content: `Digitale Produkte von @${params.handle} auf CreaHQ entdecken.` },
       { property: "og:title", content: `@${params.handle} — Shop auf CreaHQ` },
       { property: "og:description", content: `Stöber durch den Shop von @${params.handle} auf CreaHQ.` },
       { property: "og:type", content: "profile" },

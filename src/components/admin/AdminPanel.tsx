@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   Users,
   Package,
-  Power,
   TicketCheck,
   Bot,
   BadgeCheck,
@@ -35,17 +34,18 @@ import {
   type AdminReport,
   type AdminListing,
   type AdminUser,
+  listContactMessages,
+  markContactMessageHandled,
+  type AdminContactMessage,
   listRedeemCodes,
   createRedeemCode,
   deleteRedeemCode,
   type AdminRedeemCode,
-  getPlatformSettings,
-  setPhysicalEnabled,
   deleteListingAdmin,
 } from "@/lib/admin.functions";
 import { reportReasonLabel } from "@/lib/reports";
 
-type Tab = "reports" | "queue" | "products" | "users" | "codes" | "ai" | "system";
+type Tab = "reports" | "queue" | "products" | "users" | "contact" | "codes" | "ai";
 const POS_KEY = "creahq.adminPanel.pos";
 
 export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -57,6 +57,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [q, setQ] = useState("");
   const [submittedQ, setSubmittedQ] = useState("");
   const [products, setProducts] = useState<AdminListingFull[]>([]);
+  const [contactMessages, setContactMessages] = useState<AdminContactMessage[]>([]);
   const [pq, setPq] = useState("");
   const [pf, setPf] = useState("all");
   const [loading, setLoading] = useState(false);
@@ -79,6 +80,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const doPause = useServerFn(pauseUser);
   const doClearPause = useServerFn(clearUserPause);
   const getAll = useServerFn(listAllListings);
+  const getContactMessages = useServerFn(listContactMessages);
+  const markContactHandled = useServerFn(markContactMessageHandled);
   const doStatus = useServerFn(setListingStatus);
   const doDeleteListing = useServerFn(deleteListingAdmin);
 
@@ -112,6 +115,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       else if (tab === "queue") setQueue(await getQueue());
       else if (tab === "products") setProducts(await getAll({ data: { q: dpq, filter: pf } }));
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
+      else if (tab === "contact") setContactMessages(await getContactMessages());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Laden fehlgeschlagen");
     } finally {
@@ -184,7 +188,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ["users", "Nutzer", <Users key="c" className="h-4 w-4" />],
           ["codes", "Codes", <TicketCheck key="t" className="h-4 w-4" />],
           ["ai", "KI-Konsole", <Bot key="i" className="h-4 w-4" />],
-          ["system", "System", <Power key="s" className="h-4 w-4" />],
+          ["contact", "Kontakt", <MessageSquare key="m" className="h-4 w-4" />],
         ] as [Tab, string, React.ReactNode][]).map(([key, label, icon]) => (
           <button
             key={key}
@@ -206,8 +210,46 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               <div key={i} className="h-16 animate-pulse rounded-2xl bg-brand-soft/50" />
             ))}
           </div>
-        ) : tab === "system" ? (
-          <SystemTab />
+        ) : tab === "contact" ? (
+          contactMessages.length === 0 ? (
+            <Empty text="Noch keine Kontakt-Nachrichten vorhanden." />
+          ) : (
+            <ul className="space-y-2">
+              {contactMessages.map((message) => (
+                <li key={message.id} className="rounded-2xl border border-border p-3">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-brand-ink">{message.name}</p>
+                      <a href={`mailto:${message.email}`} className="break-all text-xs text-brand hover:underline">{message.email}</a>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700"}`}>
+                      {message.handled ? "Erledigt" : "Offen"}
+                    </span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-5 text-foreground">{message.message}</p>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <time className="text-[10px] text-muted-foreground" dateTime={message.created_at}>
+                      {new Date(message.created_at).toLocaleString("de-DE")}
+                    </time>
+                    {!message.handled && (
+                      <Action
+                        label="Als erledigt markieren"
+                        onClick={async () => {
+                          try {
+                            await markContactHandled({ data: { id: message.id } });
+                            setContactMessages((current) => current.map((item) => item.id === message.id ? { ...item, handled: true } : item));
+                            toast.success("Nachricht als erledigt markiert.");
+                          } catch (error) {
+                            toast.error(error instanceof Error ? error.message : "Nachricht konnte nicht aktualisiert werden.");
+                          }
+                        }}
+                      />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
         ) : tab === "codes" ? (
           <CodesTab />
         ) : tab === "ai" ? (
@@ -834,38 +876,5 @@ function Action({
     >
       {label}
     </button>
-  );
-}
-
-function SystemTab() {
-  const getFn = useServerFn(getPlatformSettings);
-  const setFn = useServerFn(setPhysicalEnabled);
-  const [on, setOn] = useState<boolean | null>(null);
-  const [notify, setNotify] = useState(true);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { getFn().then((r) => setOn(r.physicalEnabled)).catch(() => setOn(false)); }, [getFn]);
-  if (on === null) return <div className="h-24 animate-pulse rounded-2xl bg-muted" />;
-  async function toggle() {
-    const next = !on;
-    if (!confirm(next ? "Physische Produkte für alle freischalten?" : "Zurück auf nur digital?")) return;
-    setBusy(true);
-    try {
-      const r = await setFn({ data: { enabled: next, notify } });
-      setOn(next);
-      toast.success(notify ? `Umgestellt – Patch-Note an ${r.sent} Nutzer gesendet.` : "Umgestellt.");
-    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
-  }
-  return (
-    <div className="space-y-3 rounded-3xl border border-border p-4">
-      <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Plattform-Modus</div>
-      <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${on ? "bg-success text-success-foreground" : "bg-muted text-muted-foreground"}`}>{on ? "● Digital & Physisch aktiv" : "○ Nur digital"}</span>
-      <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
-        <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-        Patch-Note an alle Nutzer senden
-      </label>
-      <button type="button" disabled={busy} onClick={toggle} className="min-h-11 w-full rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground disabled:opacity-60">
-        {busy ? "Wird umgestellt …" : on ? "Auf nur digital zurückschalten" : "Physische Produkte freischalten"}
-      </button>
-    </div>
   );
 }

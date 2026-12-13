@@ -96,6 +96,9 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
     if (lines.length !== data.items.length)
       return { error: "Mindestens ein Produkt ist nicht mehr verfügbar." };
+    if (lines.some((line) => line.listing.kind !== "digital")) {
+      return { error: "CreaHQ unterstützt derzeit nur digitale Produkte." };
+    }
     for (const line of lines) {
       const tipError = validateTipCents(line.item.tip_cents ?? 0);
       if (tipError) return { error: `Trinkgeld für „${line.listing.title}“: ${tipError}` };

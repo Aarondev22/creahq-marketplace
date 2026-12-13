@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 
-type MyListing = { id: string; title: string; price_cents: number; status: string; cover_url: string | null; favorites_count: number; created_at: string };
+type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string };
 type MyOrder = { id: string; total_cents: number; shipping_cents: number; status: string; created_at: string };
 type OrderShipment = { order_id: string; carrier: string; tracking_number: string };
 type OrderReport = { target_id: string; status: string; reason: string };
@@ -59,7 +59,18 @@ function trackingUrl(carrier: string, nr: string) {
     default: return `https://www.google.com/search?q=${encodeURIComponent(carrier + " " + nr)}`;
   }
 }
-type FavRow = { id: string; listing: { id: string; title: string; price_cents: number; cover_url: string | null } | null };
+type FavRow = {
+  id: string;
+  listing: {
+    id: string;
+    title: string;
+    price_cents: number;
+    cover_url: string | null;
+    status: string;
+    moderation_status: string;
+    kind: "digital" | "service";
+  } | null;
+};
 type Tab = "overview" | "listings" | "favorites" | "orders" | "sales" | "vouchers";
 
 const ROLE_LABELS: Record<string, string> = { buyer: "Käufer", seller: "Verkäufer", admin: "Admin", founder: "Founder" };
@@ -93,9 +104,9 @@ function Dashboard() {
     if (!u.user) return;
 
     const [{ data: l }, { data: o }, { data: favs }, mySales, analytics, mySubscriptions] = await Promise.all([
-      supabase.from("listings").select("id,title,price_cents,status,cover_url,favorites_count,created_at").eq("seller_id", u.user.id).order("created_at", { ascending: false }),
+      supabase.from("listings").select("id,title,price_cents,status,moderation_status,kind,cover_url,favorites_count,created_at").eq("seller_id", u.user.id).order("created_at", { ascending: false }),
       supabase.from("orders").select("id,total_cents,shipping_cents,status,created_at").eq("buyer_id", u.user.id).order("created_at", { ascending: false }).limit(10),
-      supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
+      supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url,status,moderation_status,kind)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
       fetchMySales().catch((error: unknown) => {
         console.warn("Creator sales unavailable; showing the empty state.", error);
         return [] as MySale[];
@@ -205,7 +216,7 @@ function Dashboard() {
   }
 
 
-  const publishedCount = listings.filter((l) => l.status === "published").length;
+  const publishedCount = listings.filter((l) => l.status === "published" && l.moderation_status === "approved" && l.kind === "digital").length;
   const analyticsByDay = new Map<string, { shopViews: number; listingViews: number; cartAdds: number }>();
   const analyticsByListing = new Map<string, { views: number; cartAdds: number }>();
   const analyticsByListingDay = new Map<string, { views: number; cartAdds: number }>();
@@ -532,13 +543,21 @@ function Dashboard() {
                       <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{(l.price_cents / 100).toFixed(2)} €</span>
                     </div>
                     <p className="mt-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                      {l.status === "published" ? "Aktiv" : l.status === "draft" ? "Nicht öffentlich" : l.status}
+                      {l.kind !== "digital"
+                        ? "Nicht verfügbar · nur digitale Produkte"
+                        : l.status === "published" && l.moderation_status === "pending"
+                          ? "Wird geprüft"
+                          : l.status === "published" && l.moderation_status === "rejected"
+                            ? "Nicht freigegeben"
+                            : l.status === "published"
+                              ? "Aktiv"
+                              : l.status === "draft" ? "Nicht öffentlich" : l.status}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Link to="/verkaufen/neu" search={{ edit: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand">
                         <Pencil className="h-4 w-4" /> Bearbeiten
                       </Link>
-                      {l.status === "published" ? (
+                      {l.kind === "digital" && l.status === "published" && l.moderation_status === "approved" ? (
                         <Link to="/listing/$id" params={{ id: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-brand hover:text-primary-foreground">
                           <Eye className="h-4 w-4" /> Ansehen
                         </Link>
@@ -547,7 +566,7 @@ function Dashboard() {
                           <Eye className="h-4 w-4" /> Nicht veröffentlicht
                         </span>
                       )}
-                      <button onClick={() => toggleListingStatus(l.id, l.status)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand">
+                      <button disabled={l.kind !== "digital"} onClick={() => toggleListingStatus(l.id, l.status)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50">
                         {l.status === "published" ? <><Pause className="h-4 w-4" /> Pausieren</> : <><Play className="h-4 w-4" /> Aktivieren</>}
                       </button>
                       <button onClick={() => deleteListing(l.id)} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-red-50 px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-100">
@@ -585,10 +604,14 @@ function Dashboard() {
                       <h3 className="line-clamp-2 font-display text-base font-bold text-brand-ink">{f.listing!.title}</h3>
                       <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{(f.listing!.price_cents / 100).toFixed(2)} €</span>
                     </div>
-                    <div className="mt-3 flex gap-2">
-                      <Link to="/listing/$id" params={{ id: f.listing!.id }} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-ink hover:bg-brand hover:text-primary-foreground">
-                        <Eye className="h-3 w-3" /> Ansehen
-                      </Link>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {f.listing!.kind === "digital" && f.listing!.status === "published" && f.listing!.moderation_status === "approved" ? (
+                        <Link to="/listing/$id" params={{ id: f.listing!.id }} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-ink hover:bg-brand hover:text-primary-foreground">
+                          <Eye className="h-3 w-3" /> Ansehen
+                        </Link>
+                      ) : (
+                        <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground">Derzeit nicht öffentlich verfügbar</span>
+                      )}
                       <button onClick={() => removeFavorite(f.id)} className="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100">
                         <Trash2 className="h-3 w-3" /> Entfernen
                       </button>
