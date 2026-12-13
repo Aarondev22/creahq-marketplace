@@ -71,6 +71,7 @@ function Dashboard() {
   const [favorites, setFavorites] = useState<FavRow[]>([]);
   const [sales, setSales] = useState<MySale[]>([]);
   const [revenueCents, setRevenueCents] = useState(0);
+  const [creatorTipRevenueCents, setCreatorTipRevenueCents] = useState(0);
   const [salesCount, setSalesCount] = useState(0);
   const [chartData, setChartData] = useState<{ date: string; revenue: number }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,8 +122,13 @@ function Dashboard() {
     setSales(mySales);
     setCreatorAnalytics(analytics);
     setSubscriptions(mySubscriptions);
-    const rev = mySales.reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents, 0);
+    const tipRevenue = mySales.reduce((sum, sale) => sum + sale.creator_tip_cents, 0);
+    const rev = mySales.reduce(
+      (sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents + sale.creator_tip_cents,
+      0,
+    );
     setRevenueCents(rev);
+    setCreatorTipRevenueCents(tipRevenue);
     setSalesCount(mySales.reduce((sum, sale) => sum + sale.qty, 0));
 
     const days: { date: string; revenue: number }[] = [];
@@ -132,7 +138,10 @@ function Dashboard() {
       const key = d.toISOString().slice(0, 10);
       const dayRevenue = mySales
         .filter((sale) => sale.created_at.slice(0, 10) === key)
-        .reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents, 0);
+        .reduce(
+          (sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents + sale.creator_tip_cents,
+          0,
+        );
       days.push({ date: key.slice(5), revenue: dayRevenue / 100 });
     }
     setChartData(days);
@@ -282,9 +291,10 @@ function Dashboard() {
         </Link>
       </div>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard icon={<Wallet className="h-5 w-5" />} label="Umsatz gesamt" value={`${(revenueCents / 100).toFixed(2)} €`} />
         <StatCard icon={<TrendingUp className="h-5 w-5" />} label="Verkäufe" value={String(salesCount)} />
+        <StatCard icon={<Heart className="h-5 w-5" />} label="Creator-Trinkgeld (80 %)" value={`${(creatorTipRevenueCents / 100).toFixed(2)} €`} />
         <StatCard icon={<Package className="h-5 w-5" />} label="Aktive Listings" value={`${publishedCount} / ${listings.length}`} />
         <StatCard
           icon={<Tag className="h-5 w-5" />}
@@ -819,7 +829,8 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
         "digital",
       ) *
         s.qty +
-      s.shipping_cents;
+      s.shipping_cents +
+      s.creator_tip_cents;
   }
   const eur = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " €";
 
@@ -862,6 +873,12 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                       ? { label: "Treuhand pausiert", detail: "Offene Meldung", className: "border-red-300 bg-red-500/10 text-red-700" }
                       : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-emerald-300 bg-emerald-500/10 text-emerald-700" };
                   return (
+                    <>
+                    {s.creator_tip_cents > 0 && (
+                      <p className="mt-2 text-xs font-semibold text-emerald-700">
+                        Verkaufserlös: {eur(grossCents)} · Trinkgeld: +{eur(s.creator_tip_cents)} (80 %)
+                      </p>
+                    )}
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border/70 pt-3 text-xs sm:grid-cols-4">
                       <div>
                         <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">Verkaufspreis</div>
@@ -883,6 +900,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                         <div className="mt-1 text-[11px] text-muted-foreground">{status.detail}</div>
                       </div>
                     </div>
+                    </>
                   );
                 })()}
               </div>

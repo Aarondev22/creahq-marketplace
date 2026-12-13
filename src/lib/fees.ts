@@ -1,5 +1,6 @@
 export const MIN_FEE_CENTS = 60;
 export const PRO_MIN_FEE_CENTS = 50;
+export const MIN_TIP_CENTS = 200;
 export type ProductKind = "digital";
 
 export function buyerProtectionFeeCents(subtotalCents: number): number {
@@ -59,8 +60,18 @@ export function feeForSale(input: {
   return { feeRate: rate, feeCents: fee, payoutCents: input.priceCents - fee };
 }
 
+export function validateTipCents(tipCents: number): string | null {
+  if (!Number.isSafeInteger(tipCents) || tipCents < 0) {
+    return "Bitte einen Trinkgeldbetrag in ganzen Cent angeben.";
+  }
+  if (tipCents !== 0 && tipCents < MIN_TIP_CENTS) {
+    return "Trinkgeld ist erst ab 2,00 € möglich.";
+  }
+  return null;
+}
+
 export function calculateTipSplit(tipCents: number) {
-  if (!Number.isInteger(tipCents) || tipCents < 200) {
+  if (validateTipCents(tipCents) || tipCents === 0) {
     return { creatorShareCents: 0, creahqShareCents: 0, buyerProtectionFeeCents: 0 };
   }
   const creatorShareCents = Math.floor(tipCents * 0.8);

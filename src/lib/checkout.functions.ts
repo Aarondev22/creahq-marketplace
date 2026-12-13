@@ -3,9 +3,15 @@ import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { allocateDiscount, requiresPayment, sellerBlocksBuyer } from "@/lib/checkout-rules";
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
-import { buyerProtectionFeeCents } from "@/lib/fees";
+import { buyerProtectionFeeCents, calculateTipSplit, validateTipCents } from "@/lib/fees";
 
-export type CheckoutLine = { listing_id: string; qty: number; offer_id?: string; unit_price_cents?: number };
+export type CheckoutLine = {
+  listing_id: string;
+  qty: number;
+  offer_id?: string;
+  unit_price_cents?: number;
+  tip_cents?: number;
+};
 
 export type CheckoutResult = { url: string } | { error: string };
 
@@ -24,6 +30,11 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         qty: Math.min(Math.max(Number(i.qty) || 1, 1), 99),
         offer_id: i.offer_id ? String(i.offer_id) : undefined,
         unit_price_cents: i.unit_price_cents === undefined ? undefined : Number(i.unit_price_cents),
+        tip_cents: i.tip_cents === undefined
+          ? 0
+          : typeof i.tip_cents === "number"
+            ? i.tip_cents
+            : Number.NaN,
       })),
     }),
   )
@@ -85,6 +96,10 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
     if (lines.length !== data.items.length)
       return { error: "Mindestens ein Produkt ist nicht mehr verfügbar." };
+    for (const line of lines) {
+      const tipError = validateTipCents(line.item.tip_cents ?? 0);
+      if (tipError) return { error: `Trinkgeld für „${line.listing.title}“: ${tipError}` };
+    }
     if (lines.some((line) => line.listing.billing_interval !== "one_time")) {
       return { error: "Monatsabos müssen direkt auf der Produktseite abgeschlossen werden." };
     }
@@ -200,6 +215,14 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       (sum, line) => sum + line.listing.price_cents * line.item.qty,
       0,
     );
+    const checkoutLineItemCount =
+      lines.filter((line) => line.listing.price_cents > 0).length +
+      lines.filter((line) => (line.item.tip_cents ?? 0) > 0).length +
+      (shippingCents > 0 ? 1 : 0) +
+      (buyerProtectionFeeCents(productsTotalCents) > 0 ? 1 : 0);
+    if (checkoutLineItemCount > 100) {
+      return { error: "Der Checkout unterstützt höchstens 100 Zahlungspositionen. Entferne Produkte oder Trinkgelder." };
+    }
     let totalCents = productsTotalCents + shippingCents;
     const discountCents = originalProductsTotalCents - productsTotalCents;
     const firstLine = lines[0];
@@ -226,14 +249,20 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const orderId = order.id;
 
     const { error: itemsError } = await supabaseAdmin.from("order_items").insert(
-      shippingByLine.map((line) => ({
-        order_id: orderId,
-        listing_id: line.listing.id,
-        seller_id: line.listing.seller_id,
-        unit_price_cents: line.listing.price_cents,
-        shipping_cents: line.shippingCents,
-        qty: line.item.qty,
-      })),
+      shippingByLine.map((line) => {
+        const tipSplit = calculateTipSplit(line.item.tip_cents ?? 0);
+        return {
+          order_id: orderId,
+          listing_id: line.listing.id,
+          seller_id: line.listing.seller_id,
+          unit_price_cents: line.listing.price_cents,
+          shipping_cents: line.shippingCents,
+          qty: line.item.qty,
+          tip_cents: line.item.tip_cents ?? 0,
+          creator_tip_cents: tipSplit.creatorShareCents,
+          platform_tip_cents: tipSplit.creahqShareCents,
+        };
+      }),
     );
     if (itemsError) {
       console.error("[checkout] unable to save order items", itemsError);
@@ -267,8 +296,9 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       (sum, line) => sum + line.listing.price_cents * line.item.qty,
       0,
     );
+    const totalTipCents = lines.reduce((sum, line) => sum + (line.item.tip_cents ?? 0), 0);
     const protectionFeeCents = buyerProtectionFeeCents(finalProductsTotalCents);
-    totalCents = finalProductsTotalCents + shippingCents + protectionFeeCents;
+    totalCents = finalProductsTotalCents + shippingCents + protectionFeeCents + totalTipCents;
     const { error: totalUpdateError } = await supabaseAdmin
       .from("orders")
       .update({ total_cents: totalCents })
@@ -359,17 +389,31 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
           ...(discountCode ? { discount_code_id: discountCode.id } : {}),
         },
         line_items: [
-          ...lines.filter(line => line.listing.price_cents > 0).map((line) => ({
-            quantity: line.item.qty,
-            price_data: {
-              currency,
-              unit_amount: line.listing.price_cents,
-              product_data: {
-                name: line.listing.title,
-                ...(line.listing.cover_url ? { images: [line.listing.cover_url] } : {}),
-              },
-            },
-          })),
+          ...shippingByLine.flatMap((line) => [
+            ...(line.listing.price_cents > 0
+              ? [{
+                  quantity: line.item.qty,
+                  price_data: {
+                    currency,
+                    unit_amount: line.listing.price_cents,
+                    product_data: {
+                      name: line.listing.title,
+                      ...(line.listing.cover_url ? { images: [line.listing.cover_url] } : {}),
+                    },
+                  },
+                }]
+              : []),
+            ...((line.item.tip_cents ?? 0) > 0
+              ? [{
+                  quantity: 1,
+                  price_data: {
+                    currency,
+                    unit_amount: line.item.tip_cents ?? 0,
+                    product_data: { name: `Trinkgeld für den Creator · ${line.listing.title}` },
+                  },
+                }]
+              : []),
+          ]),
           ...(shippingCents > 0
             ? [
                 {

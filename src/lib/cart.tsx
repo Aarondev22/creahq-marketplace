@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { validateTipCents } from "@/lib/fees";
 
 export type CartItem = {
   id: string;
@@ -8,6 +9,7 @@ export type CartItem = {
   qty: number;
   kind?: "digital" | "service";
   price_model?: "fixed" | "pwyw";
+  tip_cents?: number;
   /** Gesetzt, wenn der Artikel zu einem angenommenen Preisvorschlag gekauft wird. */
   offer_id?: string;
 };
@@ -20,6 +22,7 @@ type CartContextType = {
   addOfferItem: (item: CartItem & { offer_id: string }) => void;
   removeItem: (id: string) => void;
   setQty: (id: string, qty: number) => void;
+  setItemTip: (id: string, tipCents: number) => void;
   clear: () => void;
   totalCents: number;
   totalCount: number;
@@ -29,17 +32,28 @@ const CartContext = createContext<CartContextType | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(LS_CART);
-      if (raw) setItems(JSON.parse(raw));
+      if (raw) {
+        const storedItems: CartItem[] = JSON.parse(raw);
+        if (Array.isArray(storedItems)) {
+          setItems(storedItems.map((item) => ({
+            ...item,
+            tip_cents: validateTipCents(item.tip_cents ?? 0) === null ? item.tip_cents ?? 0 : 0,
+          })));
+        }
+      }
     } catch { /* noop */ }
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
+    if (!hydrated) return;
     try { localStorage.setItem(LS_CART, JSON.stringify(items)); } catch { /* quota */ }
-  }, [items]);
+  }, [items, hydrated]);
 
   function addItem(item: Omit<CartItem, "qty">) {
     setItems((prev) => {
@@ -47,16 +61,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (existing) {
         return prev.map((x) =>
           x.id === item.id
-            ? { ...x, ...item, qty: item.kind === "digital" || x.kind === "digital" ? 1 : x.qty + 1 }
+            ? {
+                ...x,
+                ...item,
+                tip_cents: item.tip_cents ?? x.tip_cents ?? 0,
+                qty: item.kind === "digital" || x.kind === "digital" ? 1 : x.qty + 1,
+              }
             : x,
         );
       }
-      return [...prev, { ...item, qty: 1 }];
+      return [...prev, { ...item, tip_cents: item.tip_cents ?? 0, qty: 1 }];
     });
   }
 
   function addOfferItem(item: CartItem & { offer_id: string }) {
-    setItems((prev) => [...prev.filter((x) => x.id !== item.id), item]);
+    setItems((prev) => [
+      ...prev.filter((x) => x.id !== item.id),
+      { ...item, tip_cents: item.tip_cents ?? 0 },
+    ]);
   }
 
   function removeItem(id: string) {
@@ -73,6 +95,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   }
 
+  function setItemTip(id: string, tipCents: number) {
+    if (validateTipCents(tipCents)) return;
+    setItems((prev) => prev.map((item) => (
+      item.id === id ? { ...item, tip_cents: tipCents } : item
+    )));
+  }
+
   function clear() {
     setItems([]);
   }
@@ -81,7 +110,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const totalCount = items.reduce((sum, i) => sum + i.qty, 0);
 
   return (
-    <CartContext.Provider value={{ items, addItem, addOfferItem, removeItem, setQty, clear, totalCents, totalCount }}>
+    <CartContext.Provider value={{ items, addItem, addOfferItem, removeItem, setQty, setItemTip, clear, totalCents, totalCount }}>
       {children}
     </CartContext.Provider>
   );

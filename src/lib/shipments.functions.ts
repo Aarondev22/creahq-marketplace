@@ -30,6 +30,8 @@ export type MySale = {
   seller_is_pro: boolean;
   payout_cents: number | null;
   platform_fee_cents: number | null;
+  tip_cents: number;
+  creator_tip_cents: number;
 };
 
 function parseShippingAddress(value: Json | null): ShippingAddress | null {
@@ -68,7 +70,7 @@ export const fetchMySales = createServerFn({ method: "GET" })
 
     const { data: items, error } = await context.supabase
       .from("order_items")
-      .select("id,listing_id,order_id,unit_price_cents,shipping_cents,qty,created_at,payout_cents,platform_fee_cents,listings(title,kind)")
+      .select("id,listing_id,order_id,unit_price_cents,shipping_cents,qty,created_at,payout_cents,platform_fee_cents,tip_cents,creator_tip_cents,listings(title,kind)")
       .eq("seller_id", context.userId)
       .order("created_at", { ascending: false });
     if (error) throw error;
@@ -112,6 +114,8 @@ export const fetchMySales = createServerFn({ method: "GET" })
           listing_id: item.listing_id,
           payout_cents: item.payout_cents ?? null,
           platform_fee_cents: item.platform_fee_cents ?? null,
+          tip_cents: item.tip_cents,
+          creator_tip_cents: item.creator_tip_cents,
           order_id: item.order_id,
           listing_title: listing?.title ?? "Unbekannt",
           listing_kind: listing?.kind ?? "",
