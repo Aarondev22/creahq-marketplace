@@ -106,8 +106,7 @@ function GuidePage() {
                 { type: "Digital", units: 100, price: 20 },
                 { type: "Digital", units: 125, price: 20 },
               ].map((c, i) => {
-                const isDigital = c.type === "Digital";
-                const fee = feeForSale({ kind: isDigital ? "digital" : "physical", priceCents: c.price * 100, salesThisMonth: c.units });
+                const fee = feeForSale({ kind: "digital", priceCents: c.price * 100, salesThisMonth: c.units });
                 return (
                   <div key={i} className="rounded-xl border border-border bg-surface p-3 text-sm">
                     <div className="font-semibold text-brand-ink">{c.type}, Verkauf #{c.units + 1} @ {c.price}€</div>
@@ -117,7 +116,7 @@ function GuidePage() {
                 );
               })}
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">Nach jeweils 25 Verkäufen sinkt die Provision um einen Prozentpunkt, höchstens vier Stufen. Free fällt nicht unter 11 %, Pro nicht unter 6 %. Die Staffel startet am 1. jedes Monats neu.</p>
+            <p className="mt-3 text-xs text-muted-foreground">Nach jeweils 25 Verkäufen sinkt die Provision um einen Prozentpunkt, höchstens fünf Stufen. Free fällt nicht unter 10 %, Pro nicht unter 5 %. Die Staffel startet am 1. jedes Monats neu.</p>
           </div>
         </Block>
 

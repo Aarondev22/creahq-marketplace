@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShopEditor } from "@/components/ShopEditor";
 import { ShopDesignEditor } from "@/components/ShopDesignEditor";
+import { isReservedSystemName, RESERVED_SYSTEM_NAME_ERROR } from "@/lib/security-rules";
 
 const HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
 
@@ -19,7 +20,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [handleStatus, setHandleStatus] = useState<"idle" | "checking" | "free" | "taken" | "invalid">("idle");
+  const [handleStatus, setHandleStatus] = useState<"idle" | "checking" | "free" | "taken" | "invalid" | "reserved">("idle");
   const [suggestions, setSuggestions] = useState<string[]>([]);
 
   useEffect(() => {
@@ -48,6 +49,10 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
       const clean = value.trim().toLowerCase();
       if (!clean) {
         setHandleStatus("idle");
+        return;
+      }
+      if (isReservedSystemName(clean)) {
+        setHandleStatus("reserved");
         return;
       }
       if (!HANDLE_RE.test(clean)) {
@@ -91,7 +96,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
       `${root}${Math.floor(10 + Math.random() * 89)}`,
       `crea_${root}`.slice(0, 30),
       `${root}_art`,
-    ].filter((h) => HANDLE_RE.test(h));
+    ].filter((h) => HANDLE_RE.test(h) && !isReservedSystemName(h));
 
     const unique = Array.from(new Set(candidates));
     const free: string[] = [];
@@ -119,6 +124,9 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const cleanHandle = handle.trim().toLowerCase();
+    if (isReservedSystemName(displayName) || isReservedSystemName(cleanHandle)) {
+      return setError(RESERVED_SYSTEM_NAME_ERROR);
+    }
     if (!displayName.trim()) return setError("Anzeigename darf nicht leer sein.");
     if (!HANDLE_RE.test(cleanHandle)) return setError("Handle: 3–30 Zeichen, nur a–z, 0–9 und _");
     if (handleStatus === "taken") return setError("Dieser Handle ist schon vergeben.");
@@ -174,7 +182,10 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
           ? "Bereits vergeben"
           : handleStatus === "invalid"
             ? "Ungültig (3–30, nur a–z 0–9 _)"
+            : handleStatus === "reserved"
+              ? RESERVED_SYSTEM_NAME_ERROR
             : "";
+  const hasReservedName = isReservedSystemName(displayName) || isReservedSystemName(handle);
 
   return (
     <div className="w-full min-w-0">
@@ -214,7 +225,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
                 className={`mt-1.5 text-xs font-semibold ${
                   handleStatus === "free"
                     ? "text-emerald-600"
-                    : handleStatus === "taken" || handleStatus === "invalid"
+                    : handleStatus === "taken" || handleStatus === "invalid" || handleStatus === "reserved"
                       ? "text-red-600"
                       : "text-muted-foreground"
                 }`}
@@ -244,11 +255,11 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
             </div>
           )}
 
-          {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+          {(error || hasReservedName) && <p role="alert" className="text-xs font-semibold text-red-600">{hasReservedName ? RESERVED_SYSTEM_NAME_ERROR : error}</p>}
 
           <Button
             type="submit"
-            disabled={saving || handleStatus === "taken" || handleStatus === "invalid"}
+            disabled={saving || handleStatus === "taken" || handleStatus === "invalid" || handleStatus === "reserved" || hasReservedName}
             className="inline-flex min-h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60"
           >
             <Check className="h-4 w-4" /> {saving ? "Speichere …" : "Speichern"}

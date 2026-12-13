@@ -5,7 +5,7 @@ import { allocateDiscount, requiresPayment, sellerBlocksBuyer } from "@/lib/chec
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { buyerProtectionFeeCents } from "@/lib/fees";
 
-export type CheckoutLine = { listing_id: string; qty: number; offer_id?: string };
+export type CheckoutLine = { listing_id: string; qty: number; offer_id?: string; unit_price_cents?: number };
 
 export type CheckoutResult = { url: string } | { error: string };
 
@@ -23,6 +23,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         listing_id: String(i.listing_id),
         qty: Math.min(Math.max(Number(i.qty) || 1, 1), 99),
         offer_id: i.offer_id ? String(i.offer_id) : undefined,
+        unit_price_cents: i.unit_price_cents === undefined ? undefined : Number(i.unit_price_cents),
       })),
     }),
   )
@@ -59,7 +60,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const { data: listings, error } = await supabase
       .from("listings")
       .select(
-        "id,title,price_cents,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents",
+        "id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents",
       )
       .in(
         "id",
@@ -84,6 +85,23 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
     if (lines.length !== data.items.length)
       return { error: "Mindestens ein Produkt ist nicht mehr verfügbar." };
+    if (lines.some((line) => line.listing.billing_interval !== "one_time")) {
+      return { error: "Monatsabos müssen direkt auf der Produktseite abgeschlossen werden." };
+    }
+    for (const line of lines) {
+      if (line.item.offer_id && line.item.unit_price_cents !== undefined) {
+        return { error: "Angebotspreise können nicht mit einem Wunschpreis kombiniert werden." };
+      }
+      if (line.listing.price_model === "pwyw") {
+        const price = line.item.unit_price_cents;
+        if (typeof price !== "number" || !Number.isSafeInteger(price) || price < line.listing.price_cents) {
+          return { error: `Der Wunschpreis für „${line.listing.title}“ liegt unter dem Mindestpreis.` };
+        }
+        line.listing = { ...line.listing, price_cents: price };
+      } else if (line.item.unit_price_cents !== undefined) {
+        return { error: "Ein Wunschpreis wurde für ein Produkt mit Festpreis übermittelt." };
+      }
+    }
     if (lines.some((line) => line.listing.seller_id === userId)) {
       return { error: "Du kannst deine eigenen Produkte nicht kaufen." };
     }

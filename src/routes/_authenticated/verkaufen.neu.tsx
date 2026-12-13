@@ -3,13 +3,13 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Truck, Star, MoveLeft, MoveRight, FileDown, Palette } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Truck, Star, MoveLeft, MoveRight, FileDown, Palette, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { createListing, fetchListingForEdit, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
 import { fetchMarketplaceSettings } from "@/lib/listings.functions";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
-import { validatePaidPriceCents } from "@/lib/launch-rules";
+import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
 import {
   FREE_LISTING_LIMIT,
   FREE_LISTING_LIMIT_UPGRADED,
@@ -39,6 +39,8 @@ export const Route = createFileRoute("/_authenticated/verkaufen/neu")({
 });
 
 type Kind = "digital" | "service";
+type PriceModel = "fixed" | "pwyw";
+type BillingInterval = "one_time" | "monthly";
 const ALLOWED_DIGITAL_EXTENSIONS = new Set([
   "zip", "rar", "7z", "stl", "obj", "blend", "pdf", "png", "jpg", "jpeg", "svg", "mp3", "wav", "midi", "epub",
 ]);
@@ -48,6 +50,8 @@ type WizardData = {
   description: string;
   category: string;
   price: string;
+  priceModel: PriceModel;
+  billingInterval: BillingInterval;
   kind: Kind;
   shippingMode: "included" | "extra" | "digital";
   shippingPrice: string;
@@ -72,13 +76,14 @@ function NewListingPage() {
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [data, setData] = useState<WizardData>({
-    title: "", description: "", category: "", price: "9.00", kind: "digital",
+    title: "", description: "", category: "", price: "9.00", priceModel: "fixed", billingInterval: "one_time", kind: "digital",
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
   });
   const [physicalEnabled, setPhysicalEnabled] = useState(false);
   const [sellerStatus, setSellerStatus] = useState<Awaited<ReturnType<typeof fetchSellerStatus>> | null>(null);
+  const [shopImprint, setShopImprint] = useState("");
   const listingLimitReached = !editId && !!sellerStatus && sellerStatus.activeListings >= sellerStatus.listingLimit;
   const [sellerStatusError, setSellerStatusError] = useState(false);
   const [resending, setResending] = useState(false);
@@ -88,7 +93,10 @@ function NewListingPage() {
 
   useEffect(() => {
     fetchSellerStatus()
-      .then(setSellerStatus)
+      .then((status) => {
+        setSellerStatus(status);
+        setShopImprint(status.shopImprint);
+      })
       .catch((error: unknown) => {
         setSellerStatusError(true);
         toast.error(error instanceof Error ? error.message : "Dein Tarif konnte nicht geprüft werden.");
@@ -113,6 +121,8 @@ function NewListingPage() {
           description: listing.description ?? "",
           category: listing.category ?? "",
           price: (listing.price_cents / 100).toFixed(2),
+          priceModel: listing.price_model,
+          billingInterval: listing.billing_interval,
           kind: listing.kind,
           shippingMode: listing.shipping_mode,
           shippingPrice: (listing.shipping_price_cents / 100).toFixed(2),
@@ -162,7 +172,9 @@ function NewListingPage() {
       const p = parseFloat(data.price.replace(",", "."));
       if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
       else {
-        const priceError = validatePaidPriceCents(Math.round(p * 100));
+        const priceError = data.billingInterval === "monthly"
+          ? validateMonthlyPriceCents(Math.round(p * 100))
+          : validatePaidPriceCents(Math.round(p * 100));
         if (priceError) e.price = priceError;
       }
       if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) e.file = "Bitte mindestens eine Datei hochladen, die Käufer herunterladen.";
@@ -204,6 +216,10 @@ function NewListingPage() {
       }
     }
     if (!data.acceptedRules) { toast.error("Bitte akzeptiere die Verkaufsregeln."); return; }
+    if (!shopImprint.trim()) {
+      toast.error("Rechtliche Angaben des Shops (Impressum gem. § 5 DDG) sind vor dem ersten Verkauf gesetzlich vorgeschrieben.");
+      return;
+    }
     if (sellerStatus && !sellerStatus.emailConfirmed) {
       toast.error("Bitte bestätige zuerst deine E-Mail-Adresse.");
       return;
@@ -234,6 +250,8 @@ function NewListingPage() {
           category: data.category,
           kind: data.kind,
           priceCents: price_cents,
+          priceModel: data.priceModel,
+          billingInterval: data.billingInterval,
           shippingMode: data.kind === "digital" ? "digital" : data.shippingMode,
           shippingPriceCents: shipping_price_cents,
           location: data.location,
@@ -241,6 +259,7 @@ function NewListingPage() {
           stock,
           images: [...existingImages, ...urls],
           acceptedRules: data.acceptedRules,
+          shopImprint,
           shippingCarrier: data.shippingCarrier,
           processingTime: data.processingTime,
           downloadFiles: data.downloadFiles.map(({ name, size }) => ({ name, size })),
@@ -311,6 +330,23 @@ function NewListingPage() {
           )}
         </p>
       )}
+      {!shopImprint.trim() && (
+        <div role="alert" className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+          <label htmlFor="shop-imprint" className="block text-sm font-bold">
+            Rechtliche Angaben des Shops (Impressum gem. § 5 DDG) sind vor dem ersten Verkauf gesetzlich vorgeschrieben.
+          </label>
+          <textarea
+            id="shop-imprint"
+            value={shopImprint}
+            onChange={(event) => setShopImprint(event.target.value)}
+            maxLength={2000}
+            rows={5}
+            placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
+            className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
+          />
+          <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
+        </div>
+      )}
 
       <div className="mt-6 flex items-center gap-2">
         {STEP_LABELS.map((label, i) => (
@@ -341,7 +377,7 @@ function NewListingPage() {
                 {physicalEnabled && (
                   <KindCard
                     active={data.kind === "service"}
-                    onClick={() => { update("kind", "service"); update("shippingMode", "included"); }}
+                    onClick={() => { update("kind", "service"); update("shippingMode", "included"); update("billingInterval", "one_time"); }}
                     icon={<Truck className="h-6 w-6" />}
                     title="Physisch"
                     desc="Versende handgemachte oder andere physische Produkte an deine Käufer."
@@ -385,7 +421,26 @@ function NewListingPage() {
           {step === 3 && (
             <div className="space-y-5">
               <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
-              <Field label="Preis in €" hint="0,00 € für kostenlos oder mindestens 1,00 € für Bezahlartikel" required error={errors.price}>
+              <Field label="Preismodell">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <ChoiceChip active={data.priceModel === "fixed"} onClick={() => update("priceModel", "fixed")} label="Fester Preis" />
+                  <ChoiceChip active={data.priceModel === "pwyw"} onClick={() => update("priceModel", "pwyw")} label="Zahle was du willst" />
+                </div>
+                {data.priceModel === "pwyw" && <p className="mt-2 text-xs text-muted-foreground">Lege einen Mindestpreis fest. Käufer können freiwillig mehr bezahlen.</p>}
+              </Field>
+              <Field label="Verkaufsart">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <ChoiceChip active={data.billingInterval === "one_time"} onClick={() => update("billingInterval", "one_time")} label="Einmalkauf" />
+                  {data.kind === "digital" && <ChoiceChip active={data.billingInterval === "monthly"} onClick={() => update("billingInterval", "monthly")} label="Monatliches Abo" />}
+                </div>
+                {data.billingInterval === "monthly" && <p className="mt-2 text-xs text-muted-foreground">Der Betrag wird jeden Monat wiederkehrend berechnet. Abonnements können im Dashboard gekündigt werden.</p>}
+              </Field>
+              <Field
+                label={data.priceModel === "pwyw" ? "Mindestpreis in €" : data.billingInterval === "monthly" ? "Preis pro Monat in €" : "Preis in €"}
+                hint={data.billingInterval === "monthly" ? "Mindestens 1,00 € pro Monat" : data.priceModel === "pwyw" ? "0,00 € oder mindestens 1,00 €; Käufer können mehr bezahlen" : "0,00 € für kostenlos oder mindestens 1,00 € für Bezahlartikel"}
+                required
+                error={errors.price}
+              >
                 <input
                   type="number" step="0.01" min="0"
                   value={data.price}
@@ -404,9 +459,8 @@ function NewListingPage() {
                   );
                 }
                 const isPro = sellerStatus.isPro;
-                const feeKind = data.kind === "digital" ? "digital" : "physical";
                 const { feeRate: rate, feeCents: platformFee, payoutCents: sellerPayout } = feeForSale({
-                  kind: feeKind,
+                  kind: "digital",
                   priceCents: c,
                   salesThisMonth: sellerStatus.salesThisMonth,
                   isPro,
@@ -433,7 +487,7 @@ function NewListingPage() {
                   <Field label={`Dateien zum Herunterladen (PDF, ZIP, Bild …) · max. ${sellerStatus?.isPro ? "1 GB" : "100 MB"} pro Datei`} required error={errors.file}>
                     {existingDownloadFiles.length > 0 && (
                       <div className="mb-3 rounded-2xl border border-border bg-card p-4 text-sm">
-                        <p className="mb-2 font-semibold text-brand-ink">🔒 Bereits hochgeladene Dateien bleiben zum Käuferschutz erhalten</p>
+                        <p className="mb-2 flex items-center gap-2 font-semibold text-brand-ink"><Lock className="h-4 w-4" /> Bereits hochgeladene Dateien bleiben zum Käuferschutz erhalten</p>
                         <ul className="space-y-1 text-muted-foreground">
                           {existingDownloadFiles.map((file) => (
                             <li key={file.id} className="flex flex-wrap justify-between gap-2">
@@ -634,7 +688,7 @@ function NewListingPage() {
                 Weiter <ChevronRight className="h-4 w-4" />
               </button>
             ) : (
-              <button type="button" disabled={saving || !data.acceptedRules || listingLimitReached || (!editId && !!sellerStatus && sellerStatus.todayCount >= sellerStatus.dailyLimit)} onClick={submit} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60">
+              <button type="button" disabled={saving || !data.acceptedRules || !shopImprint.trim() || listingLimitReached || (!editId && !!sellerStatus && sellerStatus.todayCount >= sellerStatus.dailyLimit)} onClick={submit} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60">
                 <Check className="h-4 w-4" /> {saving ? "Speichere …" : editId ? "Änderungen speichern" : "Veröffentlichen"}
               </button>
             )}

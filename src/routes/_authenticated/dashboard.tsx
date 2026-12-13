@@ -18,6 +18,11 @@ import { ShopCodes } from "@/components/ShopCodes";
 import { fetchSellerStatus, setSellerListingStatus } from "@/lib/seller.functions";
 import { SALES_FOR_LISTING_UPGRADE } from "@/lib/listing-limits";
 import { fetchCreatorAnalytics, type CreatorAnalyticsEvent } from "@/lib/creator-analytics.functions";
+import {
+  cancelListingSubscription,
+  fetchMyListingSubscriptions,
+  type BuyerListingSubscription,
+} from "@/lib/subscriptions.functions";
 
 const TABS = ["overview", "listings", "favorites", "orders", "sales", "vouchers"] as const;
 
@@ -72,6 +77,9 @@ function Dashboard() {
   const [isPro, setIsPro] = useState(false);
   const [listingQuota, setListingQuota] = useState<{ activeListings: number; listingLimit: number; completedSales: number } | null>(null);
   const [creatorAnalytics, setCreatorAnalytics] = useState<CreatorAnalyticsEvent[]>([]);
+  const [subscriptions, setSubscriptions] = useState<BuyerListingSubscription[]>([]);
+  const [cancellingSubscriptionId, setCancellingSubscriptionId] = useState<string | null>(null);
+  const [selectedAnalyticsListingId, setSelectedAnalyticsListingId] = useState<string | null>(null);
   const updateListingStatus = useServerFn(setSellerListingStatus);
   const { tab } = Route.useSearch();
   const navigate = useNavigate();
@@ -83,7 +91,7 @@ function Dashboard() {
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) return;
 
-    const [{ data: l }, { data: o }, { data: favs }, mySales, analytics] = await Promise.all([
+    const [{ data: l }, { data: o }, { data: favs }, mySales, analytics, mySubscriptions] = await Promise.all([
       supabase.from("listings").select("id,title,price_cents,status,cover_url,favorites_count,created_at").eq("seller_id", u.user.id).order("created_at", { ascending: false }),
       supabase.from("orders").select("id,total_cents,shipping_cents,status,created_at").eq("buyer_id", u.user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
@@ -94,6 +102,10 @@ function Dashboard() {
       fetchCreatorAnalytics().catch((error: unknown) => {
         toast.error(error instanceof Error ? error.message : "Shop-Statistiken konnten nicht geladen werden.");
         return [] as CreatorAnalyticsEvent[];
+      }),
+      fetchMyListingSubscriptions().catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : "Deine Abos konnten nicht geladen werden.");
+        return [] as BuyerListingSubscription[];
       }),
     ]);
 
@@ -108,6 +120,7 @@ function Dashboard() {
     setFavorites((favs ?? []) as unknown as FavRow[]);
     setSales(mySales);
     setCreatorAnalytics(analytics);
+    setSubscriptions(mySubscriptions);
     const rev = mySales.reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents, 0);
     setRevenueCents(rev);
     setSalesCount(mySales.reduce((sum, sale) => sum + sale.qty, 0));
@@ -164,10 +177,29 @@ function Dashboard() {
     toast.success("Aus Favoriten entfernt.");
   }
 
+  async function cancelSubscription(subscriptionId: string) {
+    if (!confirm("Möchtest du dieses Abo zum Ende des aktuellen Abrechnungszeitraums kündigen?")) return;
+    setCancellingSubscriptionId(subscriptionId);
+    try {
+      await cancelListingSubscription({ data: { subscriptionId } });
+      setSubscriptions((current) => current.map((subscription) =>
+        subscription.id === subscriptionId
+          ? { ...subscription, cancel_at_period_end: true }
+          : subscription,
+      ));
+      toast.success("Die Kündigung ist zum Ende des Abrechnungszeitraums vorgemerkt.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Das Abo konnte nicht gekündigt werden.");
+    } finally {
+      setCancellingSubscriptionId(null);
+    }
+  }
+
 
   const publishedCount = listings.filter((l) => l.status === "published").length;
   const analyticsByDay = new Map<string, { shopViews: number; listingViews: number; cartAdds: number }>();
   const analyticsByListing = new Map<string, { views: number; cartAdds: number }>();
+  const analyticsByListingDay = new Map<string, { views: number; cartAdds: number }>();
   for (const event of creatorAnalytics) {
     const daily = analyticsByDay.get(event.event_date) ?? { shopViews: 0, listingViews: 0, cartAdds: 0 };
     if (event.event_type === "shop_view") daily.shopViews += event.event_count;
@@ -180,9 +212,15 @@ function Dashboard() {
       if (event.event_type === "listing_view") listing.views += event.event_count;
       if (event.event_type === "cart_add") listing.cartAdds += event.event_count;
       analyticsByListing.set(event.listing_id, listing);
+
+      const dayKey = `${event.listing_id}:${event.event_date}`;
+      const listingDay = analyticsByListingDay.get(dayKey) ?? { views: 0, cartAdds: 0 };
+      if (event.event_type === "listing_view") listingDay.views += event.event_count;
+      if (event.event_type === "cart_add") listingDay.cartAdds += event.event_count;
+      analyticsByListingDay.set(dayKey, listingDay);
     }
   }
-  const creatorAnalyticsChart: { date: string; shopViews: number; listingViews: number; cartAdds: number }[] = [];
+  const creatorAnalyticsChart: { date: string; dateKey: string; shopViews: number; listingViews: number; cartAdds: number }[] = [];
   for (let daysAgo = 29; daysAgo >= 0; daysAgo--) {
     const date = new Date();
     date.setUTCDate(date.getUTCDate() - daysAgo);
@@ -190,6 +228,7 @@ function Dashboard() {
     const counts = analyticsByDay.get(key);
     creatorAnalyticsChart.push({
       date: key.slice(5),
+      dateKey: key,
       shopViews: counts?.shopViews ?? 0,
       listingViews: counts?.listingViews ?? 0,
       cartAdds: counts?.cartAdds ?? 0,
@@ -202,9 +241,20 @@ function Dashboard() {
   const bestSellingListing = listings
     .map((listing) => ({ listing, units: unitsSoldByListing.get(listing.id) ?? 0 }))
     .sort((a, b) => b.units - a.units)[0];
-  const totalShopViews = creatorAnalyticsChart.reduce((sum, day) => sum + day.shopViews, 0);
-  const totalListingViews = creatorAnalyticsChart.reduce((sum, day) => sum + day.listingViews, 0);
-  const totalCartAdds = creatorAnalyticsChart.reduce((sum, day) => sum + day.cartAdds, 0);
+  const selectedAnalyticsListing = listings.find((listing) => listing.id === selectedAnalyticsListingId);
+  const filteredAnalyticsChart = selectedAnalyticsListing
+    ? creatorAnalyticsChart.map((day) => {
+        const key = `${selectedAnalyticsListing.id}:${day.dateKey}`;
+        const counts = analyticsByListingDay.get(key);
+        return { ...day, shopViews: 0, listingViews: counts?.views ?? 0, cartAdds: counts?.cartAdds ?? 0 };
+      })
+    : creatorAnalyticsChart;
+  const totalShopViews = filteredAnalyticsChart.reduce((sum, day) => sum + day.shopViews, 0);
+  const totalListingViews = filteredAnalyticsChart.reduce((sum, day) => sum + day.listingViews, 0);
+  const totalCartAdds = filteredAnalyticsChart.reduce((sum, day) => sum + day.cartAdds, 0);
+  const totalLikes = selectedAnalyticsListing
+    ? selectedAnalyticsListing.favorites_count
+    : listings.reduce((sum, listing) => sum + listing.favorites_count, 0);
 
   return (
     <div className="page-shell py-10">
@@ -300,32 +350,71 @@ function Dashboard() {
                 Bestverkauft: {bestSellingListing?.units ? `${bestSellingListing.listing.title} · ${bestSellingListing.units} Stück` : "Noch keine Verkäufe"}
               </p>
             </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <AnalyticsStat label="Shop-Aufrufe" value={totalShopViews} />
-              <AnalyticsStat label="Produktaufrufe" value={totalListingViews} />
-              <AnalyticsStat label="In den Warenkorb" value={totalCartAdds} />
-              <AnalyticsStat label="Produkt-Likes" value={listings.reduce((sum, listing) => sum + listing.favorites_count, 0)} />
+            <div className="mt-5">
+              <p className="mb-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">Statistik filtern</p>
+              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-2xl border border-border bg-surface p-2">
+                <button
+                  type="button"
+                  aria-pressed={!selectedAnalyticsListing}
+                  onClick={() => setSelectedAnalyticsListingId(null)}
+                  className={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-xs font-bold ${!selectedAnalyticsListing ? "bg-brand text-primary-foreground" : "bg-card text-brand-ink hover:bg-brand-soft"}`}
+                >
+                  <Store className="h-4 w-4 shrink-0" />
+                  Alle Produkte (Gesamt-Performance)
+                </button>
+                {listings.map((listing) => (
+                  <button
+                    key={listing.id}
+                    type="button"
+                    aria-pressed={selectedAnalyticsListing?.id === listing.id}
+                    onClick={() => setSelectedAnalyticsListingId(listing.id)}
+                    title={listing.title}
+                    className={`flex min-h-11 max-w-56 items-center gap-2 rounded-xl px-2 text-left text-xs font-bold ${selectedAnalyticsListing?.id === listing.id ? "bg-brand text-primary-foreground" : "bg-card text-brand-ink hover:bg-brand-soft"}`}
+                  >
+                    {listing.cover_url
+                      ? <img src={listing.cover_url} alt="" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
+                      : <Package className="h-5 w-5 shrink-0" />}
+                    <span className="truncate">{listing.title}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="mt-6 h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={creatorAnalyticsChart}>
-                  <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Legend />
-                  <Line type="monotone" dataKey="shopViews" name="Shop-Aufrufe" stroke="var(--brand)" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="listingViews" name="Produktaufrufe" stroke="var(--color-chart-2)" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="cartAdds" name="Warenkorb" stroke="var(--color-chart-3)" strokeWidth={2} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+            {creatorAnalytics.length === 0 ? (
+              <div className="mt-5 rounded-2xl border border-dashed border-border bg-surface p-8 text-center">
+                <p className="font-semibold text-brand-ink">Noch keine Statistik-Daten vorhanden.</p>
+                <p className="mt-1 text-sm text-muted-foreground">Aufrufe und Warenkorb-Aktionen erscheinen hier, sobald Besucher deine Produkte ansehen.</p>
+              </div>
+            ) : (
+              <>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <AnalyticsStat label="Shop-Aufrufe" value={selectedAnalyticsListing ? "–" : totalShopViews} />
+                  <AnalyticsStat label="Produktaufrufe" value={totalListingViews} />
+                  <AnalyticsStat label="In den Warenkorb" value={totalCartAdds} />
+                  <AnalyticsStat label="Produkt-Likes" value={totalLikes} />
+                </div>
+                {selectedAnalyticsListing && <p className="mt-2 text-xs text-muted-foreground">Shop-Aufrufe sind nur für die Gesamt-Performance messbar; Produktaufrufe und Warenkorb-Aktionen beziehen sich auf das ausgewählte Listing.</p>}
+                <div className="mt-6 h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={filteredAnalyticsChart}>
+                      <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend />
+                      {!selectedAnalyticsListing && <Line type="monotone" dataKey="shopViews" name="Shop-Aufrufe" stroke="var(--brand)" strokeWidth={2} dot={false} />}
+                      <Line type="monotone" dataKey="listingViews" name="Produktaufrufe" stroke="var(--color-chart-2)" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="cartAdds" name="Warenkorb" stroke="var(--color-chart-3)" strokeWidth={2} dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </>
+            )}
             <div className="mt-5 overflow-x-auto">
               <table className="w-full min-w-[36rem] text-left text-sm">
                 <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                   <tr><th className="py-2 pr-3">Produkt</th><th className="px-3 py-2">Aufrufe · 30 T.</th><th className="px-3 py-2">Warenkorb · 30 T.</th><th className="px-3 py-2">Likes</th><th className="py-2 pl-3">Verkauft</th></tr>
                 </thead>
                 <tbody>
-                  {listings.map((listing) => {
+                  {(selectedAnalyticsListing ? [selectedAnalyticsListing] : listings).map((listing) => {
                     const counts = analyticsByListing.get(listing.id);
                     return (
                       <tr key={listing.id} className="border-b border-border/70 last:border-0">
@@ -370,6 +459,49 @@ function Dashboard() {
               )}
             </div>
           </section>
+          {subscriptions.length > 0 && (
+            <section className="mt-8 rounded-[2rem] border border-border bg-card p-6">
+              <h2 className="font-display text-xl font-black text-brand-ink">Meine Monatsabos</h2>
+              <ul className="mt-4 space-y-3">
+                {subscriptions.map((subscription) => {
+                  const periodEnd = subscription.current_period_end
+                    ? new Date(subscription.current_period_end).toLocaleDateString("de-DE")
+                    : null;
+                  const statusLabel = subscription.cancel_at_period_end
+                    ? `Kündigung vorgemerkt${periodEnd ? ` · Zugriff bis ${periodEnd}` : ""}`
+                    : subscription.status === "active"
+                      ? `Aktiv${periodEnd ? ` · nächster Zeitraum bis ${periodEnd}` : ""}`
+                      : subscription.status === "past_due"
+                        ? "Zahlung offen"
+                        : subscription.status === "pending" || subscription.status === "incomplete"
+                          ? "Checkout ausstehend"
+                          : subscription.status;
+                  return (
+                    <li key={subscription.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface p-4">
+                      <div>
+                        <p className="font-semibold text-brand-ink">{subscription.listing_title}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {(subscription.unit_price_cents / 100).toFixed(2)} € / Monat
+                          {" · "}Käuferschutz {(subscription.buyer_protection_cents / 100).toFixed(2)} € / Monat
+                          {" · "}{statusLabel}
+                        </p>
+                      </div>
+                      {["active", "trialing", "past_due"].includes(subscription.status) && !subscription.cancel_at_period_end && (
+                        <button
+                          type="button"
+                          disabled={cancellingSubscriptionId === subscription.id}
+                          onClick={() => void cancelSubscription(subscription.id)}
+                          className="min-h-10 rounded-full border border-border px-4 text-xs font-bold text-brand-ink hover:border-destructive hover:text-destructive disabled:opacity-50"
+                        >
+                          {cancellingSubscriptionId === subscription.id ? "Kündige …" : "Abo kündigen"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </>
       )}
 
@@ -684,7 +816,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
       s.payout_cents != null ? s.payout_cents + s.shipping_cents : sellerPayoutCents(
         s.unit_price_cents,
         s.seller_is_pro,
-        s.listing_kind === "service" ? "physical" : "digital",
+        "digital",
       ) *
         s.qty +
       s.shipping_cents;
@@ -715,7 +847,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                 {(() => {
                   const grossCents = s.unit_price_cents * s.qty;
                   const fee = feeForSale({
-                    kind: s.listing_kind === "service" ? "physical" : "digital",
+                    kind: "digital",
                     priceCents: grossCents,
                     salesThisMonth: 0,
                     isPro: s.seller_is_pro,
@@ -820,11 +952,11 @@ function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string
   );
 }
 
-function AnalyticsStat({ label, value }: { label: string; value: number }) {
+function AnalyticsStat({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="rounded-2xl bg-surface p-4">
       <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
-      <div className="mt-1 font-display text-2xl font-black text-brand-ink">{value.toLocaleString("de-DE")}</div>
+      <div className="mt-1 font-display text-2xl font-black text-brand-ink">{typeof value === "number" ? value.toLocaleString("de-DE") : value}</div>
     </div>
   );
 }

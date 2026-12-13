@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManageRole, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
+import { canManageRole, isReservedSystemName, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
 
 describe("Sicherheitsgrenzen", () => {
   it("verwirft unbekannte Angebotsaktionen statt fremde Angebote zurückzuziehen", () => {
@@ -14,5 +14,11 @@ describe("Sicherheitsgrenzen", () => {
   it("verhindert fremde Zahlungs-Rücksprungadressen", () => {
     expect(() => trustedCheckoutOrigin("https://attacker.example/checkout")).toThrow();
     expect(trustedCheckoutOrigin("https://creahq.lovable.app/warenkorb")).toBe("https://creahq.lovable.app");
+  });
+  it("blockiert reservierte Systemnamen unabhängig von Großschreibung und Leerraum", () => {
+    expect(isReservedSystemName("  ADMIN ")).toBe(true);
+    expect(isReservedSystemName("CreaHQ")).toBe(true);
+    expect(isReservedSystemName("team")).toBe(true);
+    expect(isReservedSystemName("artist_admin")).toBe(false);
   });
 });

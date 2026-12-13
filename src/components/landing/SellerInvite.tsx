@@ -40,7 +40,7 @@ export function SellerInvite() {
               </div>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Keine monatliche Grundgebühr. Alle 25 Verkäufe sinkt deine Provision um einen Prozentpunkt, höchstens vier Stufen. Kostenpflichtige Produkte ab 1,00 €.
+              Keine monatliche Grundgebühr. Alle 25 Verkäufe sinkt deine Provision um einen Prozentpunkt, höchstens fünf Stufen – bis zu 10 % (Free) bzw. 5 % (Pro). Mindestgebühr: 0,60 € (Free) bzw. 0,50 € (Pro). Kostenpflichtige Produkte ab 1,00 €.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-4">

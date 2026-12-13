@@ -31,6 +31,88 @@ export async function POST(request: Request) {
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+  async function syncListingSubscription(subscription: import("stripe").Stripe.Subscription) {
+    const subscriptionId = subscription.metadata.listing_subscription_id;
+    if (!subscriptionId) return null;
+    const periodEnd = subscription.items.data[0]?.current_period_end;
+    if (typeof periodEnd !== "number") throw new Error("Stripe-Subscription enthält kein Abrechnungsende.");
+    const { data: row, error } = await supabaseAdmin
+      .from("listing_subscriptions")
+      .update({
+        stripe_subscription_id: subscription.id,
+        stripe_customer_id: typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id,
+        status: subscription.status,
+        current_period_end: new Date(periodEnd * 1000).toISOString(),
+        cancel_at_period_end: subscription.cancel_at_period_end,
+      })
+      .eq("id", subscriptionId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!row) throw new Error("Lokales Abo für Stripe-Subscription nicht gefunden.");
+    return row.id;
+  }
+
+  async function finalizeSubscriptionSession(session: import("stripe").Stripe.Checkout.Session) {
+    const localSubscriptionId = session.metadata?.listing_subscription_id;
+    const stripeSubscriptionId = typeof session.subscription === "string"
+      ? session.subscription
+      : session.subscription?.id;
+    if (
+      session.mode !== "subscription" ||
+      !localSubscriptionId ||
+      session.client_reference_id !== localSubscriptionId ||
+      !stripeSubscriptionId
+    ) {
+      console.error("[stripe-webhook] subscription checkout did not match expected metadata", session.id);
+      return;
+    }
+    const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+    await syncListingSubscription(subscription);
+  }
+
+  function invoiceSubscriptionId(invoice: import("stripe").Stripe.Invoice) {
+    const parent = invoice.parent;
+    if (parent?.type !== "subscription_details" || !parent.subscription_details) return null;
+    const subscription = parent.subscription_details.subscription;
+    return typeof subscription === "string" ? subscription : subscription.id;
+  }
+
+  async function finalizeSubscriptionInvoice(invoice: import("stripe").Stripe.Invoice) {
+    const stripeSubscriptionId = invoiceSubscriptionId(invoice);
+    if (!stripeSubscriptionId) return;
+    const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+    const localSubscriptionId = await syncListingSubscription(subscription);
+    if (!localSubscriptionId) return;
+
+    const { data: orderId, error } = await supabaseAdmin.rpc("record_listing_subscription_invoice", {
+      _subscription_id: localSubscriptionId,
+      _stripe_invoice_id: invoice.id,
+      _stripe_subscription_id: stripeSubscriptionId,
+      _amount_paid: invoice.amount_paid,
+      _currency: invoice.currency,
+    });
+    if (error) throw error;
+    if (!orderId) {
+      console.error("[stripe-webhook] paid subscription invoice did not match its saved price", {
+        invoiceId: invoice.id,
+        subscriptionId: stripeSubscriptionId,
+      });
+      throw new Error("Subscription invoice did not match the saved subscription price.");
+    }
+  }
+
+  async function markSubscriptionCheckoutExpired(session: import("stripe").Stripe.Checkout.Session) {
+    const localSubscriptionId = session.metadata?.listing_subscription_id;
+    if (!localSubscriptionId) return;
+    const { error } = await supabaseAdmin
+      .from("listing_subscriptions")
+      .update({ status: "incomplete_expired" })
+      .eq("id", localSubscriptionId)
+      .in("status", ["pending", "incomplete"]);
+    if (error) throw error;
+  }
+
   async function finalizeSession(session: import("stripe").Stripe.Checkout.Session) {
     const orderId = session.metadata?.order_id;
     if (!orderId || session.client_reference_id !== orderId || session.mode !== "payment") {
@@ -91,21 +173,90 @@ export async function POST(request: Request) {
 
   switch (event.type) {
     case "checkout.session.completed":
+      try {
+        if (event.data.object.mode === "subscription") {
+          await finalizeSubscriptionSession(event.data.object);
+        } else {
+          await finalizeSession(event.data.object);
+        }
+      } catch (err) {
+        console.error("[stripe-webhook] unable to finalize checkout", err);
+        return new Response("Unable to finalize checkout", { status: 500 });
+      }
+      break;
     case "checkout.session.async_payment_succeeded":
       try {
-        await finalizeSession(event.data.object);
+        if (event.data.object.mode === "subscription") {
+          await finalizeSubscriptionSession(event.data.object);
+        } else {
+          await finalizeSession(event.data.object);
+        }
       } catch (err) {
         console.error("[stripe-webhook] unable to finalize paid checkout", err);
         return new Response("Unable to finalize order", { status: 500 });
       }
       break;
     case "checkout.session.expired":
-    case "checkout.session.async_payment_failed":
+      if (event.data.object.mode === "subscription") {
+        try {
+          await markSubscriptionCheckoutExpired(event.data.object);
+        } catch (err) {
+          console.error("[stripe-webhook] unable to expire subscription checkout", err);
+          return new Response("Unable to expire subscription checkout", { status: 500 });
+        }
+        break;
+      }
       try {
         await releaseSession(event.data.object);
       } catch (err) {
         console.error("[stripe-webhook] unable to release failed checkout", err);
         return new Response("Unable to release order", { status: 500 });
+      }
+      break;
+    case "checkout.session.async_payment_failed":
+      if (event.data.object.mode === "subscription") {
+        try {
+          await markSubscriptionCheckoutExpired(event.data.object);
+        } catch (err) {
+          console.error("[stripe-webhook] unable to fail subscription checkout", err);
+          return new Response("Unable to fail subscription checkout", { status: 500 });
+        }
+        break;
+      }
+      try {
+        await releaseSession(event.data.object);
+      } catch (err) {
+        console.error("[stripe-webhook] unable to release failed checkout", err);
+        return new Response("Unable to release order", { status: 500 });
+      }
+      break;
+    case "invoice.paid":
+      try {
+        await finalizeSubscriptionInvoice(event.data.object);
+      } catch (err) {
+        console.error("[stripe-webhook] unable to record subscription invoice", err);
+        return new Response("Unable to record subscription invoice", { status: 500 });
+      }
+      break;
+    case "invoice.payment_failed":
+      try {
+        const stripeSubscriptionId = invoiceSubscriptionId(event.data.object);
+        if (stripeSubscriptionId) {
+          const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+          await syncListingSubscription(subscription);
+        }
+      } catch (err) {
+        console.error("[stripe-webhook] unable to update past-due subscription", err);
+        return new Response("Unable to update subscription status", { status: 500 });
+      }
+      break;
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      try {
+        await syncListingSubscription(event.data.object);
+      } catch (err) {
+        console.error("[stripe-webhook] unable to update subscription status", err);
+        return new Response("Unable to update subscription status", { status: 500 });
       }
       break;
     default:

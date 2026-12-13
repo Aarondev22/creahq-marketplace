@@ -1,8 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { validatePhysicalShipping } from "@/lib/shipping";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isProActive } from "@/lib/shopTheme";
-import { validatePaidPriceCents } from "@/lib/launch-rules";
+import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
 import {
   getFileSizeLimitBytes,
   getFileSizeLimitMessage,
@@ -39,6 +41,8 @@ export type CreateListingInput = {
   category: string;
   kind: "digital" | "service";
   priceCents: number;
+  priceModel: "fixed" | "pwyw";
+  billingInterval: "one_time" | "monthly";
   shippingMode: "included" | "extra" | "digital";
   shippingPriceCents: number;
   location: string;
@@ -46,12 +50,40 @@ export type CreateListingInput = {
   stock: number | null;
   images: string[];
   acceptedRules: boolean;
+  shopImprint?: string;
   shippingCarrier?: string;
   processingTime?: string;
   downloadFileName?: string;
   downloadFileSize?: number;
   downloadFiles?: { name: string; size: number }[];
 };
+
+const SHOP_IMPRINT_REQUIRED_MESSAGE =
+  "Rechtliche Angaben des Shops (Impressum gem. § 5 DDG) sind vor dem ersten Verkauf gesetzlich vorgeschrieben.";
+
+async function ensureShopImprint(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  submittedImprint: string | undefined,
+) {
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("shop_imprint")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !profile) throw new Error("Deine Shop-Angaben konnten nicht geprüft werden.");
+  if (profile.shop_imprint?.trim()) return;
+
+  const shopImprint = String(submittedImprint ?? "").trim();
+  if (!shopImprint) throw new Error(SHOP_IMPRINT_REQUIRED_MESSAGE);
+  if (shopImprint.length > 2000) throw new Error("Die rechtlichen Angaben dürfen höchstens 2.000 Zeichen enthalten.");
+
+  const { error: updateError } = await supabase
+    .from("profiles")
+    .update({ shop_imprint: shopImprint })
+    .eq("id", userId);
+  if (updateError) throw new Error("Die rechtlichen Shop-Angaben konnten nicht gespeichert werden.");
+}
 
 const ALLOWED = new Set(["zip","rar","7z","stl","obj","blend","pdf","png","jpg","jpeg","svg","mp3","wav","midi","epub"]);
 const BLOCKED = new Set(["exe","bat","cmd","msi","vbs","js","sh","php"]);
@@ -82,6 +114,8 @@ export type EditableListing = {
   category: string | null;
   kind: "digital" | "service";
   price_cents: number;
+  price_model: "fixed" | "pwyw";
+  billing_interval: "one_time" | "monthly";
   shipping_mode: "included" | "extra" | "digital";
   shipping_price_cents: number;
   location: string | null;
@@ -100,7 +134,7 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<EditableListing | null> => {
     const { data: listing, error } = await context.supabase
       .from("listings")
-      .select("id,title,description,category,kind,price_cents,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time")
+      .select("id,title,description,category,kind,price_cents,price_model,billing_interval,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
@@ -128,13 +162,22 @@ export const updateListing = createServerFn({ method: "POST" })
     if (priceError) {
       throw new Error(priceError);
     }
+    if (!["fixed", "pwyw"].includes(data.priceModel) || !["one_time", "monthly"].includes(data.billingInterval)) {
+      throw new Error("Ungültiges Preismodell.");
+    }
+    if (data.billingInterval === "monthly") {
+      const monthlyPriceError = validateMonthlyPriceCents(priceCents);
+      if (monthlyPriceError) throw new Error(monthlyPriceError);
+      if (data.kind !== "digital") throw new Error("Monatsabos sind nur für digitale Produkte verfügbar.");
+    }
     const { data: userRes } = await context.supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
-    const { data: plan } = await context.supabase
+    const { data: plan, error: planError } = await context.supabase
       .from("profiles")
-      .select("is_pro,pro_expires_at")
+      .select("is_pro,pro_expires_at,shop_imprint")
       .eq("id", context.userId)
       .maybeSingle();
+    if (planError || !plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
     validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
@@ -145,6 +188,9 @@ export const updateListing = createServerFn({ method: "POST" })
     if (existingListingError) throw new Error("Der Produktstatus konnte nicht geprüft werden.");
     if (!existingListing) throw new Error("Listing nicht gefunden oder keine Berechtigung zum Bearbeiten.");
     if (existingListing.status !== "published") {
+      if (!plan.shop_imprint?.trim()) {
+        await ensureShopImprint(context.supabase, context.userId, data.shopImprint);
+      }
       const activePro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
       const quota = await fetchListingQuota(context.userId, activePro);
       const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
@@ -170,6 +216,8 @@ export const updateListing = createServerFn({ method: "POST" })
         moderation_status: "approved",
         moderation_note: null,
         price_cents: priceCents,
+        price_model: data.priceModel,
+        billing_interval: data.billingInterval,
         shipping_mode: data.kind === "digital" ? "digital" : data.shippingMode === "extra" ? "extra" : "included",
         shipping_price_cents: data.kind === "digital" ? 0 : Math.max(0, Math.round(Number(data.shippingPriceCents) || 0)),
         shipping_carrier: shipping?.shippingCarrier ?? null,
@@ -204,16 +252,26 @@ export const createListing = createServerFn({ method: "POST" })
     if (priceError) {
       throw new Error(priceError);
     }
+    if (!["fixed", "pwyw"].includes(data.priceModel) || !["one_time", "monthly"].includes(data.billingInterval)) {
+      throw new Error("Ungültiges Preismodell.");
+    }
+    if (data.billingInterval === "monthly") {
+      const monthlyPriceError = validateMonthlyPriceCents(priceCents);
+      if (monthlyPriceError) throw new Error(monthlyPriceError);
+      if (data.kind !== "digital") throw new Error("Monatsabos sind nur für digitale Produkte verfügbar.");
+    }
 
     const { data: userRes } = await supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) {
       throw new Error("E-Mail nicht bestätigt: Bitte bestätige zuerst deine E-Mail-Adresse, dann kannst du verkaufen.");
     }
-    const { data: plan } = await supabase
+    const { data: plan, error: planError } = await supabase
       .from("profiles")
-      .select("is_pro,pro_expires_at")
+      .select("is_pro,pro_expires_at,shop_imprint")
       .eq("id", userId)
       .maybeSingle();
+    if (planError || !plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
+    await ensureShopImprint(supabase, userId, data.shopImprint);
     const isPro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
     validateDigitalFile(data, isPro);
 
@@ -251,6 +309,8 @@ export const createListing = createServerFn({ method: "POST" })
         category: String(data.category ?? "").slice(0, 80) || null,
         kind,
         price_cents: priceCents,
+        price_model: data.priceModel,
+        billing_interval: data.billingInterval,
         shipping_mode: kind === "digital" ? "digital" : data.shippingMode === "extra" ? "extra" : "included",
         shipping_price_cents: kind === "digital" ? 0 : Math.max(0, Math.round(Number(data.shippingPriceCents) || 0)),
         shipping_carrier: shipping?.shippingCarrier ?? null,
@@ -306,10 +366,13 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
       }
       const { data: plan, error: planError } = await context.supabase
         .from("profiles")
-        .select("is_pro,pro_expires_at")
+        .select("is_pro,pro_expires_at,shop_imprint")
         .eq("id", context.userId)
         .maybeSingle();
       if (planError || !plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
+      if (!plan.shop_imprint?.trim()) {
+        throw new Error(`${SHOP_IMPRINT_REQUIRED_MESSAGE} Ergänze sie in den Einstellungen oder beim Anlegen eines Listings.`);
+      }
       const quota = await fetchListingQuota(context.userId, isProActive(!!plan.is_pro, plan.pro_expires_at));
       const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
       if (quotaError) throw new Error(quotaError);
@@ -354,7 +417,7 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
       .select("id", { count: "exact", head: true })
       .eq("seller_id", context.userId)
       .gte("created_at", today.toISOString()),
-      context.supabase.from("profiles").select("is_pro,pro_expires_at").eq("id", context.userId).maybeSingle(),
+      context.supabase.from("profiles").select("is_pro,pro_expires_at,shop_imprint").eq("id", context.userId).maybeSingle(),
       context.supabase.from("order_items").select("order_id,qty").eq("seller_id", context.userId).gte("created_at", monthStart.toISOString()),
     ]);
     if (profileError) throw new Error(profileError.message);
@@ -377,6 +440,7 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
     return {
       email: userRes.user?.email ?? null,
       emailConfirmed: Boolean(userRes.user?.email_confirmed_at),
+      shopImprint: profile?.shop_imprint ?? "",
       todayCount: count ?? 0,
       isPro,
       dailyLimit: isPro ? 10 : 5,
