@@ -5,6 +5,7 @@ import { applyProSpotlight, isProActive } from "@/lib/shopTheme";
 import { shippingTotalCents } from "@/lib/shipping";
 import { mixSpotlight } from "@/lib/spotlight";
 import { getProductCategory } from "@/lib/categories";
+import { paginateListings } from "@/lib/listing-pagination";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -411,6 +412,12 @@ export type SearchInput = {
   max?: number;
   sort?: "new" | "price_asc" | "price_desc";
   limit?: number;
+  offset?: number;
+};
+
+export type ListingSearchResult = {
+  items: ListingCard[];
+  hasMore: boolean;
 };
 
 let searchVocabularyCache: { expiresAt: number; terms: { label: string; count: number }[] } | null = null;
@@ -487,9 +494,10 @@ export const searchListings = createServerFn({ method: "GET" })
     min: Number.isFinite(Number(d?.min)) ? Math.max(0, Number(d?.min)) : 0,
     max: Number.isFinite(Number(d?.max)) && Number(d?.max) > 0 ? Number(d?.max) : 0,
     sort: (d?.sort === "price_asc" || d?.sort === "price_desc" ? d.sort : "new") as "new" | "price_asc" | "price_desc",
-    limit: Math.min(Math.max(Number(d?.limit ?? 48), 1), 100),
+    limit: Number.isFinite(Number(d?.limit)) ? Math.min(Math.max(Math.trunc(Number(d.limit)), 1), 100) : 48,
+    offset: Number.isFinite(Number(d?.offset)) ? Math.min(Math.max(Math.trunc(Number(d.offset)), 0), 1000000) : 0,
   }))
-  .handler(async ({ data }): Promise<ListingCard[]> => {
+  .handler(async ({ data }): Promise<ListingSearchResult> => {
     const supa = serverPublic();
     let query = supa.from("listings").select(SAFE_COLS + ",description,tags").eq("status", "published").eq("moderation_status", "approved");
     if (data.kind) query = query.eq("kind", data.kind);
@@ -505,12 +513,19 @@ export const searchListings = createServerFn({ method: "GET" })
     if (data.min > 0) query = query.gte("price_cents", Math.round(data.min * 100));
     if (data.max > 0) query = query.lte("price_cents", Math.round(data.max * 100));
 
-    if (data.sort === "price_asc") query = query.order("price_cents", { ascending: true });
-    else if (data.sort === "price_desc") query = query.order("price_cents", { ascending: false });
-    else query = query.order("created_at", { ascending: false });
+    if (data.sort === "price_asc") query = query.order("price_cents", { ascending: true }).order("id", { ascending: true });
+    else if (data.sort === "price_desc") query = query.order("price_cents", { ascending: false }).order("id", { ascending: true });
+    else query = query.order("created_at", { ascending: false }).order("id", { ascending: true });
 
-    const { data: rows } = await query.limit(data.q ? 500 : data.limit);
+    const { data: rows, error } = data.q
+      ? await query.limit(500)
+      : await query.range(data.offset, data.offset + data.limit);
+    if (error) {
+      console.error("searchListings query failed.", error);
+      throw new Error("Produkte konnten nicht geladen werden.");
+    }
     let list = (rows ?? []) as unknown as (ListingCard & { description: string | null; tags: string[] | null })[];
+    let hasMore = false;
     if (data.q) {
       // Schreibweisen-tolerant: "tshirt" findet "T-Shirt", "t shirt", Kategorie, Tags …
       const words = data.q.split(/\s+/).map(norm).filter(Boolean);
@@ -531,7 +546,13 @@ export const searchListings = createServerFn({ method: "GET" })
         })
         .filter((x) => x.score > 0);
       if (data.sort === "new") scored.sort((a, b) => b.score - a.score);
-      list = scored.map((x) => x.l);
+      const page = paginateListings(scored.map((x) => x.l), data.offset, data.limit);
+      list = page.items;
+      hasMore = page.hasMore;
+    } else {
+      const page = paginateListings(list, 0, data.limit);
+      list = page.items;
+      hasMore = page.hasMore;
     }
     let out = list.map(({ description: _d, tags: _t, ...c }) => c as ListingCard);
     // Pro-Spotlight: relevanteste Pro-Treffer oben, faire Rotation (nur bei Relevanz-Sortierung).
@@ -543,7 +564,7 @@ export const searchListings = createServerFn({ method: "GET" })
         new Set((pros ?? []).filter((p) => isProActive(p.is_pro, p.pro_expires_at)).map((p) => p.id)),
       );
     }
-    return out.slice(0, data.limit);
+    return { items: out, hasMore };
   });
 
 function norm(s: string) {
