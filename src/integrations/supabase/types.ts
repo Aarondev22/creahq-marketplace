@@ -16,59 +16,71 @@ export type Database = {
     Tables: {
       contact_messages: {
         Row: {
+          conversation_id: string | null
           created_at: string
           email: string
           handled: boolean
           id: string
           message: string
           name: string
+          sender_id: string | null
         }
         ComputedFields: never
         Insert: {
+          conversation_id?: string | null
           created_at?: string
           email: string
           handled?: boolean
           id?: string
           message: string
           name: string
+          sender_id?: string | null
         }
         Update: {
+          conversation_id?: string | null
           created_at?: string
           email?: string
           handled?: boolean
           id?: string
           message?: string
           name?: string
+          sender_id?: string | null
         }
         Relationships: []
       }
       conversations: {
         Row: {
           buyer_id: string
+          buyer_deleted_at: string | null
           created_at: string
           id: string
           last_message_at: string
           listing_id: string | null
           seller_id: string
+          seller_deleted_at: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           buyer_id: string
+          buyer_deleted_at?: string | null
           created_at?: string
           id?: string
           last_message_at?: string
           listing_id?: string | null
           seller_id: string
+          seller_deleted_at?: string | null
           updated_at?: string
         }
         Update: {
           buyer_id?: string
+          buyer_deleted_at?: string | null
           created_at?: string
           id?: string
           last_message_at?: string
           listing_id?: string | null
           seller_id?: string
+          seller_deleted_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1357,6 +1369,9 @@ export type Database = {
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
       mark_conversation_read: { Args: { p_conversation_id: string }; Returns: undefined }
+      delete_conversation_for_self: { Args: { p_conversation_id: string }; Returns: undefined }
+      restore_conversation_for_self: { Args: { p_conversation_id: string }; Returns: undefined }
+      purge_expired_deleted_conversations: { Args: Record<PropertyKey, never>; Returns: number }
       record_creator_analytics: {
         Args: { p_entity_id: string; p_event_type: string; p_visitor_id: string }
         Returns: undefined

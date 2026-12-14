@@ -5,7 +5,9 @@ import { supabase } from "@/integrations/supabase/client";
 export type Conversation = {
   id: string;
   buyer_id: string;
+  buyer_deleted_at: string | null;
   seller_id: string;
+  seller_deleted_at: string | null;
   listing_id: string | null;
   last_message_at: string;
   other_id: string;
@@ -55,7 +57,7 @@ export async function fetchConversations(): Promise<Conversation[]> {
   const me = await myId();
   const { data: convs, error } = await supabase
     .from("conversations")
-    .select("id,buyer_id,seller_id,listing_id,last_message_at")
+    .select("id,buyer_id,seller_id,listing_id,last_message_at,buyer_deleted_at,seller_deleted_at")
     .or(`buyer_id.eq.${me},seller_id.eq.${me}`)
     .order("last_message_at", { ascending: false });
   if (error) throw new Error(error.message);
@@ -155,6 +157,20 @@ export async function markConversationRead(conversationId: string): Promise<void
   } catch (error) {
     console.warn("markConversationRead skipped", error);
   }
+}
+
+export async function deleteConversationForMe(conversationId: string): Promise<void> {
+  const { error } = await supabase.rpc("delete_conversation_for_self", {
+    p_conversation_id: conversationId,
+  });
+  if (error) throw new Error("Der Chat konnte nicht in den Papierkorb verschoben werden.");
+}
+
+export async function restoreConversationForMe(conversationId: string): Promise<void> {
+  const { error } = await supabase.rpc("restore_conversation_for_self", {
+    p_conversation_id: conversationId,
+  });
+  if (error) throw new Error("Der Chat konnte nicht wiederhergestellt werden.");
 }
 
 export async function fetchMessages(conversationId: string): Promise<ChatMessage[]> {
@@ -266,6 +282,8 @@ export const startConversation = createServerFn({ method: "POST" })
       .eq("listing_id", listing.id)
       .eq("buyer_id", context.userId)
       .eq("seller_id", listing.seller_id)
+      .is("buyer_deleted_at", null)
+      .is("seller_deleted_at", null)
       .maybeSingle();
     if (existingError) throw new Error("Der bestehende Chat konnte nicht geladen werden.");
     if (existing?.id) return existing.id;
@@ -277,4 +295,97 @@ export const startConversation = createServerFn({ method: "POST" })
       .single();
     if (createError) throw new Error("Der Chat konnte nicht erstellt werden. Bitte lade die Seite neu und versuche es erneut.");
     return created.id;
+  });
+
+async function findOrCreateDirectConversation(
+  context: { supabase: typeof supabase; userId: string },
+  otherUserId: string,
+): Promise<string> {
+  if (otherUserId === context.userId) throw new Error("Du kannst keinen Chat mit dir selbst starten.");
+  const { data: active, error: activeError } = await context.supabase.rpc("is_account_active");
+  if (activeError || !active) throw new Error("Dein Konto ist derzeit pausiert oder gesperrt.");
+  const { data: allowed, error: blockError } = await context.supabase.rpc("chat_allowed", {
+    _a: context.userId,
+    _b: otherUserId,
+  });
+  if (blockError) throw new Error("Der Chat konnte nicht überprüft werden.");
+  if (!allowed) throw new Error("Zwischen euch ist ein Chat blockiert.");
+
+  const { data: existing, error: existingError } = await context.supabase
+    .from("conversations")
+    .select("id")
+    .is("listing_id", null)
+    .eq("buyer_id", context.userId)
+    .eq("seller_id", otherUserId)
+    .is("buyer_deleted_at", null)
+    .is("seller_deleted_at", null)
+    .maybeSingle();
+  if (existingError) throw new Error("Der bestehende Chat konnte nicht geladen werden.");
+  if (existing?.id) return existing.id;
+
+  const { data: created, error: createError } = await context.supabase
+    .from("conversations")
+    .insert({ listing_id: null, buyer_id: context.userId, seller_id: otherUserId })
+    .select("id")
+    .single();
+  if (!createError) return created.id;
+  if (createError.code === "23505") {
+    const { data: racedConversation, error: raceError } = await context.supabase
+      .from("conversations")
+      .select("id")
+      .is("listing_id", null)
+      .eq("buyer_id", context.userId)
+      .eq("seller_id", otherUserId)
+      .is("buyer_deleted_at", null)
+      .is("seller_deleted_at", null)
+      .maybeSingle();
+    if (!raceError && racedConversation?.id) return racedConversation.id;
+  }
+  throw new Error("Der Chat konnte nicht erstellt werden. Bitte versuche es erneut.");
+}
+
+export const startShopConversation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { sellerId: string }) => {
+    const sellerId = String(input?.sellerId ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sellerId)) {
+      throw new Error("Ungültiger Shop.");
+    }
+    return { sellerId };
+  })
+  .handler(async ({ data, context }) => {
+    const { data: profile, error } = await context.supabase
+      .from("profiles")
+      .select("id")
+      .eq("id", data.sellerId)
+      .maybeSingle();
+    if (error || !profile) throw new Error("Dieser Shop konnte nicht gefunden werden.");
+    return findOrCreateDirectConversation(context, data.sellerId);
+  });
+
+export const startSupportConversation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: roleRows, error: rolesError } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id,role")
+      .in("role", ["founder", "admin"])
+      .limit(100);
+    if (rolesError) throw new Error("Der Support-Chat ist gerade nicht verfügbar.");
+    const supportIds = [...new Set((roleRows ?? []).map((row) => row.user_id))]
+      .filter((userId) => userId !== context.userId);
+    if (!supportIds.length) throw new Error("Der Support-Chat ist gerade nicht verfügbar.");
+
+    const { data: supportProfiles, error: profilesError } = await supabaseAdmin
+      .from("profiles")
+      .select("id,banned,suspended_until")
+      .in("id", supportIds);
+    if (profilesError) throw new Error("Der Support-Chat ist gerade nicht verfügbar.");
+    const roleById = new Map((roleRows ?? []).map((row) => [row.user_id, row.role]));
+    const support = (supportProfiles ?? [])
+      .filter((profile) => !profile.banned && (!profile.suspended_until || new Date(profile.suspended_until) <= new Date()))
+      .sort((a, b) => Number(roleById.get(b.id) === "founder") - Number(roleById.get(a.id) === "founder"))[0];
+    if (!support) throw new Error("Der Support-Chat ist gerade nicht verfügbar.");
+    return findOrCreateDirectConversation(context, support.id);
   });

@@ -24,6 +24,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
   const [originalHandle, setOriginalHandle] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingImprint, setSavingImprint] = useState(false);
   const [error, setError] = useState("");
   const [handleStatus, setHandleStatus] = useState<"idle" | "checking" | "free" | "taken" | "invalid" | "reserved">("idle");
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -182,6 +183,36 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
     }
   }
 
+  async function saveShopImprint() {
+    if (!userId || savingImprint) return;
+    if (shopImprint.length > 2000) {
+      setError("Die rechtlichen Angaben dürfen höchstens 2.000 Zeichen enthalten.");
+      return;
+    }
+    setSavingImprint(true);
+    setError("");
+    try {
+      const { error: saveError } = await supabase
+        .from("profiles")
+        .update({ shop_imprint: shopImprint.trim() || null })
+        .eq("id", userId);
+      if (saveError) {
+        if (saveError.code === "42703") {
+          throw new Error("Die Datenbankmigration für das Shop-Impressum fehlt noch. Bitte aktualisiere die Datenbank.");
+        }
+        throw new Error("Das Shop-Impressum konnte nicht gespeichert werden.");
+      }
+      await qc.invalidateQueries({ queryKey: ["profile"] });
+      toast.success("Shop-Impressum gespeichert.");
+    } catch (saveError) {
+      const message = saveError instanceof Error ? saveError.message : "Das Shop-Impressum konnte nicht gespeichert werden.";
+      setError(message);
+      toast.error(message);
+    } finally {
+      setSavingImprint(false);
+    }
+  }
+
   const statusText =
     handleStatus === "checking"
       ? "Prüfe …"
@@ -262,6 +293,14 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
               <p className="mt-1 text-xs text-muted-foreground">
                 Wird auf deiner Shop-Seite und unter deinen Produkten für Käufer verlinkt.
               </p>
+              <Button
+                type="button"
+                onClick={() => void saveShopImprint()}
+                disabled={savingImprint || shopImprint.length > 2000}
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-60"
+              >
+                <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
+              </Button>
             </div>
           )}
 

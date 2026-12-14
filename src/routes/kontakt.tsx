@@ -1,8 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { PageShell } from "@/components/PageShell";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { sendMessage, startSupportConversation } from "@/lib/chat.functions";
 
 export const Route = createFileRoute("/kontakt")({
   head: () => ({ meta: [{ title: "Kontakt — CreaHQ" }, { name: "description", content: "Schreib uns." }] }),
@@ -10,6 +11,7 @@ export const Route = createFileRoute("/kontakt")({
 });
 
 function ContactPage() {
+  const navigate = useNavigate();
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -23,14 +25,40 @@ function ContactPage() {
     };
     if (!payload.name || !payload.email || !payload.message) return;
     setLoading(true);
-    const { error } = await supabase.from("contact_messages").insert(payload);
-    setLoading(false);
-    if (error) {
-      toast.error("Konnte nicht speichern — versuch's per E-Mail.");
-      return;
+    let saved = false;
+    let chatMessageFailed = false;
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (auth.user) {
+        const conversationId = await startSupportConversation();
+        const { error } = await supabase.from("contact_messages").insert({
+          ...payload,
+          sender_id: auth.user.id,
+          conversation_id: conversationId,
+        });
+        if (error) throw new Error("Deine Nachricht konnte nicht gespeichert werden.");
+        saved = true;
+        try {
+          await sendMessage(conversationId, payload.message);
+        } catch (error) {
+          chatMessageFailed = true;
+          console.warn("Contact message was saved, but its support chat message could not be sent.", error);
+          toast.warning("Deine Nachricht ist angekommen. Du kannst im Support-Chat nachsehen.");
+        }
+        setSent(true);
+        await navigate({ to: "/nachrichten", search: { c: conversationId, offer: undefined } });
+      } else {
+        const { error } = await supabase.from("contact_messages").insert(payload);
+        if (error) throw new Error("Konnte nicht speichern — versuch's per E-Mail.");
+        saved = true;
+        setSent(true);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Deine Nachricht konnte nicht gesendet werden.");
+    } finally {
+      setLoading(false);
     }
-    setSent(true);
-    toast.success("Nachricht angekommen!");
+    if (saved && !chatMessageFailed) toast.success("Nachricht angekommen!");
   }
 
   return (
@@ -42,6 +70,9 @@ function ContactPage() {
         </div>
       ) : (
         <form onSubmit={submit} className="not-prose space-y-4">
+          <p className="rounded-2xl bg-brand-soft/50 p-3 text-sm text-brand-ink">
+            Wenn du angemeldet bist, erscheint deine Nachricht zusätzlich als Support-Chat. Ohne Konto antworten wir an deine E-Mail-Adresse.
+          </p>
           <Field label="Dein Name" name="name" required />
           <Field label="E-Mail" name="email" type="email" required />
           <div>

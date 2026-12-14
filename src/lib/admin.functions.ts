@@ -49,6 +49,8 @@ export type AdminContactMessage = {
   message: string;
   handled: boolean;
   created_at: string;
+  sender_id: string | null;
+  conversation_id: string | null;
 };
 
 export const listContactMessages = createServerFn({ method: "GET" })
@@ -58,12 +60,85 @@ export const listContactMessages = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("contact_messages")
-      .select("id,name,email,message,handled,created_at")
+      .select("id,name,email,message,handled,created_at,sender_id,conversation_id")
       .order("handled", { ascending: true })
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw new Error("Kontakt-Nachrichten konnten nicht geladen werden.");
     return (data ?? []) as AdminContactMessage[];
+  });
+
+export type AdminArchivedConversation = {
+  id: string;
+  buyer_name: string;
+  seller_name: string;
+  listing_title: string | null;
+  latest_message: string | null;
+  latest_message_at: string | null;
+  buyer_deleted_at: string | null;
+  seller_deleted_at: string | null;
+  purge_after: string | null;
+};
+
+export const listArchivedConversations = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AdminArchivedConversation[]> => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: conversations, error } = await supabaseAdmin
+      .from("conversations")
+      .select("id,buyer_id,seller_id,listing_id,buyer_deleted_at,seller_deleted_at")
+      .or("buyer_deleted_at.not.is.null,seller_deleted_at.not.is.null")
+      .order("updated_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Error("Chat-Papierkorb konnte nicht geladen werden.");
+    if (!conversations?.length) return [];
+
+    const userIds = [...new Set(conversations.flatMap((item) => [item.buyer_id, item.seller_id]))];
+    const listingIds = [...new Set(conversations.map((item) => item.listing_id).filter((id): id is string => !!id))];
+    const conversationIds = conversations.map((item) => item.id);
+    const [profilesResult, listingsResult, messagesResult] = await Promise.all([
+      supabaseAdmin.from("profiles").select("id,display_name").in("id", userIds),
+      listingIds.length
+        ? supabaseAdmin.from("listings").select("id,title").in("id", listingIds)
+        : Promise.resolve({ data: [], error: null }),
+      supabaseAdmin
+        .from("messages")
+        .select("conversation_id,body,created_at")
+        .in("conversation_id", conversationIds)
+        .order("created_at", { ascending: false })
+        .limit(1000),
+    ]);
+    if (profilesResult.error || listingsResult.error || messagesResult.error) {
+      throw new Error("Chat-Papierkorb konnte nicht vollständig geladen werden.");
+    }
+
+    const profileNames = new Map((profilesResult.data ?? []).map((profile) => [profile.id, profile.display_name ?? "Nutzer:in"]));
+    const listingTitles = new Map((listingsResult.data ?? []).map((listing) => [listing.id, listing.title]));
+    const latestMessages = new Map<string, { body: string; created_at: string }>();
+    for (const message of messagesResult.data ?? []) {
+      if (!latestMessages.has(message.conversation_id)) latestMessages.set(message.conversation_id, message);
+    }
+
+    return conversations.map((conversation) => {
+      const lastMessage = latestMessages.get(conversation.id);
+      const buyerDeletedAt = conversation.buyer_deleted_at;
+      const sellerDeletedAt = conversation.seller_deleted_at;
+      const retentionStart = buyerDeletedAt && sellerDeletedAt
+        ? Math.max(Date.parse(buyerDeletedAt), Date.parse(sellerDeletedAt))
+        : null;
+      return {
+        id: conversation.id,
+        buyer_name: profileNames.get(conversation.buyer_id) ?? "Nutzer:in",
+        seller_name: profileNames.get(conversation.seller_id) ?? "Nutzer:in",
+        listing_title: conversation.listing_id ? listingTitles.get(conversation.listing_id) ?? null : null,
+        latest_message: lastMessage?.body ?? null,
+        latest_message_at: lastMessage?.created_at ?? null,
+        buyer_deleted_at: buyerDeletedAt,
+        seller_deleted_at: sellerDeletedAt,
+        purge_after: retentionStart === null ? null : new Date(retentionStart + 30 * 86_400_000).toISOString(),
+      };
+    });
   });
 
 export const markContactMessageHandled = createServerFn({ method: "POST" })
@@ -84,6 +159,86 @@ export const markContactMessageHandled = createServerFn({ method: "POST" })
       .eq("id", data.id);
     if (error) throw new Error("Nachricht konnte nicht als erledigt markiert werden.");
     return { ok: true };
+  });
+
+export const prepareContactReply = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { contactMessageId: string }) => {
+    const contactMessageId = String(input?.contactMessageId ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contactMessageId)) {
+      throw new Error("Ungültige Nachrichten-ID.");
+    }
+    return { contactMessageId };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: contact, error: contactError } = await supabaseAdmin
+      .from("contact_messages")
+      .select("id,sender_id,message")
+      .eq("id", data.contactMessageId)
+      .maybeSingle();
+    if (contactError || !contact) throw new Error("Kontakt-Nachricht wurde nicht gefunden.");
+    if (!contact.sender_id) throw new Error("Gastnachrichten können nur per E-Mail beantwortet werden.");
+
+    const adminId = (context as Ctx).userId;
+    const { data: existing, error: existingError } = await supabaseAdmin
+      .from("conversations")
+      .select("id")
+      .is("listing_id", null)
+      .eq("buyer_id", contact.sender_id)
+      .eq("seller_id", adminId)
+      .is("buyer_deleted_at", null)
+      .is("seller_deleted_at", null)
+      .maybeSingle();
+    if (existingError) throw new Error("Der Chat konnte nicht geladen werden.");
+
+    let conversationId = existing?.id;
+    if (!conversationId) {
+      const { data: created, error: createError } = await supabaseAdmin
+        .from("conversations")
+        .insert({ listing_id: null, buyer_id: contact.sender_id, seller_id: adminId })
+        .select("id")
+        .single();
+      if (createError && createError.code !== "23505") throw new Error("Der Antwort-Chat konnte nicht erstellt werden.");
+      if (created) conversationId = created.id;
+      else {
+        const { data: raced, error: raceError } = await supabaseAdmin
+          .from("conversations")
+          .select("id")
+          .is("listing_id", null)
+          .eq("buyer_id", contact.sender_id)
+          .eq("seller_id", adminId)
+          .is("buyer_deleted_at", null)
+          .is("seller_deleted_at", null)
+          .maybeSingle();
+        if (raceError || !raced) throw new Error("Der Antwort-Chat konnte nicht geladen werden.");
+        conversationId = raced.id;
+      }
+    }
+
+    const { data: originalMessage, error: originalError } = await supabaseAdmin
+      .from("messages")
+      .select("id")
+      .eq("conversation_id", conversationId)
+      .eq("sender_id", contact.sender_id)
+      .eq("body", contact.message)
+      .maybeSingle();
+    if (originalError) throw new Error("Der Kontaktverlauf konnte nicht geprüft werden.");
+    if (!originalMessage) {
+      const { error: insertError } = await supabaseAdmin.from("messages").insert({
+        conversation_id: conversationId,
+        sender_id: contact.sender_id,
+        body: contact.message,
+      });
+      if (insertError) throw new Error("Die ursprüngliche Nachricht konnte nicht zum Chat hinzugefügt werden.");
+    }
+    const { error: linkError } = await supabaseAdmin
+      .from("contact_messages")
+      .update({ conversation_id: conversationId })
+      .eq("id", contact.id);
+    if (linkError) throw new Error("Der Chat konnte nicht mit der Kontakt-Nachricht verknüpft werden.");
+    return { conversationId };
   });
 
 export const listReports = createServerFn({ method: "GET" })

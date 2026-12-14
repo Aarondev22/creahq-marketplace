@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BadgeEuro, MessagesSquare, Send, Store, Tag, UserRoundX } from "lucide-react";
+import { BadgeEuro, MessagesSquare, RotateCcw, Send, Store, Tag, Trash2, UserRoundX } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { blockUser } from "@/lib/chat.functions";
 import { createOffer, fetchOffers, respondToOffer, type Offer } from "@/lib/offers.functions";
@@ -9,6 +9,8 @@ import {
   fetchMessages,
   sendMessage,
   markConversationRead,
+  deleteConversationForMe,
+  restoreConversationForMe,
   type Conversation,
   type ChatMessage,
 } from "@/lib/chat.functions";
@@ -58,6 +60,8 @@ function MessagesPage() {
   const [offerQty, setOfferQty] = useState("1");
   const [offerSending, setOfferSending] = useState(false);
   const [selectedListingImage, setSelectedListingImage] = useState<string | null>(null);
+  const [showTrash, setShowTrash] = useState(false);
+  const [chatActionBusy, setChatActionBusy] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const active = useMemo(() => convs.find((x) => x.id === c) ?? null, [convs, c]);
@@ -70,13 +74,19 @@ function MessagesPage() {
     }
     return first;
   }, [messages]);
-  const visibleConvs = useMemo(
-    () => convs.filter((conversation) => conversation.last_message_preview !== null || conversation.id === c),
-    [convs, c],
-  );
+  const visibleConvs = useMemo(() => convs.filter((conversation) => {
+    const deletedAt = myId === conversation.buyer_id
+      ? conversation.buyer_deleted_at
+      : conversation.seller_deleted_at;
+    if (showTrash) return deletedAt !== null;
+    return deletedAt === null && (conversation.last_message_preview !== null || conversation.id === c);
+  }), [convs, c, myId, showTrash]);
   const listingImages = active
     ? [...new Set([active.listing_cover, ...active.listing_images].filter((image): image is string => !!image))]
     : [];
+  const activeDeletedAt = active && myId
+    ? myId === active.buyer_id ? active.buyer_deleted_at : active.seller_deleted_at
+    : null;
   const selectedImage = selectedListingImage && listingImages.includes(selectedListingImage)
     ? selectedListingImage
     : listingImages[0];
@@ -187,6 +197,29 @@ function MessagesPage() {
     }
   }
 
+  async function changeConversationTrash(conversation: Conversation) {
+    if (!myId || chatActionBusy) return;
+    setChatActionBusy(conversation.id);
+    try {
+      if (showTrash) {
+        await restoreConversationForMe(conversation.id);
+        toast.success("Chat wiederhergestellt.");
+      } else {
+        await deleteConversationForMe(conversation.id);
+        toast.success("Chat ist 30 Tage in deinem Papierkorb. Der andere Teilnehmer behält seine Kopie.");
+        if (c === conversation.id) {
+          await navigate({ to: "/nachrichten", search: { c: undefined, offer: undefined } });
+        }
+      }
+      const refreshed = await fetchConversations();
+      setConvs(refreshed);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Chat konnte nicht geändert werden.");
+    } finally {
+      setChatActionBusy(null);
+    }
+  }
+
   async function submitOffer(e: React.FormEvent) {
     e.preventDefault();
     if (!active?.listing_id || !c || offerSending) return;
@@ -252,6 +285,14 @@ function MessagesPage() {
       <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_16rem] xl:grid-cols-[minmax(16rem,0.9fr)_minmax(0,2.4fr)_minmax(18rem,1fr)] xl:gap-6 2xl:gap-8">
         {/* Chatliste */}
         <aside className={`${c ? "hidden md:block" : "block"} rounded-[2rem] border border-border bg-card p-2 xl:sticky xl:top-4 xl:max-h-[calc(100vh-7rem)] xl:min-h-[70vh] xl:p-3`}>
+          <div className="mb-2 flex gap-2 px-1">
+            <button type="button" onClick={() => setShowTrash(false)} aria-pressed={!showTrash} className={`min-h-10 flex-1 rounded-full px-3 text-xs font-bold ${!showTrash ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}>
+              Chats
+            </button>
+            <button type="button" onClick={() => setShowTrash(true)} aria-pressed={showTrash} className={`min-h-10 flex-1 rounded-full px-3 text-xs font-bold ${showTrash ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}>
+              Papierkorb
+            </button>
+          </div>
           {convsLoading ? (
             <div className="space-y-2 p-2">
               {[0, 1, 2].map((i) => (
@@ -263,9 +304,9 @@ function MessagesPage() {
               <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-brand">
                 <MessagesSquare className="h-6 w-6" />
               </div>
-              <p className="text-sm font-bold text-brand-ink">Noch keine Chats</p>
+              <p className="text-sm font-bold text-brand-ink">{showTrash ? "Papierkorb ist leer" : "Noch keine Chats"}</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Öffne ein Produkt und schreibe dem Shop – hier landet dann alles.
+                {showTrash ? "Gelöschte Chats bleiben hier 30 Tage wiederherstellbar." : "Öffne einen Shop oder ein Produkt und schreibe dem Creator."}
               </p>
             </div>
           ) : (
@@ -274,37 +315,45 @@ function MessagesPage() {
                 const isActive = conv.id === c;
                 return (
                   <li key={conv.id}>
-                    <button
-                      type="button"
-                      onClick={() => navigate({ to: "/nachrichten", search: { c: conv.id, offer: undefined } })}
-                      className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors ${
-                        isActive ? "bg-brand text-primary-foreground" : "hover:bg-brand-soft/60"
-                      }`}
-                    >
-                      <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-soft">
-                        {conv.listing_cover ? (
-                          <img src={conv.listing_cover} alt="" className="h-full w-full object-cover" />
-                        ) : (
-                          <Store className="h-5 w-5 text-brand" />
-                        )}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-bold xl:text-base">{conv.other_name}</span>
-                          <span className={`shrink-0 text-[10px] xl:text-xs ${isActive ? "opacity-80" : "text-muted-foreground"}`}>
-                            {timeShort(conv.last_message_at)}
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => navigate({ to: "/nachrichten", search: { c: conv.id, offer: undefined } })}
+                        className={`flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors ${
+                          isActive ? "bg-brand text-primary-foreground" : "hover:bg-brand-soft/60"
+                        }`}
+                      >
+                        <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-soft">
+                          {conv.listing_cover ? (
+                            <img src={conv.listing_cover} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <Store className="h-5 w-5 text-brand" />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-bold xl:text-base">{conv.other_name}</span>
+                            <span className={`shrink-0 text-[10px] xl:text-xs ${isActive ? "opacity-80" : "text-muted-foreground"}`}>
+                              {timeShort(conv.last_message_at)}
+                            </span>
+                          </span>
+                          <span className={`mt-0.5 block truncate text-xs xl:text-sm ${isActive ? "opacity-90" : "text-muted-foreground"}`}>
+                            {conv.last_message_preview ?? conv.listing_title ?? "Shop-Chat"}
                           </span>
                         </span>
-                        <span
-                          className={`mt-0.5 block truncate text-xs xl:text-sm ${
-                            isActive ? "opacity-90" : "text-muted-foreground"
-                          }`}
-                        >
-                          {conv.last_message_preview ?? conv.listing_title ?? "Allgemeiner Chat"}
-                        </span>
-                      </span>
-                      {conv.has_unread && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${isActive ? "bg-primary-foreground" : "bg-brand"}`} aria-label="Ungelesene Nachricht" />}
-                    </button>
+                        {conv.has_unread && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${isActive ? "bg-primary-foreground" : "bg-brand"}`} aria-label="Ungelesene Nachricht" />}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={chatActionBusy === conv.id}
+                        onClick={() => void changeConversationTrash(conv)}
+                        aria-label={showTrash ? "Chat wiederherstellen" : "Chat in den Papierkorb verschieben"}
+                        title={showTrash ? "Wiederherstellen" : "In den Papierkorb"}
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-brand-soft hover:text-brand disabled:opacity-50"
+                      >
+                        {showTrash ? <RotateCcw className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+                      </button>
+                    </div>
                   </li>
                 );
               })}
@@ -361,10 +410,21 @@ function MessagesPage() {
                     {active.listing_title ?? "Produkt"}
                   </Link>
                 ) : (
-                  <div className="text-xs text-muted-foreground">Allgemeiner Chat</div>
+                  <div className="text-xs text-muted-foreground">Shop-/Profil-Chat</div>
                 )}
               </div>
               {active && (
+                <>
+                <button
+                  type="button"
+                  onClick={() => void changeConversationTrash(active)}
+                  disabled={chatActionBusy === active.id}
+                  aria-label={activeDeletedAt ? "Chat wiederherstellen" : "Chat in den Papierkorb verschieben"}
+                  title={activeDeletedAt ? "Chat wiederherstellen" : "Chat in den Papierkorb verschieben"}
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:bg-brand-soft hover:text-brand disabled:opacity-50"
+                >
+                  {activeDeletedAt ? <RotateCcw className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+                </button>
                 <button
                   type="button"
                   onClick={handleBlock}
@@ -373,6 +433,7 @@ function MessagesPage() {
                   <UserRoundX className="h-4 w-4" />
                   <span className="hidden sm:inline">Nutzer blockieren</span>
                 </button>
+                </>
               )}
             </header>
 
