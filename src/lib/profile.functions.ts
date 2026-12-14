@@ -10,9 +10,10 @@ const HANDLE_RE = /^[a-z0-9_-]{3,30}$/;
 
 export const updateProfileIdentity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { displayName: string; handle: string }) => ({
+  .inputValidator((input: { displayName: string; handle: string; shopImprint?: string }) => ({
     displayName: String(input?.displayName ?? "").trim(),
     handle: String(input?.handle ?? "").trim().toLowerCase(),
+    shopImprint: input?.shopImprint === undefined ? undefined : String(input.shopImprint).trim(),
   }))
   .handler(async ({ data, context }) => {
     if (!data.displayName || data.displayName.length > 100) {
@@ -20,6 +21,9 @@ export const updateProfileIdentity = createServerFn({ method: "POST" })
     }
     if (!HANDLE_RE.test(data.handle)) {
       throw new Error("Der Handle muss 3–30 Zeichen lang sein und darf nur a–z, 0–9, _ und - enthalten.");
+    }
+    if (data.shopImprint !== undefined && data.shopImprint.length > 2000) {
+      throw new Error("Die rechtlichen Angaben dürfen höchstens 2.000 Zeichen enthalten.");
     }
 
     if (isReservedSystemName(data.displayName) || isReservedSystemName(data.handle)) {
@@ -44,7 +48,11 @@ export const updateProfileIdentity = createServerFn({ method: "POST" })
 
     const { error: updateError } = await context.supabase
       .from("profiles")
-      .update({ display_name: data.displayName, handle: data.handle })
+      .update({
+        display_name: data.displayName,
+        handle: data.handle,
+        ...(data.shopImprint !== undefined ? { shop_imprint: data.shopImprint || null } : {}),
+      })
       .eq("id", context.userId);
     if (updateError) {
       if (updateError.code === "23505") throw new Error("Dieser Handle ist schon vergeben.");

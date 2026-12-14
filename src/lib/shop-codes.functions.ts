@@ -16,7 +16,10 @@ export const fetchShopCodes = createServerFn({ method: "GET" })
         .eq("owner_id", context.userId)
         .order("created_at", { ascending: false }),
     ]);
-    if (vouchers.error || discounts.error)
+    if (vouchers.error) {
+      console.warn("Shop vouchers are unavailable; continuing without voucher data.", vouchers.error);
+    }
+    if (discounts.error)
       throw new Error("Die Codes konnten nicht geladen werden.");
     const wallet = (vouchers.data ?? []).filter((v) => v.buyer_id === context.userId);
     const sellerIds = [...new Set(wallet.map((v) => v.seller_id))];
@@ -43,11 +46,24 @@ export const createShopCode = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { data: active } = await context.supabase.rpc("is_account_active");
-    const { data: roles } = await context.supabase
+    const { data: roles, error: rolesError } = await context.supabase
       .from("user_roles")
       .select("role")
       .eq("user_id", context.userId);
-    if (!active || !roles?.some((r) => ["seller", "founder", "admin"].includes(r.role)))
+    if (rolesError) throw new Error("Dein Creator-Status konnte nicht geprüft werden.");
+    const hasCreatorRole = !!roles?.some((r) => ["seller", "founder", "admin"].includes(r.role));
+    let ownsListing = false;
+    if (!hasCreatorRole) {
+      const { data: listing, error: listingError } = await context.supabase
+        .from("listings")
+        .select("id")
+        .eq("seller_id", context.userId)
+        .limit(1)
+        .maybeSingle();
+      if (listingError) throw new Error("Dein Creator-Status konnte nicht geprüft werden.");
+      ownsListing = !!listing;
+    }
+    if (!active || (!hasCreatorRole && !ownsListing))
       throw new Error("Nur aktive Creator können Shop-Codes ausstellen.");
     if (data.kind === "percent" && data.amount > 100)
       throw new Error("Der Rabatt darf höchstens 100 % betragen.");

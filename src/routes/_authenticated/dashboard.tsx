@@ -626,7 +626,16 @@ function Dashboard() {
 
       {tab === "orders" && <OrdersTab orders={orders} />}
       {tab === "sales" && <SalesTab sales={sales} onUpdated={load} />}
-      {tab === "vouchers" && <ShopCodes creator={roles.includes("seller")} />}
+      {tab === "vouchers" && (
+        <ShopCodes
+          creator={
+            roles.includes("seller") ||
+            roles.includes("founder") ||
+            roles.includes("admin") ||
+            listings.length > 0
+          }
+        />
+      )}
     </div>
   );
 }
