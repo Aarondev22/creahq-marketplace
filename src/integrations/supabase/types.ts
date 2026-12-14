@@ -182,33 +182,39 @@ export type Database = {
       disputes: {
         Row: {
           created_at: string
+          conversation_id: string | null
           id: string
           opened_by: string
           order_id: string
           reason: string
           resolution_note: string | null
           resolved_at: string | null
+          seller_id: string | null
           status: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          conversation_id?: string | null
           id?: string
           opened_by: string
           order_id: string
           reason: string
           resolution_note?: string | null
           resolved_at?: string | null
+          seller_id?: string | null
           status?: string
         }
         Update: {
           created_at?: string
+          conversation_id?: string | null
           id?: string
           opened_by?: string
           order_id?: string
           reason?: string
           resolution_note?: string | null
           resolved_at?: string | null
+          seller_id?: string | null
           status?: string
         }
         Relationships: [
@@ -1369,6 +1375,7 @@ export type Database = {
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
       mark_conversation_read: { Args: { p_conversation_id: string }; Returns: undefined }
+      buyer_decide_dispute: { Args: { p_dispute_id: string; p_resolved: boolean }; Returns: undefined }
       delete_conversation_for_self: { Args: { p_conversation_id: string }; Returns: undefined }
       restore_conversation_for_self: { Args: { p_conversation_id: string }; Returns: undefined }
       purge_expired_deleted_conversations: { Args: Record<PropertyKey, never>; Returns: number }

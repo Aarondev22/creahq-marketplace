@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Store, Sparkles, Star, MessageCircle, Truck, Crown, BadgeCheck, Palette } from "lucide-react";
+import { Store, Sparkles, Star, MessageCircle, Crown, BadgeCheck, Palette } from "lucide-react";
 import { motion } from "motion/react";
 import { parseTheme, parseBadges } from "@/lib/shopTheme";
 import { ShopCustomContent } from "@/components/ShopCustomContent";
@@ -31,7 +31,7 @@ function Stars({ value }: { value: number }) {
 export type ShopViewData = NonNullable<Awaited<ReturnType<typeof fetchShopByHandle>>>;
 
 export function ShopView({ data, editingContent }: { data: ShopViewData; editingContent?: ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const handle = data.profile.handle ?? "";
   const { profile, listings, rating } = data;
@@ -181,10 +181,6 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
                 <Sparkles className="h-3 w-3 text-brand" />
                 {listings.length} {listings.length === 1 ? "Produkt" : "Produkte"} online
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-brand-ink">
-                <Truck className="h-3 w-3 text-brand" />
-                {profile.shop_shipping_default ? `Versand: ${profile.shop_shipping_default}` : "Versand: 2–5 Werktage"}
-              </span>
               {rating.count > 0 ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-brand-ink">
                   <Stars value={rating.avg} /> {rating.avg.toFixed(1)} · {rating.count} Bewertung{rating.count === 1 ? "" : "en"}
@@ -199,7 +195,7 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
                     onClick={async () => {
                       try {
                         const conversationId = await startShopConversation({ data: { sellerId: profile.id } });
-                        await navigate({ to: "/nachrichten", search: { c: conversationId, offer: undefined } });
+                        await navigate({ to: "/chat/$id", params: { id: conversationId }, search: { offer: undefined } });
                       } catch (error) {
                         toast.error(error instanceof Error ? error.message : "Shop konnte nicht kontaktiert werden.");
                       }
@@ -218,7 +214,7 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
                   </Link>
                 )
               )}
-              {user?.id !== profile.id && <ReportButton targetType="shop" targetId={profile.id} label="Shop melden" className="!min-h-9 !px-3 !text-xs" />}
+              {!authLoading && user?.id !== profile.id && <ReportButton targetType="shop" targetId={profile.id} label="Shop melden" className="!min-h-9 !px-3 !text-xs" />}
               <SellerLegalNotice imprint={profile.shop_imprint} />
             </div>
           </div>

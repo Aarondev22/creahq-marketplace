@@ -53,7 +53,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [device, setDevice] = useState<"phone" | "desktop">("desktop");
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(true);
 
   useEffect(() => {
     let active = true;

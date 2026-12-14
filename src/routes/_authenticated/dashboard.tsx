@@ -8,7 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchMySales, addShipment, type MySale } from "@/lib/shipments.functions";
-import { ORDER_PROBLEM_REASONS, createReport } from "@/lib/reports";
+import { ORDER_PROBLEM_REASONS } from "@/lib/reports";
+import { decideOrderDispute, openOrderDisputes } from "@/lib/order-disputes.functions";
 import { createReview } from "@/lib/reviews";
 import { createOrderDownloadUrl, fetchOrderDownloads } from "@/lib/order-downloads.functions";
 import { downloadFileInBrowser } from "@/lib/browser-download";
@@ -746,37 +747,93 @@ function OrderItemsExtras({ orderId }: { orderId: string }) {
 }
 
 function OrdersTab({ orders }: { orders: MyOrder[] }) {
+  const { user } = useAuth();
   const [ships, setShips] = useState<OrderShipment[]>([]);
   const [reports, setReports] = useState<OrderReport[]>([]);
+  const [disputes, setDisputes] = useState<{
+    id: string;
+    order_id: string;
+    seller_id: string | null;
+    conversation_id: string | null;
+    reason: string;
+    status: string;
+    sellerResponded: boolean;
+  }[]>([]);
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [reason, setReason] = useState<string>(ORDER_PROBLEM_REASONS[0].value);
   const [note, setNote] = useState("");
   const [lossName, setLossName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [decidingDispute, setDecidingDispute] = useState<string | null>(null);
   const ids = orders.map((o) => o.id);
 
   async function reload() {
-    if (!ids.length) return;
-    const [{ data: sh }, { data: rp }] = await Promise.all([
+    if (!ids.length) {
+      setShips([]);
+      setReports([]);
+      setDisputes([]);
+      return;
+    }
+    const [shipmentsResult, reportsResult, disputesResult] = await Promise.all([
       supabase.from("shipments").select("order_id,carrier,tracking_number").in("order_id", ids),
       supabase.from("reports").select("target_id,status,reason").eq("target_type", "order").in("target_id", ids),
+      supabase.from("disputes").select("id,order_id,seller_id,conversation_id,reason,status,created_at").in("order_id", ids),
     ]);
-    setShips((sh ?? []) as OrderShipment[]);
-    setReports((rp ?? []) as OrderReport[]);
+    if (shipmentsResult.error || reportsResult.error || disputesResult.error) {
+      toast.error("Bestellstatus und Problemfälle konnten nicht vollständig geladen werden.");
+      return;
+    }
+    const disputeRows = disputesResult.data ?? [];
+    const conversationIds = [...new Set(disputeRows.flatMap((dispute) => dispute.conversation_id ? [dispute.conversation_id] : []))];
+    const { data: sellerMessages, error: messagesError } = conversationIds.length
+      ? await supabase.from("messages").select("conversation_id,sender_id,created_at").in("conversation_id", conversationIds).neq("sender_id", user?.id ?? "")
+      : { data: [], error: null };
+    if (messagesError) {
+      toast.error("Antworten zu deinen Bestellfällen konnten nicht geladen werden.");
+      return;
+    }
+    setShips((shipmentsResult.data ?? []) as OrderShipment[]);
+    setReports((reportsResult.data ?? []) as OrderReport[]);
+    setDisputes(disputeRows.map((dispute) => ({
+      ...dispute,
+      sellerResponded: (sellerMessages ?? []).some((message) =>
+        message.conversation_id === dispute.conversation_id
+        && message.sender_id === dispute.seller_id
+        && message.created_at >= dispute.created_at,
+      ),
+    })));
   }
   useEffect(() => { reload(); }, [ids.join(",")]);
 
   async function submit(orderId: string) {
     setSaving(true);
     try {
-      const label = ORDER_PROBLEM_REASONS.find((r) => r.value === reason)?.label ?? reason;
-      if (reason === "not_received" && lossName.trim().length < 3) throw new Error("Bitte bestätige die Verlusterklärung mit deinem vollen Namen.");
-      await createReport({ targetType: "order", targetId: orderId, reason: label, note, lossName: reason === "not_received" ? lossName : undefined });
-      toast.success("Problem gemeldet – wir prüfen das.");
+      const { disputes: opened } = await openOrderDisputes({
+        data: { orderId, reason, note, lossName: reason === "not_received" ? lossName : undefined },
+      });
+      if (opened.length === 0) throw new Error("Es konnte kein Verkäufer-Chat für diese Bestellung geöffnet werden.");
+      toast.success("Dein Anliegen wurde zuerst an den Verkäufer gesendet.");
       setOpenFor(null); setNote("");
-      reload();
+      await reload();
+      await navigate({ to: "/nachrichten", search: { c: opened[0]!.conversationId, offer: undefined } });
     } catch (err) { toast.error(err instanceof Error ? err.message : "Fehler"); }
     finally { setSaving(false); }
+  }
+
+  const navigate = useNavigate();
+
+  async function decideDispute(disputeId: string, resolved: boolean) {
+    if (decidingDispute) return;
+    setDecidingDispute(disputeId);
+    try {
+      await decideOrderDispute({ data: { disputeId, resolved } });
+      toast.success(resolved ? "Problem als gelöst markiert." : "Der Fall wurde an CreaHQ eskaliert.");
+      await reload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Der Bestellfall konnte nicht aktualisiert werden.");
+    } finally {
+      setDecidingDispute(null);
+    }
   }
 
   return (
@@ -789,6 +846,8 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
           {orders.map((o) => {
             const sh = ships.find((s) => s.order_id === o.id);
             const rp = reports.find((r) => r.target_id === o.id);
+            const orderDisputes = disputes.filter((d) => d.order_id === o.id);
+            const hasActiveDispute = orderDisputes.some((d) => d.status === "open" || d.status === "investigating");
             return (
               <li key={o.id} className="rounded-3xl border border-border bg-card p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -806,9 +865,56 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                   </a>
                 ) : null}
                 <div className="mt-3">
-                  {rp ? (
+                  {rp && orderDisputes.length === 0 ? (
                     <div className="rounded-2xl border border-border bg-surface px-4 py-2.5 text-sm">Gemeldet: {rp.reason} – {rp.status === "open" ? "Prüfung läuft" : "Erledigt"}</div>
-                  ) : openFor === o.id ? (
+                  ) : null}
+                  {orderDisputes.length > 0 && (
+                    <div className="mb-3 space-y-2">
+                      {orderDisputes.map((dispute) => (
+                        <div key={dispute.id} className="rounded-2xl border border-border bg-surface p-3">
+                          <p className="whitespace-pre-wrap break-words text-sm font-semibold text-brand-ink">{dispute.reason}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {dispute.status === "open" && !dispute.sellerResponded ? "Warte auf eine Antwort des Verkäufers. Danach kannst du entscheiden, ob das Problem gelöst ist." :
+                              dispute.status === "open" ? "Der Verkäufer hat geantwortet – klärt das Anliegen im Chat." :
+                              dispute.status === "investigating" ? "An CreaHQ eskaliert – wir prüfen den Chatverlauf." :
+                                dispute.status === "resolved_buyer" ? "Von dir als gelöst markiert." : "Abgeschlossen."}
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {dispute.conversation_id && (
+                              <Link
+                                to="/nachrichten"
+                                search={{ c: dispute.conversation_id, offer: undefined }}
+                                className="inline-flex min-h-9 items-center rounded-full bg-brand-soft px-3 text-xs font-bold text-brand hover:bg-brand hover:text-primary-foreground"
+                              >
+                                Verkäufer-Chat öffnen
+                              </Link>
+                            )}
+                            {dispute.status === "open" && dispute.sellerResponded && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void decideDispute(dispute.id, true)}
+                                  disabled={decidingDispute === dispute.id}
+                                  className="min-h-9 rounded-full border border-emerald-600/30 px-3 text-xs font-bold text-emerald-700 disabled:opacity-50"
+                                >
+                                  Gelöst
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void decideDispute(dispute.id, false)}
+                                  disabled={decidingDispute === dispute.id}
+                                  className="min-h-9 rounded-full border border-brand/30 px-3 text-xs font-bold text-brand disabled:opacity-50"
+                                >
+                                  Nicht gelöst – an CreaHQ
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {!hasActiveDispute && openFor === o.id ? (
                     <div className="grid gap-2 border-t border-border pt-3">
                       <select value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-12 rounded-2xl border border-border bg-surface px-4 text-sm">
                         {ORDER_PROBLEM_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
@@ -825,9 +931,11 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                         <button onClick={() => setOpenFor(null)} className="min-h-12 rounded-2xl border border-border px-5 text-sm font-bold">Abbrechen</button>
                       </div>
                     </div>
-                  ) : (
-                    <button onClick={() => setOpenFor(o.id)} className="min-h-11 rounded-full border-2 border-border px-4 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand">Problem melden</button>
-                  )}
+                  ) : !hasActiveDispute ? (
+                    <button onClick={() => setOpenFor(o.id)} className="min-h-11 rounded-full border-2 border-border px-4 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand">
+                      {orderDisputes.length ? "Neues Problem melden" : "Problem melden"}
+                    </button>
+                  ) : null}
                 </div>
                 {(o.status === "paid" || o.status === "fulfilled") && <OrderItemsExtras orderId={o.id} />}
               </li>

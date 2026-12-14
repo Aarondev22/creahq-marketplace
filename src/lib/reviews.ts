@@ -78,14 +78,14 @@ export async function createReview(input: {
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) throw new Error("Bitte melde dich an.");
   const { data, error } = await table()
-    .insert({
+    .upsert({
       order_id: input.orderId,
       listing_id: input.listingId,
       seller_id: input.sellerId,
       buyer_id: u.user.id,
       rating: Math.min(5, Math.max(1, Math.round(input.rating))),
       body: input.body?.trim() || null,
-    })
+    }, { onConflict: "order_id,listing_id,buyer_id" })
     .select(COLS)
     .single();
   if (error) throw new Error(error.message);

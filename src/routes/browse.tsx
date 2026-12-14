@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useSuspenseQuery, useQuery, queryOptions } from "@tanstack/react-query";
+import { useSuspenseQuery, queryOptions } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
-import { searchListings, fetchCategories, type SearchInput } from "@/lib/listings.functions";
+import { searchListings, type SearchInput } from "@/lib/listings.functions";
 import { ListingGridCard } from "@/components/ListingGridCard";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/lib/i18n";
+import { PRODUCT_CATEGORIES } from "@/lib/categories";
 
 type Sort = "new" | "price_asc" | "price_desc";
 type Kind = "" | "digital";
@@ -17,12 +18,10 @@ const listQuery = (s: SearchInput) =>
     queryFn: () => searchListings({ data: s }),
   });
 
-const catQuery = queryOptions({ queryKey: ["categories"], queryFn: () => fetchCategories() });
-
 function toInput(s: BrowseSearch): SearchInput {
   return {
     q: s.q,
-    kind: s.kind,
+    kind: "",
     category: s.cat,
     min: s.min ? Number(s.min) : 0,
     max: s.max ? Number(s.max) : 0,
@@ -35,7 +34,7 @@ function toInput(s: BrowseSearch): SearchInput {
 export const Route = createFileRoute("/browse")({
   validateSearch: (search: Record<string, unknown>): BrowseSearch => ({
     q: typeof search.q === "string" ? search.q : "",
-    kind: search.kind === "digital" ? search.kind : "",
+    kind: "",
     cat: typeof search.cat === "string" ? search.cat : "",
     min: typeof search.min === "string" ? search.min : "",
     max: typeof search.max === "string" ? search.max : "",
@@ -66,12 +65,10 @@ function BrowsePage() {
   const { data: result } = useSuspenseQuery(listQuery(toInput(search)));
   const items = result.items;
   const page = search.page ?? 1;
-  const { data: categories } = useQuery(catQuery);
-
   const set = (patch: Partial<BrowseSearch>) =>
     navigate({ to: "/browse", search: { ...search, ...patch, page: patch.page ?? 1 }, resetScroll: false });
 
-  const hasFilters = Boolean(search.kind || search.cat || search.min || search.max || search.sort !== "new");
+  const hasFilters = Boolean(search.cat || search.min || search.max || search.sort !== "new");
 
   return (
     <section className="relative page-shell py-9 sm:py-12">
@@ -100,15 +97,11 @@ function BrowsePage() {
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <Chip label={t("Alles")} active={search.kind === ""} onClick={() => set({ kind: "" })} />
-                <Chip label={t("Digital")} active={search.kind === "digital"} onClick={() => set({ kind: "digital" })} />
-              </div>
               <label className="block text-xs font-bold text-muted-foreground">
                 {t("Kategorie")}
                 <select value={search.cat} onChange={(e) => set({ cat: e.target.value })} className="mt-1.5 min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm font-medium text-brand-ink">
                   <option value="">{t("Alle Kategorien")}</option>
-                  {(categories ?? []).map((c) => <option key={c} value={c}>{c}</option>)}
+                  {PRODUCT_CATEGORIES.map((category) => <option key={category.slug} value={category.label}>{category.label}</option>)}
                 </select>
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -171,18 +164,5 @@ function BrowsePage() {
         </nav>
       )}
     </section>
-  );
-}
-
-function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-       className={`inline-flex min-h-10 min-w-0 items-center justify-center whitespace-nowrap rounded-xl px-2 text-xs font-bold transition-all ${
-         active ? "bg-brand text-primary-foreground brand-glow" : "border border-border bg-surface text-brand-ink hover:border-brand hover:bg-brand-soft"
-      }`}
-    >
-      {label}
-    </button>
   );
 }
