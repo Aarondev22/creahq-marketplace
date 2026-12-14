@@ -336,23 +336,31 @@ function NewListingPage() {
           )}
         </p>
       )}
-      {!shopImprint.trim() && (
-        <div role="alert" className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+      <div className="mt-4 rounded-2xl border border-amber-300/80 bg-amber-50/80 p-4 text-amber-950">
+        <div className="flex items-center justify-between gap-2">
           <label htmlFor="shop-imprint" className="block text-sm font-bold">
-            Rechtliche Angaben des Shops (Impressum gem. § 5 DDG) sind vor dem ersten Verkauf gesetzlich vorgeschrieben.
+            Rechtliche Angaben des Shops (Impressum gem. § 5 DDG)
           </label>
-          <textarea
-            id="shop-imprint"
-            value={shopImprint}
-            onChange={(event) => setShopImprint(event.target.value)}
-            maxLength={2000}
-            rows={5}
-            placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
-            className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
-          />
-          <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
+          {!shopImprint.trim() && (
+            <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-900">
+              Pflichtfeld
+            </span>
+          )}
         </div>
-      )}
+        <p className="mt-1 text-xs text-amber-900/80">
+          Als gewerblicher Verkäufer bist du verpflichtet, Name, ladungsfähige Anschrift und E-Mail-Adresse anzugeben.
+        </p>
+        <textarea
+          id="shop-imprint"
+          value={shopImprint}
+          onChange={(event) => setShopImprint(event.target.value)}
+          maxLength={2000}
+          rows={5}
+          placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
+          className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
+        />
+        <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
+      </div>
 
       <div className="mt-6 flex items-center gap-2">
         {STEP_LABELS.map((label, i) => (

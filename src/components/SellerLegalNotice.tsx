@@ -19,13 +19,13 @@ export function SellerLegalNotice({ imprint }: { imprint: string | null | undefi
           className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-brand-soft hover:text-brand-ink"
         >
           <FileText className="h-3.5 w-3.5" />
-          Rechtliche Angaben des Verkäufers
+          Shop-Impressum &amp; Rechtliches
         </button>
       </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-3xl border-border bg-card sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-xl font-bold text-brand-ink">
-            Rechtliche Angaben des Verkäufers
+            Shop-Impressum &amp; Rechtliches
           </DialogTitle>
           <DialogDescription>
             Anbieterinformationen zu diesem Shop.

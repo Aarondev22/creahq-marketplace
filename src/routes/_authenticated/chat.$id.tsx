@@ -190,7 +190,7 @@ function ChatRoute() {
   }
 
   return (
-    <div className="page-shell py-6 sm:py-10">
+    <div className="mx-auto w-full max-w-[1680px] px-2 py-4 sm:px-4 sm:py-6 lg:px-6">
       <Link
         to="/nachrichten"
         search={{ c: undefined, offer: undefined }}
@@ -310,12 +310,12 @@ function ChatRoute() {
                 );
               }
               return (
-                <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                  <div className={`flex max-w-full items-end gap-1 ${mine ? "flex-row-reverse" : ""}`}>
-                    <div className={`max-w-[78vw] sm:max-w-[78%] rounded-2xl px-4 py-2 text-sm shadow-sm ${
+                <div key={m.id} className={`flex w-full min-w-0 ${mine ? "justify-end" : "justify-start"}`}>
+                  <div className={`flex min-w-0 max-w-[85%] items-end gap-1.5 sm:max-w-[75%] ${mine ? "flex-row-reverse" : ""}`}>
+                    <div className={`min-w-0 rounded-2xl px-4 py-2 text-sm shadow-sm [word-break:break-word] ${
                       mine ? "rounded-br-md bg-brand text-primary-foreground" : "rounded-bl-md bg-surface text-brand-ink"
                     }`}>
-                      <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                      <p className="whitespace-pre-wrap">{m.body}</p>
                       <p className={`mt-1 text-[10px] ${mine ? "opacity-75" : "text-muted-foreground"}`}>
                         {timeShort(m.created_at)}
                       </p>

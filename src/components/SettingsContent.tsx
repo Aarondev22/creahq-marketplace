@@ -20,6 +20,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
   const [userId, setUserId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [handle, setHandle] = useState("");
+  const [shopImprint, setShopImprint] = useState("");
   const [originalHandle, setOriginalHandle] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -38,12 +39,13 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
       setUserId(u.user.id);
       const { data } = await supabase
         .from("profiles")
-        .select("display_name,handle")
+        .select("display_name,handle,shop_imprint")
         .eq("id", u.user.id)
         .maybeSingle();
       setDisplayName(data?.display_name ?? "");
       setHandle(data?.handle ?? "");
       setOriginalHandle(data?.handle ?? "");
+      setShopImprint(data?.shop_imprint ?? "");
       setLoading(false);
     })();
   }, []);
@@ -153,7 +155,11 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
       }
 
       await updateProfileIdentity({
-        data: { displayName: displayName.trim(), handle: cleanHandle },
+        data: {
+          displayName: displayName.trim(),
+          handle: cleanHandle,
+          ...(section === "shop" ? { shopImprint } : {}),
+        },
       });
 
       await supabase.auth.updateUser({ data: { display_name: displayName.trim() } });
@@ -238,6 +244,26 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
               </p>
             )}
           </div>
+
+          {section === "shop" && (
+            <div>
+              <label htmlFor="shop_imprint" className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Shop-Impressum &amp; Rechtliche Angaben (gem. § 5 DDG)
+              </label>
+              <textarea
+                id="shop_imprint"
+                value={shopImprint}
+                onChange={(event) => setShopImprint(event.target.value)}
+                rows={4}
+                maxLength={2000}
+                placeholder="Vollständiger Name oder Firmenname, ladungsfähige Anschrift und E-Mail-Adresse"
+                className="w-full rounded-2xl border border-border bg-background p-3 text-sm focus:border-brand focus:outline-none"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Wird auf deiner Shop-Seite und unter deinen Produkten für Käufer verlinkt.
+              </p>
+            </div>
+          )}
 
           {suggestions.length > 0 && (
             <div>

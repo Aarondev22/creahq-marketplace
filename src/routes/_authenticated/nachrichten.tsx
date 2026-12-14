@@ -61,6 +61,15 @@ function MessagesPage() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const active = useMemo(() => convs.find((x) => x.id === c) ?? null, [convs, c]);
+  const firstOfferMessage = useMemo(() => {
+    const first = new Map<string, string>();
+    for (const message of messages) {
+      if (message.offer_id && !first.has(message.offer_id)) {
+        first.set(message.offer_id, message.id);
+      }
+    }
+    return first;
+  }, [messages]);
   const visibleConvs = useMemo(
     () => convs.filter((conversation) => conversation.last_message_preview !== null || conversation.id === c),
     [convs, c],
@@ -237,7 +246,7 @@ function MessagesPage() {
   }
 
   return (
-    <div className="page-shell py-6 sm:py-10">
+    <div className="mx-auto w-full max-w-[1680px] px-2 py-4 sm:px-4 sm:py-6 lg:px-6">
       <h1 className="mb-4 font-display text-3xl font-black text-brand-ink xl:text-4xl 2xl:text-5xl">Nachrichten</h1>
 
       <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_16rem] xl:grid-cols-[minmax(16rem,0.9fr)_minmax(0,2.4fr)_minmax(18rem,1fr)] xl:gap-6 2xl:gap-8">
@@ -384,6 +393,15 @@ function MessagesPage() {
               ) : (
                 messages.map((m) => {
                   const offer = m.offer_id ? offers.find((item) => item.id === m.offer_id) : undefined;
+                  if (m.offer_id && firstOfferMessage.get(m.offer_id) !== m.id) {
+                    return (
+                      <div key={m.id} className="my-1 flex justify-center">
+                        <span className="rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-muted-foreground">
+                          {m.body} · {timeShort(m.created_at)}
+                        </span>
+                      </div>
+                    );
+                  }
                   if (m.offer_id && !offer) {
                     return (
                       <div key={m.id} className="flex justify-center">
@@ -418,12 +436,12 @@ function MessagesPage() {
                   }
                   const mine = m.sender_id === myId;
                   return (
-                    <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                      <div className={`flex max-w-full items-end gap-1 ${mine ? "flex-row-reverse" : ""}`}>
-                        <div className={`max-w-[78vw] sm:max-w-[78%] rounded-2xl px-4 py-2 text-sm shadow-sm xl:px-5 xl:py-3 xl:text-base ${
+                    <div key={m.id} className={`flex w-full min-w-0 ${mine ? "justify-end" : "justify-start"}`}>
+                      <div className={`flex min-w-0 max-w-[85%] items-end gap-1.5 sm:max-w-[75%] ${mine ? "flex-row-reverse" : ""}`}>
+                        <div className={`min-w-0 rounded-2xl px-4 py-2 text-sm shadow-sm [word-break:break-word] xl:px-5 xl:py-3 xl:text-base ${
                           mine ? "rounded-br-md bg-brand text-primary-foreground" : "rounded-bl-md bg-surface text-brand-ink"
                         }`}>
-                          <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                          <p className="whitespace-pre-wrap">{m.body}</p>
                           <p className={`mt-1 text-[10px] ${mine ? "opacity-75" : "text-muted-foreground"}`}>
                             {timeShort(m.created_at)}
                           </p>
