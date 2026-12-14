@@ -17,6 +17,8 @@ import {
   MessageSquare,
   Clock3,
   Trash2,
+  ShoppingBag,
+  Send,
 } from "lucide-react";
 import {
   listReports,
@@ -42,6 +44,9 @@ import {
   type AdminContactMessage,
   listArchivedConversations,
   type AdminArchivedConversation,
+  listEscalatedDisputes,
+  replyToOrderDispute,
+  type AdminEscalatedDispute,
   listRedeemCodes,
   createRedeemCode,
   deleteRedeemCode,
@@ -50,7 +55,7 @@ import {
 } from "@/lib/admin.functions";
 import { reportReasonLabel } from "@/lib/reports";
 
-type Tab = "reports" | "queue" | "products" | "users" | "contact" | "archive" | "codes" | "ai";
+type Tab = "reports" | "queue" | "products" | "users" | "contact" | "archive" | "disputes" | "codes" | "ai";
 const POS_KEY = "creahq.adminPanel.pos";
 
 export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -65,6 +70,9 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [contactMessages, setContactMessages] = useState<AdminContactMessage[]>([]);
   const [contactReplyConversations, setContactReplyConversations] = useState<Record<string, string>>({});
   const [archivedConversations, setArchivedConversations] = useState<AdminArchivedConversation[]>([]);
+  const [escalatedDisputes, setEscalatedDisputes] = useState<AdminEscalatedDispute[]>([]);
+  const [disputeDrafts, setDisputeDrafts] = useState<Record<string, string>>({});
+  const [replyingToDispute, setReplyingToDispute] = useState<string | null>(null);
   const [pq, setPq] = useState("");
   const [pf, setPf] = useState("all");
   const [loading, setLoading] = useState(false);
@@ -89,6 +97,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const getAll = useServerFn(listAllListings);
   const getContactMessages = useServerFn(listContactMessages);
   const getArchivedConversations = useServerFn(listArchivedConversations);
+  const getEscalatedDisputes = useServerFn(listEscalatedDisputes);
+  const sendDisputeReply = useServerFn(replyToOrderDispute);
   const markContactHandled = useServerFn(markContactMessageHandled);
   const prepareReply = useServerFn(prepareContactReply);
   const doStatus = useServerFn(setListingStatus);
@@ -126,6 +136,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
       else if (tab === "contact") setContactMessages(await getContactMessages());
       else if (tab === "archive") setArchivedConversations(await getArchivedConversations());
+      else if (tab === "disputes") setEscalatedDisputes(await getEscalatedDisputes());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Laden fehlgeschlagen");
     } finally {
@@ -141,6 +152,22 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       setContactReplyConversations((current) => ({ ...current, [message.id]: conversationId }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Antwort-Chat konnte nicht geöffnet werden.");
+    }
+  }
+
+  async function replyToDispute(dispute: AdminEscalatedDispute) {
+    const body = disputeDrafts[dispute.id]?.trim();
+    if (!body || replyingToDispute) return;
+    setReplyingToDispute(dispute.id);
+    try {
+      await sendDisputeReply({ data: { disputeId: dispute.id, body } });
+      setDisputeDrafts((current) => ({ ...current, [dispute.id]: "" }));
+      setEscalatedDisputes(await getEscalatedDisputes());
+      toast.success("Antwort wurde im Bestell-Chat gesendet.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Antwort konnte nicht gesendet werden.");
+    } finally {
+      setReplyingToDispute(null);
     }
   }
 
@@ -209,6 +236,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ["ai", "KI-Konsole", <Bot key="i" className="h-4 w-4" />],
           ["contact", "Kontakt", <MessageSquare key="m" className="h-4 w-4" />],
           ["archive", "Chat-Papierkorb", <Trash2 key="r" className="h-4 w-4" />],
+          ["disputes", "Bestellfälle", <ShoppingBag key="o" className="h-4 w-4" />],
         ] as [Tab, string, React.ReactNode][]).map(([key, label, icon]) => (
           <button
             key={key}
@@ -283,6 +311,63 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       />
                     )}
                   </div>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : tab === "disputes" ? (
+          escalatedDisputes.length === 0 ? (
+            <Empty text="Keine eskalierten Bestellfälle." />
+          ) : (
+            <ul className="space-y-3">
+              {escalatedDisputes.map((dispute) => (
+                <li key={dispute.id} className="rounded-2xl border border-border p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-brand-ink">
+                        Bestellung #{dispute.order_id.slice(0, 8)} · {dispute.buyer_name} / {dispute.seller_name}
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">{dispute.reason}</p>
+                    </div>
+                    <time className="shrink-0 text-[10px] text-muted-foreground">
+                      {new Date(dispute.created_at).toLocaleDateString("de-DE")}
+                    </time>
+                  </div>
+                  <ol className="mt-3 max-h-56 space-y-2 overflow-y-auto rounded-xl bg-surface p-3">
+                    {dispute.messages.map((message) => (
+                      <li key={message.id} className="rounded-lg bg-card p-2">
+                        <div className="flex justify-between gap-2 text-[10px] font-bold text-muted-foreground">
+                          <span>{message.sender_name}</span>
+                          <time>{new Date(message.created_at).toLocaleString("de-DE")}</time>
+                        </div>
+                        <p className="mt-1 whitespace-pre-wrap break-words text-xs text-foreground">{message.body}</p>
+                      </li>
+                    ))}
+                  </ol>
+                  <form
+                    className="mt-3 space-y-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void replyToDispute(dispute);
+                    }}
+                  >
+                    <textarea
+                      value={disputeDrafts[dispute.id] ?? ""}
+                      onChange={(event) => setDisputeDrafts((current) => ({ ...current, [dispute.id]: event.target.value }))}
+                      maxLength={4000}
+                      rows={3}
+                      placeholder="Antwort an Käufer und Verkäufer"
+                      className="w-full rounded-xl border border-border bg-background p-3 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      disabled={replyingToDispute === dispute.id || !disputeDrafts[dispute.id]?.trim()}
+                      className="inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      {replyingToDispute === dispute.id ? "Sende …" : "Im Chat antworten"}
+                    </button>
+                  </form>
                 </li>
               ))}
             </ul>

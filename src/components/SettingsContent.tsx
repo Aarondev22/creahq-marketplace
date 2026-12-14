@@ -35,21 +35,38 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
 
   useEffect(() => {
     (async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) { setLoading(false); return; }
-      setUserId(u.user.id);
-      const { data } = await supabase
-        .from("profiles")
-        .select("display_name,handle,shop_imprint")
-        .eq("id", u.user.id)
-        .maybeSingle();
-      setDisplayName(data?.display_name ?? "");
-      setHandle(data?.handle ?? "");
-      setOriginalHandle(data?.handle ?? "");
-      setShopImprint(data?.shop_imprint ?? "");
-      setLoading(false);
+      try {
+        const { data: u } = await supabase.auth.getUser();
+        if (!u.user) return;
+        setUserId(u.user.id);
+        const { data, error: profileError } = await supabase
+          .from("profiles")
+          .select("display_name,handle")
+          .eq("id", u.user.id)
+          .maybeSingle();
+        if (profileError) throw profileError;
+        setDisplayName(data?.display_name ?? "");
+        setHandle(data?.handle ?? "");
+        setOriginalHandle(data?.handle ?? "");
+        if (section === "shop") {
+          const { data: imprint, error: imprintError } = await supabase
+            .from("profiles")
+            .select("shop_imprint")
+            .eq("id", u.user.id)
+            .maybeSingle();
+          if (imprintError && imprintError.code !== "42703") {
+            console.warn("Shop imprint could not be loaded.", imprintError);
+          }
+          setShopImprint(imprint?.shop_imprint ?? "");
+        }
+      } catch (loadError) {
+        console.warn("Profile settings could not be loaded.", loadError);
+        setError("Deine Shop-Einstellungen konnten nicht geladen werden.");
+      } finally {
+        setLoading(false);
+      }
     })();
-  }, []);
+  }, [section]);
 
   const checkHandle = useCallback(
     async (value: string) => {

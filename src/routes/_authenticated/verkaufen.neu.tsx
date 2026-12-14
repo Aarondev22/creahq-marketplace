@@ -82,6 +82,7 @@ function NewListingPage() {
   });
   const [sellerStatus, setSellerStatus] = useState<Awaited<ReturnType<typeof fetchSellerStatus>> | null>(null);
   const [shopImprint, setShopImprint] = useState("");
+  const [savingImprint, setSavingImprint] = useState(false);
   const listingLimitReached = !editId && !!sellerStatus && sellerStatus.activeListings >= sellerStatus.listingLimit;
   const [sellerStatusError, setSellerStatusError] = useState(false);
   const [resending, setResending] = useState(false);
@@ -197,6 +198,28 @@ function NewListingPage() {
     const arr = [...data.files];
     [arr[i], arr[j]] = [arr[j], arr[i]];
     update("files", arr);
+  }
+
+  async function saveShopImprint() {
+    if (savingImprint || !shopImprint.trim()) return;
+    setSavingImprint(true);
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("Bitte melde dich erneut an.");
+      const { error } = await supabase
+        .from("profiles")
+        .update({ shop_imprint: shopImprint.trim() })
+        .eq("id", auth.user.id);
+      if (error?.code === "42703") {
+        throw new Error("Die Datenbankspalte für das Shop-Impressum fehlt. Bitte aktualisiere die Datenbank.");
+      }
+      if (error) throw new Error("Das Shop-Impressum konnte nicht gespeichert werden.");
+      toast.success("Shop-Impressum gespeichert.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Das Shop-Impressum konnte nicht gespeichert werden.");
+    } finally {
+      setSavingImprint(false);
+    }
   }
 
   async function submit() {
@@ -360,6 +383,14 @@ function NewListingPage() {
           className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
         />
         <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
+        <button
+          type="button"
+          onClick={() => void saveShopImprint()}
+          disabled={savingImprint || !shopImprint.trim()}
+          className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
+        </button>
       </div>
 
       <div className="mt-6 flex items-center gap-2">

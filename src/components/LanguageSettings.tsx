@@ -22,7 +22,7 @@ export function LanguageSettings() {
     </div>
     {mode === "list" ? <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">{supportedLanguages.map(({ code, label }) => <Button key={code} variant="outline" className="min-h-11 justify-between" aria-pressed={current === code} onClick={() => pick(code, label)}>{label}{current === code && <Check />}</Button>)}</div>
-      <p className="text-sm text-muted-foreground">{t("Beim ersten Besuch richten wir uns nach der bevorzugten Sprache deines Browsers. Deine manuelle Auswahl bleibt gespeichert. Die Übersetzung der Oberfläche ist noch nicht vollständig verfügbar.")}</p>
+      <p className="text-sm text-muted-foreground">{t("Beim ersten Besuch richten wir uns nach der bevorzugten Sprache deines Browsers. Deine manuelle Auswahl bleibt gespeichert. Viele Texte werden noch auf Deutsch angezeigt, weil die Übersetzungen der Oberfläche noch unvollständig sind.")}</p>
     </div> : <FlagLangDoodle onClose={() => setMode("list")} />}
   </div>;
 }

@@ -53,6 +53,135 @@ export type AdminContactMessage = {
   conversation_id: string | null;
 };
 
+export type AdminEscalatedDispute = {
+  id: string;
+  order_id: string;
+  seller_id: string;
+  conversation_id: string;
+  reason: string;
+  created_at: string;
+  buyer_name: string;
+  seller_name: string;
+  messages: { id: string; sender_name: string; body: string; created_at: string }[];
+};
+
+export const listEscalatedDisputes = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AdminEscalatedDispute[]> => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: disputes, error } = await supabaseAdmin
+      .from("disputes")
+      .select("id,order_id,opened_by,seller_id,conversation_id,reason,created_at")
+      .eq("status", "investigating")
+      .not("conversation_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) throw new Error("Eskalierte Bestellfälle konnten nicht geladen werden.");
+    if (!disputes?.length) return [];
+
+    const conversations = disputes.flatMap((dispute) =>
+      dispute.conversation_id ? [dispute.conversation_id] : [],
+    );
+    const { data: messages, error: messagesError } = await supabaseAdmin
+      .from("messages")
+      .select("id,conversation_id,sender_id,body,created_at")
+      .in("conversation_id", conversations)
+      .order("created_at", { ascending: true })
+      .limit(2000);
+    if (messagesError) throw new Error("Der Bestell-Chat konnte nicht geladen werden.");
+
+    const userIds = [...new Set([
+      ...disputes.flatMap((dispute) => [dispute.opened_by, dispute.seller_id ?? ""]),
+      ...(messages ?? []).map((message) => message.sender_id),
+    ].filter(Boolean))];
+    const { data: profiles, error: profilesError } = await supabaseAdmin
+      .from("profiles")
+      .select("id,display_name,handle")
+      .in("id", userIds);
+    if (profilesError) throw new Error("Die Beteiligten konnten nicht geladen werden.");
+    const names = new Map((profiles ?? []).map((profile) => [
+      profile.id,
+      profile.display_name || (profile.handle ? `@${profile.handle}` : "Nutzer:in"),
+    ]));
+    const byConversation = new Map<string, AdminEscalatedDispute["messages"]>();
+    for (const message of messages ?? []) {
+      const current = byConversation.get(message.conversation_id) ?? [];
+      current.push({
+        id: message.id,
+        sender_name: names.get(message.sender_id) ?? "Nutzer:in",
+        body: message.body,
+        created_at: message.created_at,
+      });
+      byConversation.set(message.conversation_id, current);
+    }
+
+    return disputes.flatMap((dispute) => {
+      if (!dispute.seller_id || !dispute.conversation_id) return [];
+      return [{
+        id: dispute.id,
+        order_id: dispute.order_id,
+        seller_id: dispute.seller_id,
+        conversation_id: dispute.conversation_id,
+        reason: dispute.reason,
+        created_at: dispute.created_at,
+        buyer_name: names.get(dispute.opened_by) ?? "Nutzer:in",
+        seller_name: names.get(dispute.seller_id) ?? "Nutzer:in",
+        messages: byConversation.get(dispute.conversation_id) ?? [],
+      }];
+    });
+  });
+
+export const replyToOrderDispute = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { disputeId: string; body: string }) => {
+    const disputeId = String(input?.disputeId ?? "");
+    const body = String(input?.body ?? "").trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(disputeId)) {
+      throw new Error("Ungültiger Bestellfall.");
+    }
+    if (!body || body.length > 4000) throw new Error("Die Antwort muss zwischen 1 und 4.000 Zeichen enthalten.");
+    return { disputeId, body };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: dispute, error: disputeError } = await supabaseAdmin
+      .from("disputes")
+      .select("conversation_id,opened_by,seller_id")
+      .eq("id", data.disputeId)
+      .eq("status", "investigating")
+      .maybeSingle();
+    if (disputeError || !dispute?.conversation_id) throw new Error("Der eskalierte Bestellfall ist nicht mehr offen.");
+
+    const { error: messageError } = await supabaseAdmin.from("messages").insert({
+      conversation_id: dispute.conversation_id,
+      sender_id: (context as Ctx).userId,
+      body: data.body,
+    });
+    if (messageError) throw new Error("Die Antwort konnte nicht gespeichert werden.");
+    const { error: conversationError } = await supabaseAdmin
+      .from("conversations")
+      .update({ last_message_at: new Date().toISOString() })
+      .eq("id", dispute.conversation_id);
+    if (conversationError) throw new Error("Die Antwort wurde gespeichert, aber der Chat-Zeitstempel konnte nicht aktualisiert werden.");
+
+    const recipients = [...new Set([dispute.opened_by, dispute.seller_id].filter((id): id is string => !!id && id !== (context as Ctx).userId))];
+    if (recipients.length) {
+      const { error: notificationError } = await supabaseAdmin.from("notifications").insert(
+        recipients.map((userId) => ({
+          user_id: userId,
+          category: "message",
+          title: "Antwort von CreaHQ",
+          body: "CreaHQ hat auf einen Bestellfall geantwortet.",
+          link: `/nachrichten?c=${encodeURIComponent(dispute.conversation_id!)}`,
+        })),
+      );
+      if (notificationError) console.warn("Order dispute reply notifications could not be created.", notificationError);
+    }
+    return { ok: true };
+  });
+
 export const listContactMessages = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<AdminContactMessage[]> => {

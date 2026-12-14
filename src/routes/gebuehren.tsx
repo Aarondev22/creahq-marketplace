@@ -60,7 +60,6 @@ function FeesPage() {
           >
             Pro
           </button>
-          <span className="rounded-full border border-border px-4 py-2 text-sm font-bold text-brand-ink">Digital</span>
         </div>
         <label className="mt-5 block text-sm font-semibold text-brand-ink">
           Verkäufe diesen Monat: <span className="text-brand">{sales}</span>
@@ -75,7 +74,7 @@ function FeesPage() {
         </div>
       </div>
 
-      <h2>Beispielstaffeln für digitale Produkte</h2>
+      <h2>Beispielstaffeln</h2>
       <ul>
         <li>Free: 0–24 Verkäufe 15 %, 25–49 14 %, 50–74 13 %, 75–99 12 %, 100–124 11 %, ab 125 10 % plus 0,40 €.</li>
         <li>Pro: 0–24 Verkäufe 10 %, 25–49 9 %, 50–74 8 %, 75–99 7 %, 100–124 6 %, ab 125 5 % plus 0,30 €.</li>
