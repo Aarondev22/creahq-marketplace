@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   X,
@@ -15,6 +16,7 @@ import {
   LockKeyhole,
   MessageSquare,
   Clock3,
+  Trash2,
 } from "lucide-react";
 import {
   listReports,
@@ -36,7 +38,10 @@ import {
   type AdminUser,
   listContactMessages,
   markContactMessageHandled,
+  prepareContactReply,
   type AdminContactMessage,
+  listArchivedConversations,
+  type AdminArchivedConversation,
   listRedeemCodes,
   createRedeemCode,
   deleteRedeemCode,
@@ -45,7 +50,7 @@ import {
 } from "@/lib/admin.functions";
 import { reportReasonLabel } from "@/lib/reports";
 
-type Tab = "reports" | "queue" | "products" | "users" | "contact" | "codes" | "ai";
+type Tab = "reports" | "queue" | "products" | "users" | "contact" | "archive" | "codes" | "ai";
 const POS_KEY = "creahq.adminPanel.pos";
 
 export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -58,6 +63,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [submittedQ, setSubmittedQ] = useState("");
   const [products, setProducts] = useState<AdminListingFull[]>([]);
   const [contactMessages, setContactMessages] = useState<AdminContactMessage[]>([]);
+  const [contactReplyConversations, setContactReplyConversations] = useState<Record<string, string>>({});
+  const [archivedConversations, setArchivedConversations] = useState<AdminArchivedConversation[]>([]);
   const [pq, setPq] = useState("");
   const [pf, setPf] = useState("all");
   const [loading, setLoading] = useState(false);
@@ -81,7 +88,9 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const doClearPause = useServerFn(clearUserPause);
   const getAll = useServerFn(listAllListings);
   const getContactMessages = useServerFn(listContactMessages);
+  const getArchivedConversations = useServerFn(listArchivedConversations);
   const markContactHandled = useServerFn(markContactMessageHandled);
+  const prepareReply = useServerFn(prepareContactReply);
   const doStatus = useServerFn(setListingStatus);
   const doDeleteListing = useServerFn(deleteListingAdmin);
 
@@ -116,6 +125,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       else if (tab === "products") setProducts(await getAll({ data: { q: dpq, filter: pf } }));
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
       else if (tab === "contact") setContactMessages(await getContactMessages());
+      else if (tab === "archive") setArchivedConversations(await getArchivedConversations());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Laden fehlgeschlagen");
     } finally {
@@ -124,6 +134,15 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, dpq, pf, submittedQ, reportState]);
+
+  async function openContactReply(message: AdminContactMessage) {
+    try {
+      const { conversationId } = await prepareReply({ data: { contactMessageId: message.id } });
+      setContactReplyConversations((current) => ({ ...current, [message.id]: conversationId }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Antwort-Chat konnte nicht geöffnet werden.");
+    }
+  }
 
   useEffect(() => {
     if (open) void load();
@@ -189,6 +208,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ["codes", "Codes", <TicketCheck key="t" className="h-4 w-4" />],
           ["ai", "KI-Konsole", <Bot key="i" className="h-4 w-4" />],
           ["contact", "Kontakt", <MessageSquare key="m" className="h-4 w-4" />],
+          ["archive", "Chat-Papierkorb", <Trash2 key="r" className="h-4 w-4" />],
         ] as [Tab, string, React.ReactNode][]).map(([key, label, icon]) => (
           <button
             key={key}
@@ -227,6 +247,23 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                     </span>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-5 text-foreground">{message.message}</p>
+                  {message.sender_id ? (
+                    contactReplyConversations[message.id] ? (
+                    <Link
+                      to="/nachrichten"
+                      search={{ c: contactReplyConversations[message.id], offer: undefined }}
+                      className="mt-3 inline-flex min-h-10 items-center rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground hover:opacity-90"
+                    >
+                      Antwort im Chat schreiben
+                    </Link>
+                    ) : (
+                      <Action label="Im Chat antworten" onClick={() => openContactReply(message)} />
+                    )
+                  ) : (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      Gastnachricht – antworte per E-Mail.
+                    </p>
+                  )}
                   <div className="mt-3 flex items-center justify-between gap-2">
                     <time className="text-[10px] text-muted-foreground" dateTime={message.created_at}>
                       {new Date(message.created_at).toLocaleString("de-DE")}
@@ -245,6 +282,35 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                         }}
                       />
                     )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : tab === "archive" ? (
+          archivedConversations.length === 0 ? (
+            <Empty text="Der Chat-Papierkorb ist leer." />
+          ) : (
+            <ul className="space-y-2">
+              {archivedConversations.map((conversation) => (
+                <li key={conversation.id} className="rounded-2xl border border-border p-3">
+                  <p className="text-sm font-bold text-brand-ink">
+                    {conversation.buyer_name} ↔ {conversation.seller_name}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {conversation.listing_title ?? "Shop-/Profil-Chat"}
+                    {conversation.purge_after
+                      ? ` · Löschung nach Aufbewahrungsfrist: ${new Date(conversation.purge_after).toLocaleDateString("de-DE")}`
+                      : " · Aufbewahrung läuft bis zur Löschung durch beide Beteiligten"}
+                  </p>
+                  {conversation.latest_message && (
+                    <p className="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm text-foreground">
+                      {conversation.latest_message}
+                    </p>
+                  )}
+                  <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-muted-foreground">
+                    {conversation.buyer_deleted_at && <span>Von Käuferseite gelöscht: {new Date(conversation.buyer_deleted_at).toLocaleString("de-DE")}</span>}
+                    {conversation.seller_deleted_at && <span>Von Verkäuferseite gelöscht: {new Date(conversation.seller_deleted_at).toLocaleString("de-DE")}</span>}
                   </div>
                 </li>
               ))}
@@ -385,14 +451,6 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                           </div>
                         </details>
                       )}
-                      <Action
-                        label="Erledigt"
-                        onClick={async () => {
-                          await doResolve({ data: { id: r.id, status: "resolved" } });
-                          toast.success("Meldung erledigt");
-                          void load();
-                        }}
-                      />
                       <Action
                         variant="ghost"
                         label="Unschuldig (Abweisen)"

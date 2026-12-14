@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Store, Sparkles, Star, MessageCircle, Truck, Crown, BadgeCheck, Palette } from "lucide-react";
 import { motion } from "motion/react";
 import { parseTheme, parseBadges } from "@/lib/shopTheme";
@@ -11,6 +11,9 @@ import { ListingGridCard } from "@/components/ListingGridCard";
 import { ReportButton } from "@/components/ReportButton";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 import { SellerLegalNotice } from "@/components/SellerLegalNotice";
+import { useAuth } from "@/hooks/useAuth";
+import { startShopConversation } from "@/lib/chat.functions";
+import { toast } from "sonner";
 
 function Stars({ value }: { value: number }) {
   return (
@@ -28,6 +31,8 @@ function Stars({ value }: { value: number }) {
 export type ShopViewData = NonNullable<Awaited<ReturnType<typeof fetchShopByHandle>>>;
 
 export function ShopView({ data, editingContent }: { data: ShopViewData; editingContent?: ReactNode }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const handle = data.profile.handle ?? "";
   const { profile, listings, rating } = data;
   const initial = (profile.display_name ?? profile.handle ?? "?").slice(0, 1).toUpperCase();
@@ -187,16 +192,33 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
               ) : (
                 <span className="rounded-full bg-surface px-3 py-1.5 text-muted-foreground">Noch keine Bewertungen</span>
               )}
-              {listings[0] && (
-                <Link
-                  to="/listing/$id"
-                  params={{ id: listings[0].id }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-primary-foreground hover:opacity-90"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" /> Shop anschreiben
-                </Link>
+              {user?.id !== profile.id && (
+                user ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const conversationId = await startShopConversation({ data: { sellerId: profile.id } });
+                        await navigate({ to: "/nachrichten", search: { c: conversationId, offer: undefined } });
+                      } catch (error) {
+                        toast.error(error instanceof Error ? error.message : "Shop konnte nicht kontaktiert werden.");
+                      }
+                    }}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-primary-foreground hover:opacity-90"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" /> Shop anschreiben
+                  </button>
+                ) : (
+                  <Link
+                    to="/auth"
+                    search={{ mode: "signin" }}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-primary-foreground hover:opacity-90"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" /> Shop anschreiben
+                  </Link>
+                )
               )}
-              <ReportButton targetType="shop" targetId={profile.id} label="Shop melden" className="!min-h-9 !px-3 !text-xs" />
+              {user?.id !== profile.id && <ReportButton targetType="shop" targetId={profile.id} label="Shop melden" className="!min-h-9 !px-3 !text-xs" />}
               <SellerLegalNotice imprint={profile.shop_imprint} />
             </div>
           </div>

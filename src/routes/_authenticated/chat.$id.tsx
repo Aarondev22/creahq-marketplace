@@ -229,7 +229,7 @@ function ChatRoute() {
                 {conv.listing_title ?? "Produkt"}
               </Link>
             ) : (
-              <div className="text-xs text-muted-foreground">Allgemeiner Chat</div>
+              <div className="text-xs text-muted-foreground">Shop-/Profil-Chat</div>
             )}
           </div>
           {conv && (
