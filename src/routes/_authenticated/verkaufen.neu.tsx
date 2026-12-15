@@ -83,6 +83,8 @@ function NewListingPage() {
   const [sellerStatus, setSellerStatus] = useState<Awaited<ReturnType<typeof fetchSellerStatus>> | null>(null);
   const [shopImprint, setShopImprint] = useState("");
   const [savingImprint, setSavingImprint] = useState(false);
+  const [imprintSaved, setImprintSaved] = useState(false);
+  const [editingImprint, setEditingImprint] = useState(false);
   const listingLimitReached = !editId && !!sellerStatus && sellerStatus.activeListings >= sellerStatus.listingLimit;
   const [sellerStatusError, setSellerStatusError] = useState(false);
   const [resending, setResending] = useState(false);
@@ -95,6 +97,7 @@ function NewListingPage() {
       .then((status) => {
         setSellerStatus(status);
         setShopImprint(status.shopImprint);
+        setImprintSaved(!!status.shopImprint.trim());
       })
       .catch((error: unknown) => {
         setSellerStatusError(true);
@@ -214,6 +217,8 @@ function NewListingPage() {
         throw new Error("Die Datenbankspalte für das Shop-Impressum fehlt. Bitte aktualisiere die Datenbank.");
       }
       if (error) throw new Error("Das Shop-Impressum konnte nicht gespeichert werden.");
+      setImprintSaved(true);
+      setEditingImprint(false);
       toast.success("Shop-Impressum gespeichert.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Das Shop-Impressum konnte nicht gespeichert werden.");
@@ -314,7 +319,7 @@ function NewListingPage() {
       if (result.moderation === "pending") {
         toast.warning("Dein Listing wird kurz von uns geprüft \u2014 danach ist es öffentlich sichtbar.");
       } else {
-        toast.success("Veröffentlicht!");
+        toast.success(editId ? "Änderungen gespeichert." : "Dein Produkt ist jetzt live auf CreaHQ!");
       }
       navigate({ to: "/dashboard", search: { tab: "listings" } });
     } catch (err) {
@@ -359,39 +364,50 @@ function NewListingPage() {
           )}
         </p>
       )}
-      <div className="mt-4 rounded-2xl border border-amber-300/80 bg-amber-50/80 p-4 text-amber-950">
-        <div className="flex items-center justify-between gap-2">
-          <label htmlFor="shop-imprint" className="block text-sm font-bold">
-            Rechtliche Angaben des Shops (Impressum gem. § 5 DDG)
-          </label>
-          {!shopImprint.trim() && (
-            <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-900">
-              Pflichtfeld
-            </span>
-          )}
+      {imprintSaved && !editingImprint ? (
+        <div className="mt-4 flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
+          <Check className="h-4 w-4 text-emerald-600" />
+          <span>Shop-Impressum hinterlegt</span>
+          <button type="button" onClick={() => setEditingImprint(true)} className="font-semibold text-brand underline underline-offset-2">Bearbeiten</button>
         </div>
-        <p className="mt-1 text-xs text-amber-900/80">
-          Als gewerblicher Verkäufer bist du verpflichtet, Name, ladungsfähige Anschrift und E-Mail-Adresse anzugeben.
-        </p>
-        <textarea
-          id="shop-imprint"
-          value={shopImprint}
-          onChange={(event) => setShopImprint(event.target.value)}
-          maxLength={2000}
-          rows={5}
-          placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
-          className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
-        />
-        <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
-        <button
-          type="button"
-          onClick={() => void saveShopImprint()}
-          disabled={savingImprint || !shopImprint.trim()}
-          className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
-        </button>
-      </div>
+      ) : (
+        <div className="mt-4 rounded-2xl border border-amber-300/80 bg-amber-50/80 p-4 text-amber-950">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="shop-imprint" className="block text-sm font-bold">
+              Rechtliche Angaben des Shops (Impressum gem. § 5 DDG)
+            </label>
+            {!shopImprint.trim() && (
+              <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                Pflichtfeld
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-amber-900/80">
+            Als gewerblicher Verkäufer bist du verpflichtet, Name, ladungsfähige Anschrift und E-Mail-Adresse anzugeben.
+          </p>
+          <textarea
+            id="shop-imprint"
+            value={shopImprint}
+            onChange={(event) => {
+              setShopImprint(event.target.value);
+              setImprintSaved(false);
+            }}
+            maxLength={2000}
+            rows={5}
+            placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
+            className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
+          />
+          <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
+          <button
+            type="button"
+            onClick={() => void saveShopImprint()}
+            disabled={savingImprint || !shopImprint.trim()}
+            className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
+          </button>
+        </div>
+      )}
 
       <div className="mt-6 flex items-center gap-2">
         {STEP_LABELS.map((label, i) => (

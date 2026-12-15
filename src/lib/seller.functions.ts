@@ -344,7 +344,7 @@ export const createListing = createServerFn({ method: "POST" })
         moderation_status,
         moderation_note: null,
       })
-      .select("id")
+      .select("id,status,moderation_status")
       .single();
 
     if (error) {
@@ -361,7 +361,12 @@ export const createListing = createServerFn({ method: "POST" })
       .upsert({ user_id: userId, role: "seller" }, { onConflict: "user_id,role", ignoreDuplicates: true });
     if (roleError) throw new Error("Produkt erstellt, aber die Verkäuferrolle konnte nicht gespeichert werden.");
 
-    return { id: row.id, moderation: moderation_status, note: null };
+    const publishReady = row.status === "published" && row.moderation_status === "approved";
+    return {
+      id: row.id,
+      moderation: publishReady ? "approved" : "pending",
+      note: publishReady ? null : "Das Produkt ist noch nicht veröffentlicht.",
+    };
   });
 
 export const setSellerListingStatus = createServerFn({ method: "POST" })

@@ -25,6 +25,8 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingImprint, setSavingImprint] = useState(false);
+  const [imprintSaved, setImprintSaved] = useState(false);
+  const [editingImprint, setEditingImprint] = useState(false);
   const [error, setError] = useState("");
   const [handleStatus, setHandleStatus] = useState<"idle" | "checking" | "free" | "taken" | "invalid" | "reserved">("idle");
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -57,7 +59,9 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
           if (imprintError && imprintError.code !== "42703") {
             console.warn("Shop imprint could not be loaded.", imprintError);
           }
-          setShopImprint(imprint?.shop_imprint ?? "");
+          const currentImprint = imprint?.shop_imprint ?? "";
+          setShopImprint(currentImprint);
+          setImprintSaved(!!currentImprint.trim());
         }
       } catch (loadError) {
         console.warn("Profile settings could not be loaded.", loadError);
@@ -220,6 +224,8 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
         throw new Error("Das Shop-Impressum konnte nicht gespeichert werden.");
       }
       await qc.invalidateQueries({ queryKey: ["profile"] });
+      setImprintSaved(true);
+      setEditingImprint(false);
       toast.success("Shop-Impressum gespeichert.");
     } catch (saveError) {
       const message = saveError instanceof Error ? saveError.message : "Das Shop-Impressum konnte nicht gespeichert werden.";
@@ -293,34 +299,6 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
             )}
           </div>
 
-          {section === "shop" && (
-            <div>
-              <label htmlFor="shop_imprint" className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                Shop-Impressum &amp; Rechtliche Angaben (gem. § 5 DDG)
-              </label>
-              <textarea
-                id="shop_imprint"
-                value={shopImprint}
-                onChange={(event) => setShopImprint(event.target.value)}
-                rows={4}
-                maxLength={2000}
-                placeholder="Vollständiger Name oder Firmenname, ladungsfähige Anschrift und E-Mail-Adresse"
-                className="w-full rounded-2xl border border-border bg-background p-3 text-sm focus:border-brand focus:outline-none"
-              />
-              <p className="mt-1 text-xs text-muted-foreground">
-                Wird auf deiner Shop-Seite und unter deinen Produkten für Käufer verlinkt.
-              </p>
-              <Button
-                type="button"
-                onClick={() => void saveShopImprint()}
-                disabled={savingImprint || shopImprint.length > 2000}
-                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-60"
-              >
-                <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
-              </Button>
-            </div>
-          )}
-
           {suggestions.length > 0 && (
             <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
@@ -338,6 +316,47 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
                   </Button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {section === "shop" && (
+            <div>
+              {imprintSaved && !editingImprint ? (
+                <div className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
+                  <Check className="h-4 w-4 text-emerald-600" />
+                  <span>Shop-Impressum hinterlegt</span>
+                  <button type="button" onClick={() => setEditingImprint(true)} className="font-semibold text-brand underline underline-offset-2">Bearbeiten</button>
+                </div>
+              ) : (
+                <>
+                  <label htmlFor="shop_imprint" className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                    Shop-Impressum &amp; Rechtliche Angaben (gem. § 5 DDG)
+                  </label>
+                  <textarea
+                    id="shop_imprint"
+                    value={shopImprint}
+                    onChange={(event) => {
+                      setShopImprint(event.target.value);
+                      setImprintSaved(false);
+                    }}
+                    rows={4}
+                    maxLength={2000}
+                    placeholder="Vollständiger Name oder Firmenname, ladungsfähige Anschrift und E-Mail-Adresse"
+                    className="w-full rounded-2xl border border-border bg-background p-3 text-sm focus:border-brand focus:outline-none"
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Wird auf deiner Shop-Seite und unter deinen Produkten für Käufer verlinkt.
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={() => void saveShopImprint()}
+                    disabled={savingImprint || shopImprint.length > 2000}
+                    className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-60"
+                  >
+                    <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
+                  </Button>
+                </>
+              )}
             </div>
           )}
 
