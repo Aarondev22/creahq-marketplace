@@ -1,4 +1,4 @@
-export type HeroSlideType = "product" | "patch_note" | "promo";
+export type HeroSlideType = "product" | "shop" | "patch_note" | "promo" | "deco" | "video";
 
 export type HeroSlide = {
   id: string;
@@ -7,6 +7,7 @@ export type HeroSlide = {
   title: string;
   teaser: string;
   imageUrl: string;
+  videoUrl: string;
   ctaLabel: string;
   href: string;
   active: boolean;
@@ -14,11 +15,14 @@ export type HeroSlide = {
 
 export const HERO_SLIDE_TYPES: { value: HeroSlideType; label: string }[] = [
   { value: "product", label: "Produkt-Empfehlung" },
+  { value: "shop", label: "Shop im Rampenlicht" },
   { value: "patch_note", label: "Patch-Note / Update" },
-  { value: "promo", label: "Pro-Werbung" },
+  { value: "promo", label: "Werbung / Aktion" },
+  { value: "deco", label: "Deko-Bild" },
+  { value: "video", label: "Video-Slide" },
 ];
 
-export const HERO_SLIDE_LIMITS = { slides: 12, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 500 } as const;
+export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 500 } as const;
 
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   {
@@ -28,6 +32,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     title: "CreaHQ Pro & Shop-Studio sind live",
     teaser: "Eigenes Shop-Design, Spotlight-Platzierung und neue Verkaufs-Statistiken für deinen Creator-Shop.",
     imageUrl: "/hero/slide-pro.png",
+    videoUrl: "",
     ctaLabel: "Update lesen",
     href: "/pro",
     active: true,
@@ -39,6 +44,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     title: "Digitale Creator-Assets",
     teaser: "Presets, Vorlagen, 3D-Druckdateien und Audio von echten Creatorn — sofort downloadbar.",
     imageUrl: "/hero/slide-assets.png",
+    videoUrl: "",
     ctaLabel: "Jetzt ansehen",
     href: "/browse",
     active: true,
@@ -50,6 +56,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     title: "Instant Downloads, echte Menschen",
     teaser: "Stöbere durch alle Kategorien und unterstütze Creator direkt mit jedem Kauf.",
     imageUrl: "/hero/slide-community.png",
+    videoUrl: "",
     ctaLabel: "Kategorien entdecken",
     href: "/kategorien",
     active: true,
@@ -88,6 +95,7 @@ export function sanitizeHeroSlide(input: unknown, index: number): HeroSlide | nu
     title,
     teaser: clean(raw.teaser, HERO_SLIDE_LIMITS.teaser),
     imageUrl: safeSlideUrl(raw.imageUrl),
+    videoUrl: type === "video" ? safeSlideUrl(raw.videoUrl) : "",
     ctaLabel: clean(raw.ctaLabel, HERO_SLIDE_LIMITS.ctaLabel) || "Ansehen",
     href,
     active: raw.active !== false,

@@ -16,10 +16,10 @@ import {
   LockKeyhole,
   MessageSquare,
   Clock3,
-  Trash2,
   ShoppingBag,
   Send,
   LayoutList,
+  Mail,
 } from "lucide-react";
 import {
   listReports,
@@ -43,8 +43,6 @@ import {
   markContactMessageHandled,
   prepareContactReply,
   type AdminContactMessage,
-  listArchivedConversations,
-  type AdminArchivedConversation,
   listEscalatedDisputes,
   replyToOrderDispute,
   type AdminEscalatedDispute,
@@ -57,9 +55,11 @@ import {
 import { reportReasonLabel } from "@/lib/reports";
 import { ShowcaseTab } from "@/components/admin/ShowcaseTab";
 import { AiAutopilotSettings } from "@/components/admin/AiAutopilotSettings";
+import { BroadcastTab } from "@/components/admin/BroadcastTab";
 
-type Tab = "reports" | "queue" | "products" | "users" | "contact" | "archive" | "disputes" | "codes" | "ai" | "news";
+type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post";
 const POS_KEY = "creahq.adminPanel.pos";
+const SIZE_KEY = "creahq.adminPanel.size";
 
 export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("reports");
@@ -72,7 +72,6 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [products, setProducts] = useState<AdminListingFull[]>([]);
   const [contactMessages, setContactMessages] = useState<AdminContactMessage[]>([]);
   const [contactReplyConversations, setContactReplyConversations] = useState<Record<string, string>>({});
-  const [archivedConversations, setArchivedConversations] = useState<AdminArchivedConversation[]>([]);
   const [escalatedDisputes, setEscalatedDisputes] = useState<AdminEscalatedDispute[]>([]);
   const [disputeDrafts, setDisputeDrafts] = useState<Record<string, string>>({});
   const [replyingToDispute, setReplyingToDispute] = useState<string | null>(null);
@@ -84,7 +83,17 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   useEffect(() => { const t = setTimeout(() => setDpq(pq), 350); return () => clearTimeout(t); }, [pq]);
   useEffect(() => { const t = setTimeout(() => setSubmittedQ(q), 350); return () => clearTimeout(t); }, [q]);
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 24, y: 80 });
+  const [size, setSize] = useState<{ w: number; h: number | null }>({ w: 512, h: null });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const resize = useRef<{ startX: number; startY: number; startW: number; startH: number } | null>(null);
+
+  function panelWidth() {
+    return Math.min(size.w, window.innerWidth * 0.94);
+  }
+  function panelHeight() {
+    if (size.h === null) return Math.min(window.innerHeight * 0.88, 720);
+    return Math.min(size.h, window.innerHeight * 0.94);
+  }
 
   const getReports = useServerFn(listReports);
   const getQueue = useServerFn(listModerationQueue);
@@ -99,7 +108,6 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const doClearPause = useServerFn(clearUserPause);
   const getAll = useServerFn(listAllListings);
   const getContactMessages = useServerFn(listContactMessages);
-  const getArchivedConversations = useServerFn(listArchivedConversations);
   const getEscalatedDisputes = useServerFn(listEscalatedDisputes);
   const sendDisputeReply = useServerFn(replyToOrderDispute);
   const markContactHandled = useServerFn(markContactMessageHandled);
@@ -117,18 +125,32 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   }, []);
 
   useEffect(() => {
+    try {
+      const rawSize = localStorage.getItem(SIZE_KEY);
+      if (rawSize) {
+        const parsed = JSON.parse(rawSize) as { w?: number; h?: number | null };
+        if (typeof parsed.w === "number") setSize({ w: parsed.w, h: typeof parsed.h === "number" ? parsed.h : null });
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     function keepPanelInViewport() {
-      const width = Math.min(window.innerWidth * 0.94, 512);
+      const width = Math.min(Math.min(size.w, window.innerWidth * 0.94), window.innerWidth * 0.94);
+      const height = size.h === null ? Math.min(window.innerHeight * 0.88, 720) : Math.min(size.h, window.innerHeight * 0.94);
       setPos((current) => ({
         x: Math.max(8, Math.min(current.x, window.innerWidth - width - 8)),
-        y: Math.max(8, Math.min(current.y, window.innerHeight - Math.min(window.innerHeight * 0.88, 720) - 8)),
+        y: Math.max(8, Math.min(current.y, window.innerHeight - height - 8)),
       }));
     }
     keepPanelInViewport();
     window.addEventListener("resize", keepPanelInViewport);
     return () => window.removeEventListener("resize", keepPanelInViewport);
-  }, [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, size.w, size.h]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -138,7 +160,6 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       else if (tab === "products") setProducts(await getAll({ data: { q: dpq, filter: pf } }));
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
       else if (tab === "contact") setContactMessages(await getContactMessages());
-      else if (tab === "archive") setArchivedConversations(await getArchivedConversations());
       else if (tab === "disputes") setEscalatedDisputes(await getEscalatedDisputes());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Laden fehlgeschlagen");
@@ -183,10 +204,10 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   }
   function moveDrag(clientX: number, clientY: number) {
     if (!drag.current) return;
-    const width = Math.min(window.innerWidth * 0.94, 512);
+    const width = panelWidth();
     const next = {
       x: Math.max(8, Math.min(clientX - drag.current.dx, window.innerWidth - width - 8)),
-      y: Math.max(8, Math.min(clientY - drag.current.dy, window.innerHeight - Math.min(window.innerHeight * 0.88, 720) - 8)),
+      y: Math.max(8, Math.min(clientY - drag.current.dy, window.innerHeight - panelHeight() - 8)),
     };
     setPos(next);
   }
@@ -200,17 +221,52 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
     }
   }
 
+  function startResize(clientX: number, clientY: number) {
+    resize.current = { startX: clientX, startY: clientY, startW: panelWidth(), startH: panelHeight() };
+  }
+  function moveResize(clientX: number, clientY: number) {
+    if (!resize.current) return;
+    const r = resize.current;
+    const nextW = Math.max(320, Math.min(r.startW + (clientX - r.startX), window.innerWidth - 16));
+    const nextH = Math.max(360, Math.min(r.startH + (clientY - r.startY), window.innerHeight - 16));
+    setSize({ w: nextW, h: nextH });
+  }
+  function endResize() {
+    if (!resize.current) return;
+    resize.current = null;
+    try {
+      localStorage.setItem(SIZE_KEY, JSON.stringify(size));
+    } catch {
+      /* ignore */
+    }
+  }
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed z-[90] w-[min(94vw,32rem)] max-w-[calc(100vw-1rem)] overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
-      style={{ left: pos.x, top: pos.y }}
-      onMouseMove={(e) => moveDrag(e.clientX, e.clientY)}
-      onMouseUp={endDrag}
-      onMouseLeave={endDrag}
-      onTouchMove={(e) => moveDrag(e.touches[0].clientX, e.touches[0].clientY)}
-      onTouchEnd={endDrag}
+      className="fixed z-[90] flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
+      style={{ left: pos.x, top: pos.y, width: panelWidth(), height: panelHeight() }}
+      onMouseMove={(e) => {
+        moveDrag(e.clientX, e.clientY);
+        moveResize(e.clientX, e.clientY);
+      }}
+      onMouseUp={() => {
+        endDrag();
+        endResize();
+      }}
+      onMouseLeave={() => {
+        endDrag();
+        endResize();
+      }}
+      onTouchMove={(e) => {
+        moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+        moveResize(e.touches[0].clientX, e.touches[0].clientY);
+      }}
+      onTouchEnd={() => {
+        endDrag();
+        endResize();
+      }}
     >
       <header
         className="flex cursor-grab items-center gap-2 border-b border-border bg-brand-soft/50 px-4 py-3 active:cursor-grabbing"
@@ -239,7 +295,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ["ai", "KI-Konsole", <Bot key="i" className="h-4 w-4" />],
           ["news", "Schaufenster", <LayoutList key="n" className="h-4 w-4" />],
           ["contact", "Kontakt", <MessageSquare key="m" className="h-4 w-4" />],
-          ["archive", "Chat-Papierkorb", <Trash2 key="r" className="h-4 w-4" />],
+          ["post", "Post", <Mail key="p" className="h-4 w-4" />],
           ["disputes", "Bestellfälle", <ShoppingBag key="o" className="h-4 w-4" />],
         ] as [Tab, string, React.ReactNode][]).map(([key, label, icon]) => (
           <button
@@ -255,7 +311,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
         ))}
       </div>
 
-      <div className="max-h-[60vh] overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {loading && !loadedOnce ? (
           <div className="space-y-2">
             {[0, 1, 2].map((i) => (
@@ -376,39 +432,12 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               ))}
             </ul>
           )
-        ) : tab === "archive" ? (
-          archivedConversations.length === 0 ? (
-            <Empty text="Der Chat-Papierkorb ist leer." />
-          ) : (
-            <ul className="space-y-2">
-              {archivedConversations.map((conversation) => (
-                <li key={conversation.id} className="rounded-2xl border border-border p-3">
-                  <p className="text-sm font-bold text-brand-ink">
-                    {conversation.buyer_name} ↔ {conversation.seller_name}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {conversation.listing_title ?? "Shop-/Profil-Chat"}
-                    {conversation.purge_after
-                      ? ` · Löschung nach Aufbewahrungsfrist: ${new Date(conversation.purge_after).toLocaleDateString("de-DE")}`
-                      : " · Aufbewahrung läuft bis zur Löschung durch beide Beteiligten"}
-                  </p>
-                  {conversation.latest_message && (
-                    <p className="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm text-foreground">
-                      {conversation.latest_message}
-                    </p>
-                  )}
-                  <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-muted-foreground">
-                    {conversation.buyer_deleted_at && <span>Von Käuferseite gelöscht: {new Date(conversation.buyer_deleted_at).toLocaleString("de-DE")}</span>}
-                    {conversation.seller_deleted_at && <span>Von Verkäuferseite gelöscht: {new Date(conversation.seller_deleted_at).toLocaleString("de-DE")}</span>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )
         ) : tab === "codes" ? (
           <CodesTab />
         ) : tab === "news" ? (
           <ShowcaseTab />
+        ) : tab === "post" ? (
+          <BroadcastTab />
         ) : tab === "ai" ? (
           <>
             <AiAutopilotSettings />
@@ -798,6 +827,26 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           </div>
         )}
       </div>
+
+      <button
+        type="button"
+        aria-label="Panelgröße ändern"
+        title="Ziehen zum Vergrößern/Verkleinern"
+        className="absolute bottom-0 right-0 z-10 grid h-6 w-6 cursor-nwse-resize touch-none place-items-center text-muted-foreground hover:text-brand"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          startResize(e.clientX, e.clientY);
+        }}
+        onTouchStart={(e) => {
+          e.stopPropagation();
+          startResize(e.touches[0].clientX, e.touches[0].clientY);
+        }}
+      >
+        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+          <path d="M14 6 6 14M14 10l-4 4" />
+        </svg>
+      </button>
     </div>
   );
 }

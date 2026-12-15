@@ -921,3 +921,172 @@ export const deleteRedeemCode = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+export type AdminBroadcast = {
+  id: string;
+  title: string;
+  body: string;
+  audience: string;
+  recipient_count: number;
+  created_at: string;
+};
+
+export type BroadcastAudience = "all" | "seller" | "pro" | "verified";
+
+async function resolveAudienceRecipients(
+  supabaseAdmin: SupabaseClient<Database>,
+  audience: BroadcastAudience,
+): Promise<string[]> {
+  if (audience === "seller") {
+    const { data: sellerRoles, error } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id")
+      .eq("role", "seller");
+    if (error) throw new Error("Verkäufer konnten nicht ermittelt werden.");
+    return [...new Set((sellerRoles ?? []).map((row) => row.user_id))];
+  }
+  let query = supabaseAdmin.from("profiles").select("id,is_pro,pro_expires_at,is_verified,banned,suspended_until");
+  if (audience === "pro") query = query.eq("is_pro", true);
+  if (audience === "verified") query = query.eq("is_verified", true);
+  const { data: profiles, error } = await query.limit(5000);
+  if (error) throw new Error("Zielgruppe konnte nicht ermittelt werden.");
+  return (profiles ?? [])
+    .filter((profile) => {
+      if (profile.banned) return false;
+      if (profile.suspended_until && new Date(profile.suspended_until) > new Date()) return false;
+      if (audience === "pro") return isProActive(profile.is_pro, profile.pro_expires_at);
+      return true;
+    })
+    .map((profile) => profile.id);
+}
+
+export const sendAdminMessage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { userId: string; body: string }) => {
+    const userId = String(input?.userId ?? "");
+    const body = String(input?.body ?? "").trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+      throw new Error("Ungültiger Nutzer.");
+    }
+    if (!body || body.length > 4000) throw new Error("Die Nachricht muss zwischen 1 und 4.000 Zeichen enthalten.");
+    return { userId, body };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const adminId = (context as Ctx).userId;
+    if (data.userId === adminId) throw new Error("Du kannst dir selbst keine Nachricht schreiben.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: existing, error: existingError } = await supabaseAdmin
+      .from("conversations")
+      .select("id")
+      .is("listing_id", null)
+      .eq("buyer_id", data.userId)
+      .eq("seller_id", adminId)
+      .is("buyer_deleted_at", null)
+      .is("seller_deleted_at", null)
+      .maybeSingle();
+    if (existingError) throw new Error("Der Chat konnte nicht geladen werden.");
+
+    let conversationId = existing?.id;
+    if (!conversationId) {
+      const { data: created, error: createError } = await supabaseAdmin
+        .from("conversations")
+        .insert({ listing_id: null, buyer_id: data.userId, seller_id: adminId })
+        .select("id")
+        .single();
+      if (createError && createError.code !== "23505") throw new Error("Der Chat konnte nicht erstellt werden.");
+      if (created) conversationId = created.id;
+      else {
+        const { data: raced, error: raceError } = await supabaseAdmin
+          .from("conversations")
+          .select("id")
+          .is("listing_id", null)
+          .eq("buyer_id", data.userId)
+          .eq("seller_id", adminId)
+          .is("buyer_deleted_at", null)
+          .is("seller_deleted_at", null)
+          .maybeSingle();
+        if (raceError || !raced) throw new Error("Der Chat konnte nicht geladen werden.");
+        conversationId = raced.id;
+      }
+    }
+
+    const { error: messageError } = await supabaseAdmin.from("messages").insert({
+      conversation_id: conversationId,
+      sender_id: adminId,
+      body: data.body,
+    });
+    if (messageError) throw new Error("Die Nachricht konnte nicht gesendet werden.");
+    const { error: touchError } = await supabaseAdmin
+      .from("conversations")
+      .update({ last_message_at: new Date().toISOString() })
+      .eq("id", conversationId);
+    if (touchError) throw new Error("Nachricht gesendet, aber der Chat konnte nicht aktualisiert werden.");
+    const { error: notificationError } = await supabaseAdmin.from("notifications").insert({
+      user_id: data.userId,
+      category: "message",
+      title: "Nachricht von CreaHQ",
+      body: data.body.slice(0, 140),
+      link: `/nachrichten?c=${encodeURIComponent(conversationId!)}`,
+    });
+    if (notificationError) console.warn("Admin message notification could not be created.", notificationError);
+    return { conversationId };
+  });
+
+export const sendAdminBroadcast = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { audience: string; title: string; body: string }) => {
+    const audience = String(input?.audience ?? "");
+    if (!["all", "seller", "pro", "verified"].includes(audience)) throw new Error("Unbekannte Zielgruppe.");
+    const title = String(input?.title ?? "").trim();
+    const body = String(input?.body ?? "").trim();
+    if (!title || title.length > 120) throw new Error("Der Betreff muss zwischen 1 und 120 Zeichen enthalten.");
+    if (!body || body.length > 4000) throw new Error("Die Nachricht muss zwischen 1 und 4.000 Zeichen enthalten.");
+    return { audience: audience as BroadcastAudience, title, body };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const recipientIds = await resolveAudienceRecipients(supabaseAdmin, data.audience);
+    if (!recipientIds.length) throw new Error("In dieser Zielgruppe sitzt gerade niemand.");
+
+    const now = new Date().toISOString();
+    const { error: notificationError } = await supabaseAdmin.from("notifications").insert(
+      recipientIds.map((userId) => ({
+        user_id: userId,
+        category: "founder_news",
+        title: data.title,
+        body: data.body.slice(0, 140),
+        link: "/nachrichten",
+      })),
+    );
+    if (notificationError) throw new Error("Die Massen-Nachricht konnte nicht zugestellt werden.");
+
+    const { error: logError } = await supabaseAdmin.from("admin_broadcasts").insert({
+      title: data.title,
+      body: data.body,
+      audience: data.audience,
+      recipient_count: recipientIds.length,
+      sent_by: (context as Ctx).userId,
+      created_at: now,
+    });
+    if (logError) console.warn("Broadcast log could not be saved.", logError.message);
+
+    return { recipients: recipientIds.length };
+  });
+
+export const listAdminBroadcasts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AdminBroadcast[]> => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
+      .from("admin_broadcasts")
+      .select("id,title,body,audience,recipient_count,created_at")
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) throw new Error("Frühere Sendungen konnten nicht geladen werden.");
+    return (data ?? []) as AdminBroadcast[];
+  });
+

@@ -91,7 +91,17 @@ export function HeroNewsSlider() {
             aria-roledescription="slide"
             aria-label={`${index + 1} / ${slides.length}`}
           >
-            {current.imageUrl ? (
+            {current.type === "video" && current.videoUrl ? (
+              <video
+                src={current.videoUrl}
+                poster={current.imageUrl || undefined}
+                className="absolute inset-0 h-full w-full object-cover"
+                autoPlay
+                muted
+                loop
+                playsInline
+              />
+            ) : current.imageUrl ? (
               <img
                 src={current.imageUrl}
                 alt=""
