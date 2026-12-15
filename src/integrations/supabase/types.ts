@@ -14,6 +14,37 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_broadcasts: {
+        Row: {
+          id: string
+          title: string
+          body: string
+          audience: string
+          recipient_count: number
+          sent_by: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          title: string
+          body: string
+          audience: string
+          recipient_count?: number
+          sent_by: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          title?: string
+          body?: string
+          audience?: string
+          recipient_count?: number
+          sent_by?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       contact_messages: {
         Row: {
           conversation_id: string | null
