@@ -36,6 +36,7 @@ import { SellerLegalNotice } from "@/components/SellerLegalNotice";
 import { createListingSubscriptionCheckout } from "@/lib/subscriptions.functions";
 import { validateBuyerPriceCents } from "@/lib/launch-rules";
 import { buyerProtectionFeeCents } from "@/lib/fees";
+import { paymentClarity } from "@/lib/payment-clarity";
 
 const listingQuery = (id: string) =>
   queryOptions({
@@ -103,6 +104,7 @@ function ListingView({
   const subscriptionProtectionCents = l.billing_interval === "monthly"
     ? buyerProtectionFeeCents(subscriptionPriceCents)
     : 0;
+  const clarity = paymentClarity(l.price_model, l.billing_interval);
 
   useEffect(() => {
     setBuyerPrice((l.price_cents / 100).toFixed(2));
@@ -333,6 +335,9 @@ function ListingView({
            <span className="inline-block rounded-lg border border-border bg-card px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
             {isDigital ? "Digital" : "Physisch"}
           </span>
+          <span className="inline-block rounded-lg bg-brand px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-primary-foreground">
+            {clarity.badge}
+          </span>
         </div>
 
          <h1 className="mt-2 font-display text-4xl font-extrabold text-brand-ink">{l.title}</h1>
@@ -371,9 +376,10 @@ function ListingView({
            <div className="font-display text-4xl font-extrabold text-brand">
             {l.price_model === "pwyw" ? "ab " : ""}
             {(l.price_cents / 100).toFixed(2)} €
-            {l.billing_interval === "monthly" ? " / Monat" : ""}
+            {clarity.priceSuffix}
           </div>
         </div>
+        <p className="mt-1 text-xs font-semibold text-muted-foreground">{clarity.note}</p>
         {l.price_model === "pwyw" && (
           <div className="mt-4 max-w-sm">
             <label htmlFor="buyer-price" className="mb-1.5 block text-sm font-bold text-brand-ink">Dein Wunschpreis{l.billing_interval === "monthly" ? " pro Monat" : ""}</label>

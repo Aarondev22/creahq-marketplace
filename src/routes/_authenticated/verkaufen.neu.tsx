@@ -15,9 +15,10 @@ import {
   PRO_LISTING_LIMIT,
   PRO_LISTING_LIMIT_UPGRADED,
   SALES_FOR_LISTING_UPGRADE,
-  getFileSizeLimitBytes,
-  getFileSizeLimitMessage,
+  getFileSizeLimitLabel,
   getListingLimitError,
+  getTotalFileSizeError,
+  sumFileSizes,
 } from "@/lib/listing-limits";
 
 export const Route = createFileRoute("/_authenticated/verkaufen/neu")({
@@ -165,6 +166,12 @@ function NewListingPage() {
 
   const previews = useMemo(() => data.files.map((f) => URL.createObjectURL(f)), [data.files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+  const productFileLimitLabel = getFileSizeLimitLabel(!!sellerStatus?.isPro);
+  const totalDownloadBytes = sumFileSizes([
+    ...existingDownloadFiles.map((file) => file.size_bytes),
+    ...data.downloadFiles.map((file) => file.size),
+  ]);
+  const totalDownloadError = getTotalFileSizeError(totalDownloadBytes, !!sellerStatus?.isPro);
 
   function update<K extends keyof WizardData>(key: K, value: WizardData[K]) {
     setData((d) => ({ ...d, [key]: value }));
@@ -185,6 +192,7 @@ function NewListingPage() {
       }
       if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) e.file = "Bitte mindestens eine Datei hochladen, die Käufer herunterladen.";
       else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
+      else if (data.kind === "digital" && totalDownloadError) e.file = totalDownloadError;
     }
     setErrors(e);
     return e;
@@ -243,11 +251,10 @@ function NewListingPage() {
         toast.error(`Dateityp nicht erlaubt: ${file.name}`);
         return;
       }
-      const isPro = !!sellerStatus?.isPro;
-      if (file.size > getFileSizeLimitBytes(isPro)) {
-        toast.error(`${getFileSizeLimitMessage(isPro)} (${file.name})`);
-        return;
-      }
+    }
+    if (totalDownloadError) {
+      toast.error(totalDownloadError);
+      return;
     }
     if (!data.acceptedRules) { toast.error("Bitte akzeptiere die Verkaufsregeln."); return; }
     if (!shopImprint.trim()) {
@@ -348,8 +355,8 @@ function NewListingPage() {
       {sellerStatus && !editId && (
         <p className="mt-2 text-xs text-muted-foreground">
           {sellerStatus.isPro
-            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Dateien bis 1 GB.`
-            : `Free: bis zu ${FREE_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${FREE_LISTING_LIMIT_UPGRADED}. Dateien bis 100 MB.`}
+            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Dateien insgesamt bis 1,5 GB pro Produkt.`
+            : `Free: bis zu ${FREE_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${FREE_LISTING_LIMIT_UPGRADED}. Dateien insgesamt bis 200 MB pro Produkt.`}
           {" "}Abgeschlossene Verkäufe: {sellerStatus.completedSales}.
         </p>
       )}
@@ -476,8 +483,8 @@ function NewListingPage() {
               <p className="text-sm text-muted-foreground">Wähle zuerst, wie dein Produkt verkauft werden soll. Den konkreten Betrag legst du im nächsten Schritt fest.</p>
               <Field label="Preisgestaltung">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <ChoiceChip active={data.priceModel === "fixed"} onClick={() => update("priceModel", "fixed")} label="Fester Preis" />
-                  <ChoiceChip active={data.priceModel === "pwyw"} onClick={() => update("priceModel", "pwyw")} label="Zahle was du willst" />
+                  <ChoiceChip active={data.priceModel === "fixed"} onClick={() => update("priceModel", "fixed")} label="Festpreis" />
+                  <ChoiceChip active={data.priceModel === "pwyw"} onClick={() => update("priceModel", "pwyw")} label="Zahle was du willst (Wunschpreis)" />
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {data.priceModel === "pwyw"
@@ -487,10 +494,17 @@ function NewListingPage() {
               </Field>
               <Field label="Abrechnung">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <ChoiceChip active={data.billingInterval === "one_time"} onClick={() => update("billingInterval", "one_time")} label="Einmalkauf" />
+                  <ChoiceChip active={data.billingInterval === "one_time"} onClick={() => update("billingInterval", "one_time")} label="Einmalzahlung" />
                   {data.kind === "digital" && <ChoiceChip active={data.billingInterval === "monthly"} onClick={() => update("billingInterval", "monthly")} label="Monatliches Abo" />}
                 </div>
-                {data.billingInterval === "monthly" && <p className="mt-2 text-xs text-muted-foreground">Der Betrag wird monatlich berechnet. Käufer können ihr Abo im Dashboard kündigen.</p>}
+                {data.billingInterval === "monthly" && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Der Betrag wird monatlich berechnet. Käufer können ihr Abo im Dashboard kündigen. Monatlich lohnt sich nur, wenn Käufer laufend neue Inhalte, Updates oder dauerhaften Zugang bekommen – sonst ist die Einmalzahlung die bessere Wahl.
+                  </p>
+                )}
+                <p className="mt-3 rounded-xl bg-brand-soft/60 px-3 py-2 text-xs font-semibold text-brand-ink">
+                  So sehen es Käufer: {data.billingInterval === "monthly" ? (data.priceModel === "pwyw" ? "Monatliches Abo · ab Mindestpreis" : "Monatliches Abo") : (data.priceModel === "pwyw" ? "Wunschpreis · Einmalzahlung" : "Festpreis · Einmalzahlung")}. Die Angabe ist für dich sichtbar und du entscheidest sie selbst.
+                </p>
               </Field>
             </div>
           )}
@@ -547,7 +561,7 @@ function NewListingPage() {
                   <p className="rounded-2xl bg-brand-soft/60 p-4 text-sm text-brand-ink">
                     Digitale Produkte brauchen keinen Versand — Käufer laden die Datei direkt nach dem Kauf herunter.
                   </p>
-                  <Field label={`Dateien zum Herunterladen (PDF, ZIP, Bild …) · max. ${sellerStatus?.isPro ? "1 GB" : "100 MB"} pro Datei`} required error={errors.file}>
+                  <Field label={`Dateien zum Herunterladen (PDF, ZIP, Bild …) · max. ${productFileLimitLabel} insgesamt pro Produkt (alle Dateien zusammen)`} required error={errors.file}>
                     {existingDownloadFiles.length > 0 && (
                       <div className="mb-3 rounded-2xl border border-border bg-card p-4 text-sm">
                         <p className="mb-2 flex items-center gap-2 font-semibold text-brand-ink"><Lock className="h-4 w-4" /> Bereits hochgeladene Dateien bleiben zum Käuferschutz erhalten</p>
@@ -582,6 +596,10 @@ function NewListingPage() {
                         ))}
                       </ul>
                     )}
+                    <p className={`mt-3 text-xs font-semibold ${totalDownloadError ? "text-red-600" : "text-muted-foreground"}`}>
+                      Gesamt: {(totalDownloadBytes / (1024 * 1024)).toFixed(1)} MB / {productFileLimitLabel}
+                      {totalDownloadError ? ` – Limit überschritten. ${totalDownloadError}` : " (alle Dateien zusammen)"}
+                    </p>
                   </Field>
                 </div>
               ) : (

@@ -174,5 +174,16 @@ export const decideOrderDispute = createServerFn({ method: "POST" })
       p_resolved: data.resolved,
     });
     if (error) throw new Error("Der Bestellfall konnte nicht aktualisiert werden.");
-    return { ok: true };
+    if (!data.resolved) {
+      // Eskalierter Fall: KI-Autopilot übernimmt, wenn Modus + API-Key gesetzt sind.
+      // Bei erneuter Meldung entscheidet die KI bewusst nicht (siehe triageDispute).
+      try {
+        const { triageDispute } = await import("@/lib/ai-autopilot.server");
+        const ai = await triageDispute(data.disputeId);
+        return { ok: true, ai };
+      } catch (aiError) {
+        console.warn("AI triage for dispute could not run.", aiError);
+      }
+    }
+    return { ok: true, ai: null };
   });

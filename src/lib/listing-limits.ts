@@ -1,5 +1,5 @@
-export const FREE_FILE_LIMIT_BYTES = 100 * 1024 * 1024;
-export const PRO_FILE_LIMIT_BYTES = 1024 * 1024 * 1024;
+export const FREE_FILE_LIMIT_BYTES = 200 * 1024 * 1024;
+export const PRO_FILE_LIMIT_BYTES = 1536 * 1024 * 1024;
 
 export const SALES_FOR_LISTING_UPGRADE = 20;
 export const FREE_LISTING_LIMIT = 20;
@@ -13,12 +13,29 @@ export function getDailyListingLimit(isPro: boolean): number {
   return isPro ? PRO_DAILY_LISTING_LIMIT : FREE_DAILY_LISTING_LIMIT;
 }
 
+/** Gesamtgrenze für alle Download-Dateien eines Produkts zusammen. */
 export function getFileSizeLimitBytes(isPro: boolean): number {
   return isPro ? PRO_FILE_LIMIT_BYTES : FREE_FILE_LIMIT_BYTES;
 }
 
+export function getFileSizeLimitLabel(isPro: boolean): string {
+  return isPro ? "1,5 GB" : "200 MB";
+}
+
 export function getFileSizeLimitMessage(isPro: boolean): string {
-  return isPro ? "Pro-Dateien dürfen maximal 1 GB groß sein." : "Kostenlose Accounts dürfen Dateien bis 100 MB hochladen.";
+  return isPro
+    ? "Pro-Produkte dürfen insgesamt maximal 1,5 GB groß sein (alle Dateien zusammen)."
+    : "Kostenlose Produkte dürfen insgesamt maximal 200 MB groß sein (alle Dateien zusammen).";
+}
+
+export function sumFileSizes(sizes: readonly (number | null | undefined)[]): number {
+  return sizes.reduce<number>((total, size) => total + Math.max(0, Number(size) || 0), 0);
+}
+
+export function getTotalFileSizeError(totalBytes: number, isPro: boolean): string | null {
+  const limit = getFileSizeLimitBytes(isPro);
+  if (totalBytes <= limit) return null;
+  return getFileSizeLimitMessage(isPro);
 }
 
 export function getListingLimit(isPro: boolean, completedSales: number): number {

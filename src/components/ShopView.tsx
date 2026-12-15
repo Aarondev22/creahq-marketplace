@@ -103,6 +103,10 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
           <p className="mt-1 font-display text-2xl font-black text-brand-ink">{highlight.title}</p>
           <p className="mt-2 font-display text-xl font-black text-brand">
             {(highlight.price_cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" })}
+            {highlight.billing_interval === "monthly" ? " / Monat" : ""}
+          </p>
+          <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+            {highlight.billing_interval === "monthly" ? "Monatliches Abo" : "Einmalzahlung"}
           </p>
         </div>
       </Link>

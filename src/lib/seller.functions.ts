@@ -5,11 +5,11 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isProActive } from "@/lib/shopTheme";
 import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
 import {
-  getFileSizeLimitBytes,
-  getFileSizeLimitMessage,
   getDailyListingLimit,
   getListingLimit,
   getListingLimitError,
+  getTotalFileSizeError,
+  sumFileSizes,
 } from "@/lib/listing-limits";
 
 async function fetchListingQuota(userId: string, isPro: boolean) {
@@ -126,14 +126,14 @@ const BLOCKED = new Set(["exe","bat","cmd","msi","vbs","js","sh","php"]);
 function validateDigitalFile(input: CreateListingInput, isPro: boolean) {
   if (input.kind !== "digital") return;
   const files = input.downloadFiles ?? (input.downloadFileName ? [{ name: input.downloadFileName, size: input.downloadFileSize ?? 0 }] : []);
-  const limit = getFileSizeLimitBytes(isPro);
   for (const file of files) {
     const extension = file.name.toLowerCase().split(".").pop() ?? "";
     if (BLOCKED.has(extension)) throw new Error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
     if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
-    const size = Math.max(0, Number(file.size) || 0);
-    if (size > limit) throw new Error(getFileSizeLimitMessage(isPro));
   }
+  const totalSize = sumFileSizes(files.map((file) => file.size));
+  const totalError = getTotalFileSizeError(totalSize, isPro);
+  if (totalError) throw new Error(totalError);
 }
 
 export type CreateListingResult = {
@@ -521,11 +521,23 @@ export const registerListingFile = createServerFn({ method: "POST" })
       throw new Error("Die hochgeladene Datei ist leer oder ungültig.");
     }
 
+    const { data: existingFiles, error: existingFilesError } = await supabaseAdmin
+      .from("listing_files")
+      .select("size_bytes")
+      .eq("listing_id", data.listingId);
+    if (existingFilesError) {
+      await supabaseAdmin.storage.from("listing-files").remove([data.path]);
+      throw new Error("Die bestehenden Produktdateien konnten nicht geprüft werden.");
+    }
+
     try {
       validateDigitalFile(
         { kind: "digital", downloadFileName: data.fileName, downloadFileSize: sizeBytes } as CreateListingInput,
         isPro,
       );
+      const totalSize = sumFileSizes([...(existingFiles ?? []).map((file) => file.size_bytes), sizeBytes]);
+      const totalError = getTotalFileSizeError(totalSize, isPro);
+      if (totalError) throw new Error(totalError);
     } catch (error) {
       await supabaseAdmin.storage.from("listing-files").remove([data.path]);
       throw error;

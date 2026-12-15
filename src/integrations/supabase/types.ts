@@ -212,6 +212,7 @@ export type Database = {
       }
       disputes: {
         Row: {
+          ai_handled: boolean
           created_at: string
           conversation_id: string | null
           id: string
@@ -225,6 +226,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ai_handled?: boolean
           created_at?: string
           conversation_id?: string | null
           id?: string
@@ -237,6 +239,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          ai_handled?: boolean
           created_at?: string
           conversation_id?: string | null
           id?: string
@@ -1063,6 +1066,7 @@ export type Database = {
       reports: {
         Row: {
           admin_note: string | null
+          ai_handled: boolean
           created_at: string
           evidence_url: string | null
           id: string
@@ -1081,6 +1085,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           admin_note?: string | null
+          ai_handled?: boolean
           created_at?: string
           evidence_url?: string | null
           id?: string
@@ -1098,6 +1103,7 @@ export type Database = {
         }
         Update: {
           admin_note?: string | null
+          ai_handled?: boolean
           created_at?: string
           evidence_url?: string | null
           id?: string
@@ -1314,7 +1320,10 @@ export type Database = {
           code: string
           created_at: string
           id: string
+          max_uses: number | null
           seller_id: string
+          used_count: number
+          valid_until: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1325,7 +1334,10 @@ export type Database = {
           code: string
           created_at?: string
           id?: string
+          max_uses?: number | null
           seller_id: string
+          used_count?: number
+          valid_until?: string | null
         }
         Update: {
           active?: boolean
@@ -1335,7 +1347,10 @@ export type Database = {
           code?: string
           created_at?: string
           id?: string
+          max_uses?: number | null
           seller_id?: string
+          used_count?: number
+          valid_until?: string | null
         }
         Relationships: []
       }

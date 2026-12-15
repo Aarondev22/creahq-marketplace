@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag } from "lucide-react";
+import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -278,37 +278,44 @@ function Dashboard() {
     : listings.reduce((sum, listing) => sum + listing.favorites_count, 0);
 
   return (
-    <div className="page-shell py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="mb-1 flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand">
-              <Store className="h-3.5 w-3.5" /> Dein Headquarter
-            </div>
-            {roles.map((r) => (
-              <span key={r} className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] font-bold text-brand-ink">
-                {ROLE_LABELS[r] ?? r}
+    <div className="page-shell py-8 sm:py-10">
+      <header className="relative overflow-hidden rounded-[2rem] border border-border bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
+        <span aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-brand/10 blur-2xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full bg-brand px-3 py-1 text-[11px] font-black uppercase tracking-widest text-primary-foreground">
+                <Store className="h-3.5 w-3.5" /> Dein Headquarter
               </span>
-            ))}
+              {roles.map((r) => (
+                <span key={r} className="rounded-full border border-border bg-card/80 px-2.5 py-0.5 text-[11px] font-bold text-brand-ink backdrop-blur">
+                  {ROLE_LABELS[r] ?? r}
+                </span>
+              ))}
+              {isPro && (
+                <span className="rounded-full bg-gold/20 px-2.5 py-0.5 text-[11px] font-black text-gold-foreground">PRO</span>
+              )}
+            </div>
+            <h1 className="mt-3 font-display text-4xl font-black tracking-tight text-brand-ink sm:text-5xl">Dashboard</h1>
+            <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">Alles an einem Ort: Produkte, Käufe, Verkäufe und dein Shop-Wachstum.</p>
           </div>
-          <h1 className="font-display text-4xl font-black text-brand-ink sm:text-5xl">Dashboard</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Verwalte deine Listings und siehe deine Käufe.</p>
+          <Link
+            to="/verkaufen/neu"
+            search={{ edit: undefined }}
+            className="inline-flex min-h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground shadow-lg shadow-brand/20 transition-transform hover:scale-105"
+          >
+            <Plus className="h-4 w-4" /> Neues Listing
+          </Link>
         </div>
-        <Link
-          to="/verkaufen/neu"
-          search={{ edit: undefined }}
-          className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-3 text-sm font-bold text-primary-foreground brand-glow transition-transform hover:scale-105"
-        >
-          <Plus className="h-4 w-4" /> Neues Listing
-        </Link>
-      </div>
+      </header>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard icon={<Wallet className="h-5 w-5" />} label="Umsatz gesamt" value={`${(revenueCents / 100).toFixed(2)} €`} />
-        <StatCard icon={<TrendingUp className="h-5 w-5" />} label="Verkäufe" value={String(salesCount)} />
-        <StatCard icon={<Heart className="h-5 w-5" />} label="Creator-Trinkgeld (80 %)" value={`${(creatorTipRevenueCents / 100).toFixed(2)} €`} />
-        <StatCard icon={<Package className="h-5 w-5" />} label="Aktive Listings" value={`${publishedCount} / ${listings.length}`} />
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <StatCard tone="brand" icon={<Wallet className="h-5 w-5" />} label="Umsatz gesamt" value={`${(revenueCents / 100).toFixed(2)} €`} />
+        <StatCard tone="emerald" icon={<TrendingUp className="h-5 w-5" />} label="Verkäufe" value={String(salesCount)} />
+        <StatCard tone="rose" icon={<Heart className="h-5 w-5" />} label="Creator-Trinkgeld (80 %)" value={`${(creatorTipRevenueCents / 100).toFixed(2)} €`} />
+        <StatCard tone="sky" icon={<Package className="h-5 w-5" />} label="Aktive Listings" value={`${publishedCount} / ${listings.length}`} />
         <StatCard
+          tone="amber"
           icon={<Tag className="h-5 w-5" />}
           label={
             listingQuota
@@ -322,36 +329,42 @@ function Dashboard() {
       </div>
 
       {!isPro && (
-        <div className="mt-6 rounded-3xl border-2 border-gold/40 bg-gold/10 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-gold/40 bg-gradient-to-r from-gold/15 via-gold/5 to-transparent p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold/25 text-gold-foreground"><Sparkles className="h-5 w-5" /></span>
             <div>
               <div className="font-display text-lg font-black text-brand-ink">CreaHQ Pro · 4,99 € / Monat</div>
-              <p className="mt-1 text-sm text-muted-foreground">
-                10 % Startgebühr plus 0,30 €, 1 GB Dateien, 10 Uploads pro Tag, visueller Shop-Baukasten und Pro Spotlight.
+              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                10 % Startgebühr plus 0,30 €, 1,5 GB Dateien insgesamt pro Produkt, 10 Uploads pro Tag, visueller Shop-Baukasten und Pro Spotlight.
               </p>
             </div>
-            <Link to="/pro" className="inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
-              Pro entdecken
-            </Link>
           </div>
+          <Link to="/pro" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
+            Pro entdecken <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
       )}
 
-
-      <div className="mt-10 flex max-w-full flex-wrap gap-1 rounded-3xl border border-border bg-card p-1 w-fit">
-        <TabBtn label="Übersicht" active={tab === "overview"} onClick={() => setTab("overview")} />
-        <TabBtn label="Meine Listings" active={tab === "listings"} onClick={() => setTab("listings")} />
-        <TabBtn label={`Favoriten (${favorites.length})`} active={tab === "favorites"} onClick={() => setTab("favorites")} />
-        <TabBtn label="Meine Bestellungen" active={tab === "orders"} onClick={() => setTab("orders")} />
-        <TabBtn label="Meine Verkäufe" active={tab === "sales"} onClick={() => setTab("sales")} />
-        <TabBtn label={<><Tag className="mr-1 inline h-4 w-4" /> Gutscheine & Rabatte</>} active={tab === "vouchers"} onClick={() => setTab("vouchers")} />
-      </div>
+      <nav aria-label="Dashboard-Bereiche" className="mt-8 flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto rounded-3xl border border-border bg-card p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <TabBtn icon={<LayoutDashboard className="h-4 w-4" />} label="Übersicht" active={tab === "overview"} onClick={() => setTab("overview")} />
+        <TabBtn icon={<Package className="h-4 w-4" />} label="Meine Listings" active={tab === "listings"} onClick={() => setTab("listings")} />
+        <TabBtn icon={<Heart className="h-4 w-4" />} label={`Favoriten (${favorites.length})`} active={tab === "favorites"} onClick={() => setTab("favorites")} />
+        <TabBtn icon={<ShoppingBag className="h-4 w-4" />} label="Meine Bestellungen" active={tab === "orders"} onClick={() => setTab("orders")} />
+        <TabBtn icon={<TrendingUp className="h-4 w-4" />} label="Meine Verkäufe" active={tab === "sales"} onClick={() => setTab("sales")} />
+        <TabBtn icon={<Tag className="h-4 w-4" />} label="Gutscheine & Rabatte" active={tab === "vouchers"} onClick={() => setTab("vouchers")} />
+      </nav>
 
 
       {tab === "overview" && (
         <>
-          <div className="mt-8 rounded-[2rem] border border-border bg-card p-6">
-            <h2 className="mb-3 font-display text-xl font-black text-brand-ink">Umsatz — letzte 14 Tage</h2>
+          <section className="mt-8 rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><TrendingUp className="h-5 w-5 text-brand" /> Umsatz — letzte 14 Tage</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Dein Umsatz inklusive Versand und Trinkgeld.</p>
+              </div>
+              <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">{(revenueCents / 100).toFixed(2)} € gesamt</span>
+            </div>
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={chartData}>
                 <XAxis dataKey="date" tick={{ fontSize: 11 }} />
@@ -360,26 +373,26 @@ function Dashboard() {
                 <Line type="monotone" dataKey="revenue" stroke="var(--brand)" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
-          </div>
+          </section>
 
-          <section className="mt-8 rounded-[2rem] border border-border bg-card p-6">
+          <section className="mt-6 rounded-[2rem] border border-border bg-card p-5 sm:p-6">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl font-black text-brand-ink">Shop- und Produktinteresse</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Ein Besucher wird je Produkt und Tag einmal gezählt · letzte 30 Tage</p>
               </div>
-              <p className="text-sm font-bold text-brand-ink">
+              <p className="rounded-full bg-surface px-3 py-1.5 text-xs font-bold text-brand-ink">
                 Bestverkauft: {bestSellingListing?.units ? `${bestSellingListing.listing.title} · ${bestSellingListing.units} Stück` : "Noch keine Verkäufe"}
               </p>
             </div>
             <div className="mt-5">
               <p className="mb-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">Statistik filtern</p>
-              <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-2xl border border-border bg-surface p-2">
+              <div className="flex snap-x gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button
                   type="button"
                   aria-pressed={!selectedAnalyticsListing}
                   onClick={() => setSelectedAnalyticsListingId(null)}
-                  className={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-xs font-bold ${!selectedAnalyticsListing ? "bg-brand text-primary-foreground" : "bg-card text-brand-ink hover:bg-brand-soft"}`}
+                  className={`flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-2xl px-3 text-left text-xs font-bold ${!selectedAnalyticsListing ? "bg-brand text-primary-foreground shadow-md shadow-brand/20" : "bg-surface text-brand-ink hover:bg-brand-soft"}`}
                 >
                   <Store className="h-4 w-4 shrink-0" />
                   Alle Produkte (Gesamt-Performance)
@@ -391,11 +404,11 @@ function Dashboard() {
                     aria-pressed={selectedAnalyticsListing?.id === listing.id}
                     onClick={() => setSelectedAnalyticsListingId(listing.id)}
                     title={listing.title}
-                    className={`flex min-h-11 max-w-56 items-center gap-2 rounded-xl px-2 text-left text-xs font-bold ${selectedAnalyticsListing?.id === listing.id ? "bg-brand text-primary-foreground" : "bg-card text-brand-ink hover:bg-brand-soft"}`}
+                    className={`flex min-h-11 max-w-56 shrink-0 snap-start items-center gap-2 rounded-2xl px-2 text-left text-xs font-bold ${selectedAnalyticsListing?.id === listing.id ? "bg-brand text-primary-foreground shadow-md shadow-brand/20" : "bg-surface text-brand-ink hover:bg-brand-soft"}`}
                   >
                     {listing.cover_url
                       ? <img src={listing.cover_url} alt="" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
-                      : <Package className="h-5 w-5 shrink-0" />}
+                      : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-card"><Package className="h-4 w-4 shrink-0" /></span>}
                     <span className="truncate">{listing.title}</span>
                   </button>
                 ))}
@@ -453,38 +466,47 @@ function Dashboard() {
             </div>
           </section>
 
-          <section className="mt-8 grid gap-6 lg:grid-cols-2">
-            <div className="rounded-[2rem] border border-border bg-card p-6">
-              <h2 className="mb-3 font-display text-xl font-black text-brand-ink">Neueste Listings</h2>
+          <section className="mt-6 grid gap-5 lg:grid-cols-2">
+            <div className="rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><Package className="h-5 w-5 text-brand" /> Neueste Listings</h2>
+                <button type="button" onClick={() => setTab("listings")} className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">Alle ansehen <ArrowRight className="h-3.5 w-3.5" /></button>
+              </div>
               {loading ? <div className="text-sm text-muted-foreground">Lade …</div> : listings.length === 0 ? <EmptyListings /> : (
                 <ul className="space-y-2">
                   {listings.slice(0, 4).map((l) => (
-                    <li key={l.id} className="flex items-center justify-between rounded-xl bg-surface px-3 py-2 text-sm">
-                      <span className="truncate font-medium text-brand-ink">{l.title}</span>
+                    <li key={l.id} className="flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-sm">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-soft">
+                        {l.cover_url ? <img src={l.cover_url} alt="" className="h-full w-full object-cover" /> : <Package className="h-4 w-4 text-brand" />}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-semibold text-brand-ink">{l.title}</span>
                       <span className="shrink-0 text-xs font-bold text-brand">{(l.price_cents / 100).toFixed(2)} €</span>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            <div className="rounded-[2rem] border border-border bg-card p-6">
-              <h2 className="mb-3 font-display text-xl font-black text-brand-ink">Letzte Bestellungen</h2>
-              {orders.length === 0 ? <p className="text-sm text-muted-foreground">Noch keine Bestellungen.</p> : (
+            <div className="rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><ShoppingBag className="h-5 w-5 text-brand" /> Letzte Bestellungen</h2>
+                <button type="button" onClick={() => setTab("orders")} className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">Alle ansehen <ArrowRight className="h-3.5 w-3.5" /></button>
+              </div>
+              {orders.length === 0 ? <p className="rounded-2xl bg-surface px-4 py-6 text-center text-sm text-muted-foreground">Noch keine Bestellungen.</p> : (
                 <ul className="space-y-2">
                   {orders.slice(0, 4).map((o) => (
-                    <li key={o.id} className="flex items-center justify-between rounded-xl bg-surface px-3 py-2 text-sm">
+                    <li key={o.id} className="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2.5 text-sm">
                       <span className="font-mono text-xs text-muted-foreground">#{o.id.slice(0, 8)}</span>
-                      <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{o.status}</span>
+                      <span className="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-bold text-brand">{o.status}</span>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
           </section>
-          <section className="mt-8 rounded-[2rem] border border-border bg-card p-6">
-            <h2 className="font-display text-xl font-black text-brand-ink">Meine Monatsabos</h2>
+          <section className="mt-6 rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+            <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><Tag className="h-5 w-5 text-brand" /> Meine Monatsabos</h2>
             {subscriptions.length === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">Keine aktiven Abos.</p>
+              <p className="mt-4 rounded-2xl bg-surface px-4 py-6 text-center text-sm text-muted-foreground">Keine aktiven Abos.</p>
             ) : (
               <ul className="mt-4 space-y-3">
                 {subscriptions.map((subscription) => {
@@ -531,10 +553,19 @@ function Dashboard() {
 
       {tab === "listings" && (
         <section className="mt-8">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink"><Package className="h-5 w-5 text-brand" /> Meine Listings</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{listings.length} Produkt{listings.length === 1 ? "" : "e"} · {publishedCount} online</p>
+            </div>
+            <Link to="/verkaufen/neu" search={{ edit: undefined }} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground">
+              <Plus className="h-4 w-4" /> Neues Listing
+            </Link>
+          </div>
           {loading ? <div className="text-sm text-muted-foreground">Lade …</div> : listings.length === 0 ? <EmptyListings /> : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {listings.map((l) => (
-                <motion.div key={l.id} whileHover={{ y: -3 }} className="overflow-hidden rounded-3xl border border-border bg-card">
+                <motion.div key={l.id} whileHover={{ y: -3 }} className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm transition-shadow hover:shadow-lg">
                   <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
                     {l.cover_url && <img src={l.cover_url} alt={l.title} className="h-full w-full object-cover" />}
                   </div>
@@ -543,17 +574,9 @@ function Dashboard() {
                       <h3 className="line-clamp-2 font-display text-base font-bold text-brand-ink">{l.title}</h3>
                       <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{(l.price_cents / 100).toFixed(2)} €</span>
                     </div>
-                    <p className="mt-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                      {l.kind !== "digital"
-                        ? "Nicht verfügbar · nur digitale Produkte"
-                        : l.status === "published" && l.moderation_status === "pending"
-                          ? "Wird geprüft"
-                          : l.status === "published" && l.moderation_status === "rejected"
-                            ? "Nicht freigegeben"
-                            : l.status === "published"
-                              ? "Aktiv"
-                              : l.status === "draft" ? "Nicht öffentlich" : l.status}
-                    </p>
+                    <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${listingStatus(l).className}`}>
+                      {listingStatus(l).label}
+                    </span>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Link to="/verkaufen/neu" search={{ edit: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand">
                         <Pencil className="h-4 w-4" /> Bearbeiten
@@ -585,18 +608,22 @@ function Dashboard() {
 
       {tab === "favorites" && (
         <section className="mt-8">
-          <h2 className="mb-4 inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
-            <Heart className="h-5 w-5" /> Deine Favoriten
-          </h2>
+          <div className="mb-5">
+            <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
+              <Heart className="h-5 w-5 text-brand" /> Deine Favoriten
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">{favorites.filter((f) => f.listing).length} gespeicherte Produkt{favorites.filter((f) => f.listing).length === 1 ? "" : "e"}</p>
+          </div>
           {favorites.filter((f) => f.listing).length === 0 ? (
             <div className="rounded-[2rem] border-2 border-dashed border-brand/30 bg-card/40 p-10 text-center">
+              <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><Heart className="h-6 w-6" /></span>
               <p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nichts favorisiert.</p>
               <p className="mt-1 text-sm text-muted-foreground">Klick auf das Herz bei einem Produkt, dann landet es hier.</p>
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {favorites.filter((f) => f.listing).map((f) => (
-                <motion.div key={f.id} whileHover={{ y: -3 }} className="overflow-hidden rounded-3xl border border-border bg-card">
+                <motion.div key={f.id} whileHover={{ y: -3 }} className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm transition-shadow hover:shadow-lg">
                   <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
                     {f.listing!.cover_url && <img src={f.listing!.cover_url} alt={f.listing!.title} className="h-full w-full object-cover" />}
                   </div>
@@ -827,7 +854,7 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
     setDecidingDispute(disputeId);
     try {
       await decideOrderDispute({ data: { disputeId, resolved } });
-      toast.success(resolved ? "Problem als gelöst markiert." : "Der Fall wurde an CreaHQ eskaliert.");
+      toast.success(resolved ? "Problem als gelöst markiert." : "Der Fall wurde an CreaHQ / KI eskaliert.");
       await reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Der Bestellfall konnte nicht aktualisiert werden.");
@@ -838,10 +865,13 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
 
   return (
     <section className="mt-8">
-      <h2 className="mb-4 inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
-        <ShoppingBag className="h-5 w-5" /> Deine Bestellungen
-      </h2>
-      {orders.length === 0 ? <p className="text-sm text-muted-foreground">Noch keine Bestellungen.</p> : (
+      <div className="mb-5">
+        <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
+          <ShoppingBag className="h-5 w-5 text-brand" /> Deine Bestellungen
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">Downloads, Bewertungen und Problemfälle zu deinen Käufen.</p>
+      </div>
+      {orders.length === 0 ? <div className="rounded-[2rem] border-2 border-dashed border-border bg-card/40 p-10 text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><ShoppingBag className="h-6 w-6" /></span><p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch keine Bestellungen.</p><p className="mt-1 text-sm text-muted-foreground">Deine Käufe erscheinen hier.</p></div> : (
         <ul className="space-y-3">
           {orders.map((o) => {
             const sh = ships.find((s) => s.order_id === o.id);
@@ -876,8 +906,11 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                           <p className="mt-1 text-xs text-muted-foreground">
                             {dispute.status === "open" && !dispute.sellerResponded ? "Warte auf eine Antwort des Verkäufers. Danach kannst du entscheiden, ob das Problem gelöst ist." :
                               dispute.status === "open" ? "Der Verkäufer hat geantwortet – klärt das Anliegen im Chat." :
-                              dispute.status === "investigating" ? "An CreaHQ eskaliert – wir prüfen den Chatverlauf." :
-                                dispute.status === "resolved_buyer" ? "Von dir als gelöst markiert." : "Abgeschlossen."}
+                              dispute.status === "investigating" ? "An CreaHQ / KI eskaliert – Prüfung läuft." :
+                                dispute.status === "resolved_buyer" ? "Von dir als gelöst markiert." :
+                                dispute.status === "resolved_seller" ? "Von CreaHQ zugunsten des Verkäufers geschlossen." :
+                                dispute.status === "closed" ? "Von CreaHQ geschlossen." :
+                                dispute.status === "resolved" ? "Von CreaHQ gelöst." : "Abgeschlossen."}
                           </p>
                           <div className="mt-2 flex flex-wrap gap-2">
                             {dispute.conversation_id && (
@@ -965,7 +998,19 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
     } finally { setSaving(false); }
   }
 
-  if (sales.length === 0) return <p className="mt-8 text-sm text-muted-foreground">Noch nichts verkauft.</p>;
+  if (sales.length === 0) return (
+    <section className="mt-8">
+      <div className="mb-5">
+        <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink"><TrendingUp className="h-5 w-5 text-brand" /> Deine Verkäufe</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Verkäufe, Gebühren und Auszahlungsstatus auf einen Blick.</p>
+      </div>
+      <div className="rounded-[2rem] border-2 border-dashed border-border bg-card/40 p-10 text-center">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><TrendingUp className="h-6 w-6" /></span>
+        <p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nichts verkauft.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Sobald jemand bei dir kauft, erscheint der Verkauf hier.</p>
+      </div>
+    </section>
+  );
 
   const sums = { held: 0, frozen: 0, released: 0 };
   for (const s of sales) {
@@ -984,20 +1029,23 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
 
   return (
     <section className="mt-8">
+      <div className="mb-5">
+        <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
+          <TrendingUp className="h-5 w-5 text-brand" /> Deine Verkäufe
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">Verkäufe, Gebühren und Auszahlungsstatus auf einen Blick.</p>
+      </div>
       <div className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 text-sm text-amber-950">
         Die angezeigten Beträge sind dein Anteil nach CreaHQ-Gebühr, so wie sie beim Verkauf festgehalten wurde. Die 10-Tage-Frist ist eine vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
       </div>
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
-        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
-        <div className="rounded-3xl border border-border bg-card p-5"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
+        <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-amber-700">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
+        <div className="rounded-3xl border border-red-200 bg-red-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-red-700">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
+        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
       </div>
-      <h2 className="mb-4 inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
-        <Truck className="h-5 w-5" /> Deine Verkäufe
-      </h2>
       <ul className="space-y-3">
         {sales.map((s) => (
-          <li key={s.order_item_id} className="rounded-3xl border border-border bg-card p-5">
+          <li key={s.order_item_id} className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="truncate font-display text-base font-bold text-brand-ink">{s.listing_title}</div>
@@ -1086,7 +1134,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                 <div className="font-bold text-destructive">Käufer meldet: {s.report.reason}</div>
                 {s.report.note && <p className="mt-1 text-brand-ink">„{s.report.note}“</p>}
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {s.report.status === "open" ? "Wird von CreaHQ geprüft – bitte kläre es mit dem Käufer im Chat." : "Fall abgeschlossen."}
+                  {s.report.status === "open" ? "Wird von CreaHQ / KI geprüft – bitte kläre es mit dem Käufer im Chat." : "Fall abgeschlossen."}
                 </p>
               </div>
             )}
@@ -1109,27 +1157,44 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
   );
 }
 
-function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+type StatTone = "brand" | "emerald" | "amber" | "sky" | "violet" | "rose";
+
+function StatCard({ icon, label, value, tone = "brand" }: { icon: React.ReactNode; label: string; value: string; tone?: StatTone }) {
+  const tones: Record<StatTone, string> = {
+    brand: "bg-brand-soft text-brand",
+    emerald: "bg-emerald-500/10 text-emerald-600",
+    amber: "bg-amber-500/10 text-amber-600",
+    sky: "bg-sky-500/10 text-sky-600",
+    violet: "bg-violet-500/10 text-violet-600",
+    rose: "bg-rose-500/10 text-rose-600",
+  };
   return (
-    <div className="rounded-2xl border border-border bg-card p-5">
-      <div className="flex items-center gap-2 text-brand">{icon}<span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</span></div>
-      <div className="mt-2 font-display text-3xl font-black text-brand-ink">{value}</div>
+    <div className="rounded-3xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
+      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${tones[tone]}`}>{icon}</span>
+      <div className="mt-4 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className="mt-1 font-display text-3xl font-black tracking-tight text-brand-ink">{value}</div>
     </div>
   );
 }
 
 function AnalyticsStat({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-2xl bg-surface p-4">
-      <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
+    <div className="rounded-2xl border border-border bg-surface p-4">
+      <div className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
       <div className="mt-1 font-display text-2xl font-black text-brand-ink">{typeof value === "number" ? value.toLocaleString("de-DE") : value}</div>
     </div>
   );
 }
 
-function TabBtn({ label, active, onClick }: { label: ReactNode; active: boolean; onClick: () => void }) {
+function TabBtn({ label, active, onClick, icon }: { label: ReactNode; active: boolean; onClick: () => void; icon?: ReactNode }) {
   return (
-    <button onClick={onClick} className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition-colors ${active ? "bg-brand text-primary-foreground" : "text-brand-ink hover:bg-brand-soft"}`}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-bold transition-all ${active ? "bg-brand text-primary-foreground shadow-md shadow-brand/20" : "text-brand-ink hover:bg-brand-soft"}`}
+    >
+      {icon}
       {label}
     </button>
   );
@@ -1138,10 +1203,20 @@ function TabBtn({ label, active, onClick }: { label: ReactNode; active: boolean;
 function EmptyListings() {
   return (
     <div className="rounded-[2rem] border-2 border-dashed border-brand/30 bg-card/40 p-10 text-center">
+      <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><Package className="h-6 w-6" /></span>
       <p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nix online.</p>
       <p className="mt-1 text-sm text-muted-foreground">Klick "Neues Listing" und leg los.</p>
     </div>
   );
+}
+
+function listingStatus(l: MyListing): { label: string; className: string } {
+  if (l.kind !== "digital") return { label: "Nicht verfügbar · nur digitale Produkte", className: "bg-muted text-muted-foreground" };
+  if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700" };
+  if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-red-500/10 text-red-700" };
+  if (l.status === "published") return { label: "Aktiv", className: "bg-emerald-500/10 text-emerald-700" };
+  if (l.status === "draft") return { label: "Nicht öffentlich", className: "bg-amber-500/10 text-amber-700" };
+  return { label: l.status, className: "bg-muted text-muted-foreground" };
 }
 
 
