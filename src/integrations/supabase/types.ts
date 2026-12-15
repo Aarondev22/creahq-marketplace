@@ -857,18 +857,27 @@ export type Database = {
       }
       platform_settings: {
         Row: {
+          ai_api_key: string | null
+          hero_slides: Json
           id: number
+          moderation_mode: string
           physical_enabled: boolean
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          ai_api_key?: string | null
+          hero_slides?: Json
           id?: number
+          moderation_mode?: string
           physical_enabled?: boolean
           updated_at?: string
         }
         Update: {
+          ai_api_key?: string | null
+          hero_slides?: Json
           id?: number
+          moderation_mode?: string
           physical_enabled?: boolean
           updated_at?: string
         }

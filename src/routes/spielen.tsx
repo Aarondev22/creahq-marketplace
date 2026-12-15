@@ -18,9 +18,9 @@ export const Route = createFileRoute("/spielen")({
   head: () => ({
     meta: [
       { title: "Sprache wählen — CreaHQ" },
-      { name: "description", content: "Wähle deine Sprache auf CreaHQ aus einer Liste oder male eine Flagge." },
+      { name: "description", content: "Wähle deine Sprache auf CreaHQ aus einer übersichtlichen, durchsuchbaren Liste." },
       { property: "og:title", content: "Sprache wählen — CreaHQ" },
-      { property: "og:description", content: "Sprache per Liste oder per Flagge malen einstellen." },
+      { property: "og:description", content: "Sprache auf CreaHQ schnell und übersichtlich einstellen." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

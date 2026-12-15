@@ -19,6 +19,7 @@ import {
   Trash2,
   ShoppingBag,
   Send,
+  LayoutList,
 } from "lucide-react";
 import {
   listReports,
@@ -54,8 +55,10 @@ import {
   deleteListingAdmin,
 } from "@/lib/admin.functions";
 import { reportReasonLabel } from "@/lib/reports";
+import { ShowcaseTab } from "@/components/admin/ShowcaseTab";
+import { AiAutopilotSettings } from "@/components/admin/AiAutopilotSettings";
 
-type Tab = "reports" | "queue" | "products" | "users" | "contact" | "archive" | "disputes" | "codes" | "ai";
+type Tab = "reports" | "queue" | "products" | "users" | "contact" | "archive" | "disputes" | "codes" | "ai" | "news";
 const POS_KEY = "creahq.adminPanel.pos";
 
 export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -234,6 +237,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ["users", "Nutzer", <Users key="c" className="h-4 w-4" />],
           ["codes", "Codes", <TicketCheck key="t" className="h-4 w-4" />],
           ["ai", "KI-Konsole", <Bot key="i" className="h-4 w-4" />],
+          ["news", "Schaufenster", <LayoutList key="n" className="h-4 w-4" />],
           ["contact", "Kontakt", <MessageSquare key="m" className="h-4 w-4" />],
           ["archive", "Chat-Papierkorb", <Trash2 key="r" className="h-4 w-4" />],
           ["disputes", "Bestellfälle", <ShoppingBag key="o" className="h-4 w-4" />],
@@ -403,8 +407,13 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           )
         ) : tab === "codes" ? (
           <CodesTab />
+        ) : tab === "news" ? (
+          <ShowcaseTab />
         ) : tab === "ai" ? (
-          <AiConsoleTab />
+          <>
+            <AiAutopilotSettings />
+            <AiConsoleTab />
+          </>
         ) : tab === "reports" ? (
           <>
           <div className="mb-3 flex gap-2">

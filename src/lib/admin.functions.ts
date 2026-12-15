@@ -7,8 +7,9 @@ import { canManageRole } from "@/lib/security-rules";
 import { PRODUCT_CATEGORIES, getProductCategory } from "@/lib/categories";
 
 type Ctx = { supabase: SupabaseClient<Database>; userId: string };
+export type AdminCtx = Ctx;
 
-async function assertAdmin(context: Ctx) {
+export async function assertAdmin(context: Ctx) {
   const { data: profile, error: profileError } = await context.supabase
     .from("profiles")
     .select("banned,suspended_until")
