@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Settings, Store, Sun, Moon, Languages, ShoppingBag, ShieldCheck, ArrowLeft, ChevronRight, ExternalLink } from "lucide-react";
+import { Settings, Store, Sun, Moon, Languages, ShoppingBag, ShieldCheck, ArrowLeft, ChevronRight, ExternalLink, Check, RotateCcw } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { useTheme } from "@/hooks/useTheme";
+import { useTheme, HERO_THEMES } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
 import { LanguageSettings } from "@/components/LanguageSettings";
 import { AccountSettings } from "@/components/AccountSettings";
@@ -18,7 +18,7 @@ const sections = [
 export function SettingsDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useI18n();
   const [section, setSection] = useState<string | null>(null);
-  const { mode, setMode } = useTheme(); const { user } = useAuth();
+  const { mode, setMode, themeId, setTheme, resetTheme, backgroundsEnabled, toggleBackgrounds } = useTheme(); const { user } = useAuth();
   const { data: profile } = useQuery({ queryKey: ["profile", "settings", user?.id], enabled: !!user && open, queryFn: async () => {
     if (!user) return null;
     const { data } = await supabase.from("profiles").select("handle").eq("id", user.id).maybeSingle(); return data;
@@ -31,7 +31,22 @@ export function SettingsDrawer({ open, onOpenChange }: { open: boolean; onOpenCh
         {!selected ? <nav aria-label={t("Einstellungen")}>{sections.map((s, i) => <Button key={s.id} variant="ghost" className="h-auto min-h-16 w-full justify-start gap-3 rounded-none border-b border-border px-0 text-left" onClick={() => setSection(s.id)}><s.icon className="text-muted-foreground" /><span className="flex-1">{i + 1}. {t(s.label)}</span><ChevronRight /></Button>)}</nav> : <>
           <Button variant="ghost" className="mb-5 px-0" onClick={() => setSection(null)}><ArrowLeft /> {t("Alle Einstellungen")}</Button>
           <h2 className="mb-6 text-xl font-semibold">{t(selected.label)}</h2>
-          {section === "brightness" && <div className="grid grid-cols-2 gap-3"><Button variant={mode === "light" ? "secondary" : "outline"} aria-pressed={mode === "light"} className="h-14" onClick={() => setMode("light")}><Sun /> {t("Hell")}</Button><Button variant={mode === "dark" ? "secondary" : "outline"} aria-pressed={mode === "dark"} className="h-14" onClick={() => setMode("dark")}><Moon /> {t("Dunkel")}</Button></div>}
+          {section === "brightness" && <div className="flex flex-col gap-8">
+            <div className="grid grid-cols-2 gap-3"><Button variant={mode === "light" ? "secondary" : "outline"} aria-pressed={mode === "light"} className="h-14" onClick={() => setMode("light")}><Sun /> {t("Hell")}</Button><Button variant={mode === "dark" ? "secondary" : "outline"} aria-pressed={mode === "dark"} className="h-14" onClick={() => setMode("dark")}><Moon /> {t("Dunkel")}</Button></div>
+            <section aria-labelledby="accent-heading" className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <h3 id="accent-heading" className="text-sm font-semibold">{t("Farbakzente")}</h3>
+                <Button variant="ghost" size="sm" onClick={resetTheme}><RotateCcw /> {t("Standard")}</Button>
+              </div>
+              <div role="radiogroup" aria-labelledby="accent-heading" className="flex flex-wrap gap-3">
+                {HERO_THEMES.map(theme => { const active = theme.id === themeId; return <button key={theme.id} type="button" role="radio" aria-checked={active} onClick={() => setTheme(theme.id)} title={theme.label} className="flex flex-col items-center gap-1.5">
+                  <span className={`grid h-12 w-12 place-items-center rounded-full border border-border transition-transform hover:scale-105 ${active ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : ""}`} style={{ background: mode === "dark" ? theme.softDark : theme.softLight }}>{active && <Check className="h-4 w-4 text-foreground" />}</span>
+                  <span className={`text-xs ${active ? "font-semibold" : "text-muted-foreground"}`}>{theme.label}</span>
+                </button>; })}
+              </div>
+              <Button variant="outline" className="min-h-11 justify-between" aria-pressed={backgroundsEnabled} onClick={toggleBackgrounds}>{t("Hintergrundmotive")}<span className="text-muted-foreground">{backgroundsEnabled ? t("An") : t("Aus")}</span></Button>
+            </section>
+          </div>}
           {section === "language" && <LanguageSettings />}
           {section === "orders" && <Button asChild className="min-h-12 w-full"><Link to="/dashboard" search={{ tab: "orders" }} onClick={() => onOpenChange(false)}>{t("Meine Bestellungen")}<ExternalLink /></Link></Button>}
           {(section === "shop" || section === "orders" || section === "security") && !user && <Button asChild><Link to="/auth" search={{ mode: "signin" }} onClick={() => onOpenChange(false)}>{t("Anmelden")}</Link></Button>}

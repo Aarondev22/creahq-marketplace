@@ -1,14 +1,11 @@
 import { motion } from "motion/react";
-import { ArrowRight, Sparkles, Store, RotateCcw, Eye, EyeOff } from "lucide-react";
-import { useTheme, HERO_THEMES } from "@/hooks/useTheme";
+import { ArrowRight, Sparkles, Store } from "lucide-react";
+import { HeroNewsSlider } from "@/components/landing/HeroNewsSlider";
 import { useI18n } from "@/lib/i18n";
 
 
 export function Hero() {
   const { t } = useI18n();
-  const { themeId, setTheme, resetTheme, backgroundsEnabled, toggleBackgrounds } = useTheme();
-  const active = HERO_THEMES.find((t) => t.id === themeId) ?? HERO_THEMES[HERO_THEMES.length - 1];
-  const list = HERO_THEMES;
 
   return (
     <section className="relative overflow-hidden">
@@ -82,69 +79,13 @@ export function Hero() {
           </div>
         </div>
 
-        {/* Theme picker card — applies GLOBALLY */}
         <motion.div
-          initial={{ opacity: 0, y: 30, rotate: -2 }}
-          animate={{ opacity: 1, y: 0, rotate: 0 }}
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 0.1 }}
           className="relative"
         >
-          <div className="relative overflow-hidden rounded-[2rem] border border-border bg-brand-soft/60 p-6 brand-glow transition-all duration-500 sm:rounded-[2.5rem] sm:p-10 lg:rounded-r-none lg:border-r-0">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-xs font-bold uppercase tracking-widest text-brand-ink/70">{t("Theme-Mixer")}</div>
-                <div className="mt-1 text-sm text-muted-foreground">{t("Tap = ganze Seite ändert die Stimmung.")}</div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  onClick={toggleBackgrounds}
-                  className="grid h-9 w-9 place-items-center rounded-full bg-surface/80 text-brand-ink shadow-sm backdrop-blur transition-colors hover:bg-surface"
-                  title={t(backgroundsEnabled ? "Hintergrundmotive ausschalten" : "Hintergrundmotive einschalten")}
-                  aria-label={t(backgroundsEnabled ? "Hintergrundmotive ausschalten" : "Hintergrundmotive einschalten")}
-                  aria-pressed={backgroundsEnabled}
-                >
-                  {backgroundsEnabled ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                </button>
-                <button
-                  onClick={resetTheme}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-full bg-surface/80 px-3 py-1 text-xs font-bold uppercase tracking-wider text-brand-ink shadow-sm backdrop-blur transition-colors hover:bg-surface"
-                  title={t("Standard wiederherstellen")}
-                >
-                  <RotateCcw className="h-3 w-3" /> Reset
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-6 font-display text-2xl font-black leading-tight text-brand-ink sm:text-4xl sm:leading-none">
-              {active.label}
-            </div>
-
-            <div className="mt-6 grid grid-cols-5 gap-2 sm:gap-2.5">
-              {list.map((t) => {
-                const isActive = t.id === themeId;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => setTheme(t.id)}
-                    aria-label={`Theme ${t.label}`}
-                    title={t.label}
-                    className={`grid h-14 place-items-center overflow-hidden rounded-2xl shadow-sm backdrop-blur transition-all ${
-                      isActive ? "scale-110 ring-2 ring-brand" : "hover:scale-105"
-                    }`}
-                    style={{ background: isActive ? "var(--surface)" : t.softLight }}
-                  >
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-3 text-sm text-muted-foreground">
-              {t("Farben und Motive wirken auf die ganze Seite — Hell/Dunkel auch.")}
-            </p>
-
-          </div>
-
-          {/* Lucky star moved to <LuckyStar /> at section level — wandert über die Seite. */}
-
+          <HeroNewsSlider />
         </motion.div>
       </div>
     </section>
