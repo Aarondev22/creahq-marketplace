@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import type { ListingCard } from "@/lib/listings.functions";
+import { paymentClarity } from "@/lib/payment-clarity";
 
 export function ListingGridCard({ listing, showKind = true }: { listing: ListingCard; showKind?: boolean }) {
   const isDigital = listing.kind === "digital";
+  const clarity = paymentClarity(listing.price_model, listing.billing_interval);
   return (
     <Link
       to="/listing/$id"
@@ -34,9 +36,12 @@ export function ListingGridCard({ listing, showKind = true }: { listing: Listing
         <h3 className="mt-0.5 min-h-[2.5rem] line-clamp-2 font-display text-sm font-bold leading-snug text-brand-ink">
           {listing.title}
         </h3>
-        <span className="mt-auto pt-3">
+        <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
           <span className="inline-block rounded-lg bg-brand/10 px-3 py-1 text-xs font-extrabold text-brand transition-colors group-hover:bg-brand group-hover:text-primary-foreground">
-            {(listing.price_cents / 100).toFixed(2)} €
+            {(listing.price_cents / 100).toFixed(2)} €{clarity.priceSuffix}
+          </span>
+          <span className="inline-block rounded-lg border border-border bg-surface px-2 py-1 text-[10px] font-bold text-muted-foreground">
+            {clarity.badge}
           </span>
         </span>
       </div>

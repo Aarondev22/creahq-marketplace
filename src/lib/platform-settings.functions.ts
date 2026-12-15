@@ -82,6 +82,71 @@ export const saveHeroSlides = createServerFn({ method: "POST" })
     return data.slides;
   });
 
+export type ShowcasePickerProduct = {
+  id: string;
+  title: string;
+  cover_url: string | null;
+  seller_handle: string | null;
+};
+
+export type ShowcasePickerShop = {
+  id: string;
+  handle: string | null;
+  display_name: string | null;
+  image_url: string | null;
+};
+
+export type ShowcasePickers = {
+  products: ShowcasePickerProduct[];
+  shops: ShowcasePickerShop[];
+};
+
+/** Admin: Produkt- und Shop-Auswahl für Schaufenster-Slides. */
+export const fetchShowcasePickers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<ShowcasePickers> => {
+    await assertAdmin(context as AdminCtx);
+    const db = await admin();
+    const { data: listingRows, error: listingsError } = await db
+      .from("listings")
+      .select("id,title,cover_url,seller_id")
+      .eq("status", "published")
+      .eq("moderation_status", "approved")
+      .eq("kind", "digital")
+      .order("created_at", { ascending: false })
+      .limit(80);
+    if (listingsError) throw new Error("Produkte für die Auswahl konnten nicht geladen werden.");
+
+    const sellerIds = [...new Set((listingRows ?? []).map((row) => row.seller_id))];
+    const { data: sellerProfiles } = sellerIds.length
+      ? await db.from("profiles").select("id,handle").in("id", sellerIds)
+      : { data: [] as { id: string; handle: string | null }[] };
+    const handleById = new Map((sellerProfiles ?? []).map((profile) => [profile.id, profile.handle]));
+
+    const { data: shopRows, error: shopsError } = await db
+      .from("profiles")
+      .select("id,handle,display_name,avatar_url,banner_url")
+      .not("handle", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(80);
+    if (shopsError) throw new Error("Shops für die Auswahl konnten nicht geladen werden.");
+
+    return {
+      products: (listingRows ?? []).map((row) => ({
+        id: row.id,
+        title: row.title,
+        cover_url: row.cover_url,
+        seller_handle: handleById.get(row.seller_id) ?? null,
+      })),
+      shops: (shopRows ?? []).map((row) => ({
+        id: row.id,
+        handle: row.handle,
+        display_name: row.display_name,
+        image_url: row.banner_url || row.avatar_url || null,
+      })),
+    };
+  });
+
 export const saveModerationMode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { mode: unknown }) => ({ mode: d?.mode === "ai_autopilot" ? ("ai_autopilot" as const) : ("manual" as const) }))

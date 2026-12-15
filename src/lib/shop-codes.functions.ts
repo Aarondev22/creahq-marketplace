@@ -1,18 +1,47 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+
+export type ShopVoucherRecord = {
+  id: string;
+  code: string;
+  seller_id: string;
+  buyer_id: string | null;
+  amount_cents: number;
+  balance_cents: number;
+  active: boolean;
+  max_uses: number | null;
+  used_count: number;
+  valid_until: string | null;
+};
+
+export type ShopDiscountRecord = {
+  id: string;
+  code: string;
+  amount: number;
+  kind: string;
+  active: boolean;
+  used_count: number;
+  max_uses: number | null;
+  valid_until: string | null;
+};
+
+const SHOP_CODE_RE = /^[A-Z0-9-]{3,40}$/;
 
 export const fetchShopCodes = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    // Unyped access because the new voucher columns may not be in the generated types yet.
+    const db = context.supabase as unknown as SupabaseClient;
     const [vouchers, discounts] = await Promise.all([
-      context.supabase
+      db
         .from("shop_vouchers")
-        .select("id,code,seller_id,buyer_id,amount_cents,balance_cents,active")
+        .select("id,code,seller_id,buyer_id,amount_cents,balance_cents,active,max_uses,used_count,valid_until")
         .order("created_at", { ascending: false }),
-      context.supabase
+      db
         .from("discount_codes")
-        .select("id,code,amount,kind,active,used_count")
+        .select("id,code,amount,kind,active,used_count,max_uses,valid_until")
         .eq("owner_id", context.userId)
         .order("created_at", { ascending: false }),
     ]);
@@ -21,18 +50,21 @@ export const fetchShopCodes = createServerFn({ method: "GET" })
     }
     if (discounts.error)
       throw new Error("Die Codes konnten nicht geladen werden.");
-    const wallet = (vouchers.data ?? []).filter((v) => v.buyer_id === context.userId);
+    const voucherRows = (vouchers.data ?? []) as ShopVoucherRecord[];
+    const discountRows = (discounts.data ?? []) as ShopDiscountRecord[];
+    const wallet = voucherRows.filter((v) => v.buyer_id === context.userId);
     const sellerIds = [...new Set(wallet.map((v) => v.seller_id))];
     const { data: shops } = sellerIds.length
-      ? await context.supabase.from("profiles").select("id,handle,display_name").in("id", sellerIds)
-      : { data: [] };
+      ? await db.from("profiles").select("id,handle,display_name").in("id", sellerIds)
+      : { data: [] as { id: string; handle: string | null; display_name: string | null }[] };
     return {
-      issued: (vouchers.data ?? []).filter((v) => v.seller_id === context.userId),
+      issued: voucherRows.filter((v) => v.seller_id === context.userId),
       wallet: wallet.map(({ code: _code, ...v }) => ({
         ...v,
-        shop: shops?.find((p) => p.id === v.seller_id)?.display_name ?? "Shop",
+        shop:
+          (shops ?? []).find((p: { id: string }) => p.id === v.seller_id)?.display_name ?? "Shop",
       })),
-      discounts: discounts.data ?? [],
+      discounts: discountRows,
     };
   });
 
@@ -42,6 +74,9 @@ export const createShopCode = createServerFn({ method: "POST" })
     z.object({
       kind: z.enum(["percent", "credit"]),
       amount: z.number().int().positive().max(1000000),
+      code: z.string().optional(),
+      maxUses: z.number().int().min(1).max(1000000).nullable().optional(),
+      validDays: z.number().int().min(1).max(3650).nullable().optional(),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -67,24 +102,66 @@ export const createShopCode = createServerFn({ method: "POST" })
       throw new Error("Nur aktive Creator können Shop-Codes ausstellen.");
     if (data.kind === "percent" && data.amount > 100)
       throw new Error("Der Rabatt darf höchstens 100 % betragen.");
-    const code = `SHOP-${crypto.randomUUID().replace(/-/g, "").toUpperCase()}`;
+
+    const customCode = (data.code ?? "").trim().toUpperCase();
+    if (customCode && !SHOP_CODE_RE.test(customCode)) {
+      throw new Error("Der Code darf 3–40 Zeichen enthalten: nur Buchstaben, Zahlen und Bindestriche.");
+    }
+
+    const maxUses = data.maxUses ?? null;
+    const validDays = data.validDays ?? null;
+    const validUntil =
+      validDays === null ? null : new Date(Date.now() + validDays * 24 * 60 * 60 * 1000).toISOString();
+
+    const db = context.supabase as unknown as SupabaseClient;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    async function codeExists(code: string) {
+      const [discountHit, voucherHit] = await Promise.all([
+        supabaseAdmin.from("discount_codes").select("id").ilike("code", code).limit(1),
+        supabaseAdmin.from("shop_vouchers").select("id").ilike("code", code).limit(1),
+      ]);
+      if (discountHit.error) throw new Error("Der Code konnte nicht geprüft werden.");
+      if (voucherHit.error) throw new Error("Der Code konnte nicht geprüft werden.");
+      return (discountHit.data?.length ?? 0) > 0 || (voucherHit.data?.length ?? 0) > 0;
+    }
+
+    let code = customCode || `SHOP-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+    if (customCode && (await codeExists(customCode))) {
+      throw new Error("Dieser Code ist bereits vergeben. Bitte wähle einen anderen.");
+    }
+    if (!customCode) {
+      for (let attempt = 0; attempt < 3 && (await codeExists(code)); attempt++) {
+        code = `SHOP-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+      }
+    }
+
     const result =
       data.kind === "credit"
-        ? await supabaseAdmin.from("shop_vouchers").insert({
+        ? await db.from("shop_vouchers").insert({
             code,
             seller_id: context.userId,
             amount_cents: data.amount,
             balance_cents: data.amount,
+            max_uses: maxUses,
+            used_count: 0,
+            valid_until: validUntil,
           })
-        : await supabaseAdmin.from("discount_codes").insert({
+        : await db.from("discount_codes").insert({
             code,
             owner_id: context.userId,
             scope: "shop",
             kind: "percent",
             amount: data.amount,
+            max_uses: maxUses,
+            valid_until: validUntil,
           });
-    if (result.error) throw new Error("Der Shop-Code konnte nicht erstellt werden.");
+    if (result.error) {
+      if ((result.error as { code?: string }).code === "23505") {
+        throw new Error("Dieser Code ist bereits vergeben. Bitte wähle einen anderen.");
+      }
+      throw new Error("Der Shop-Code konnte nicht erstellt werden.");
+    }
     return { code };
   });
 

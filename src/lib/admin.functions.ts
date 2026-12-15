@@ -39,6 +39,7 @@ export type AdminReport = {
   status: string;
   admin_note: string | null;
   created_at: string;
+  ai_handled: boolean;
   target_handle: string | null;
   target_user_id: string | null;
 };
@@ -61,6 +62,7 @@ export type AdminEscalatedDispute = {
   conversation_id: string;
   reason: string;
   created_at: string;
+  resolution_note: string | null;
   buyer_name: string;
   seller_name: string;
   messages: { id: string; sender_name: string; body: string; created_at: string }[];
@@ -73,7 +75,7 @@ export const listEscalatedDisputes = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: disputes, error } = await supabaseAdmin
       .from("disputes")
-      .select("id,order_id,opened_by,seller_id,conversation_id,reason,created_at")
+      .select("id,order_id,opened_by,seller_id,conversation_id,reason,created_at,resolution_note")
       .eq("status", "investigating")
       .not("conversation_id", "is", null)
       .order("created_at", { ascending: false })
@@ -126,6 +128,7 @@ export const listEscalatedDisputes = createServerFn({ method: "GET" })
         conversation_id: dispute.conversation_id,
         reason: dispute.reason,
         created_at: dispute.created_at,
+        resolution_note: dispute.resolution_note ?? null,
         buyer_name: names.get(dispute.opened_by) ?? "Nutzer:in",
         seller_name: names.get(dispute.seller_id) ?? "Nutzer:in",
         messages: byConversation.get(dispute.conversation_id) ?? [],
@@ -305,47 +308,63 @@ export const prepareContactReply = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: contact, error: contactError } = await supabaseAdmin
       .from("contact_messages")
-      .select("id,sender_id,message")
+      .select("id,sender_id,message,conversation_id")
       .eq("id", data.contactMessageId)
       .maybeSingle();
     if (contactError || !contact) throw new Error("Kontakt-Nachricht wurde nicht gefunden.");
     if (!contact.sender_id) throw new Error("Gastnachrichten können nur per E-Mail beantwortet werden.");
 
     const adminId = (context as Ctx).userId;
-    const { data: existing, error: existingError } = await supabaseAdmin
-      .from("conversations")
-      .select("id")
-      .is("listing_id", null)
-      .eq("buyer_id", contact.sender_id)
-      .eq("seller_id", adminId)
-      .is("buyer_deleted_at", null)
-      .is("seller_deleted_at", null)
-      .maybeSingle();
-    if (existingError) throw new Error("Der Chat konnte nicht geladen werden.");
+    if (contact.sender_id === adminId) {
+      throw new Error("Das ist deine eigene Kontaktnachricht – antworte per E-Mail.");
+    }
 
-    let conversationId = existing?.id;
-    if (!conversationId) {
-      const { data: created, error: createError } = await supabaseAdmin
+    let conversationId: string | undefined = contact.conversation_id ?? undefined;
+    if (conversationId) {
+      const { data: existingConversation, error: existingConversationError } = await supabaseAdmin
         .from("conversations")
-        .insert({ listing_id: null, buyer_id: contact.sender_id, seller_id: adminId })
         .select("id")
-        .single();
-      if (createError && createError.code !== "23505") throw new Error("Der Antwort-Chat konnte nicht erstellt werden.");
-      if (created) conversationId = created.id;
-      else {
-        const { data: raced, error: raceError } = await supabaseAdmin
+        .eq("id", conversationId)
+        .eq("buyer_id", contact.sender_id)
+        .maybeSingle();
+      if (existingConversationError || !existingConversation) conversationId = undefined;
+    }
+    if (!conversationId) {
+      const { data: existing, error: existingError } = await supabaseAdmin
+        .from("conversations")
+        .select("id")
+        .is("listing_id", null)
+        .eq("buyer_id", contact.sender_id)
+        .eq("seller_id", adminId)
+        .is("buyer_deleted_at", null)
+        .is("seller_deleted_at", null)
+        .maybeSingle();
+      if (existingError) throw new Error("Der Chat konnte nicht geladen werden.");
+      conversationId = existing?.id;
+      if (!conversationId) {
+        const { data: created, error: createError } = await supabaseAdmin
           .from("conversations")
+          .insert({ listing_id: null, buyer_id: contact.sender_id, seller_id: adminId })
           .select("id")
-          .is("listing_id", null)
-          .eq("buyer_id", contact.sender_id)
-          .eq("seller_id", adminId)
-          .is("buyer_deleted_at", null)
-          .is("seller_deleted_at", null)
-          .maybeSingle();
-        if (raceError || !raced) throw new Error("Der Antwort-Chat konnte nicht geladen werden.");
-        conversationId = raced.id;
+          .single();
+        if (createError && createError.code !== "23505") throw new Error("Der Antwort-Chat konnte nicht erstellt werden.");
+        if (created) conversationId = created.id;
+        else {
+          const { data: raced, error: raceError } = await supabaseAdmin
+            .from("conversations")
+            .select("id")
+            .is("listing_id", null)
+            .eq("buyer_id", contact.sender_id)
+            .eq("seller_id", adminId)
+            .is("buyer_deleted_at", null)
+            .is("seller_deleted_at", null)
+            .maybeSingle();
+          if (raceError || !raced) throw new Error("Der Antwort-Chat konnte nicht geladen werden.");
+          conversationId = raced.id;
+        }
       }
     }
+    if (!conversationId) throw new Error("Der Antwort-Chat konnte nicht geladen werden.");
 
     const { data: originalMessage, error: originalError } = await supabaseAdmin
       .from("messages")
@@ -381,7 +400,7 @@ export const listReports = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let query = supabaseAdmin
       .from("reports")
-      .select("id,target_type,target_id,reason,note,evidence_url,status,admin_note,created_at")
+      .select("id,target_type,target_id,reason,note,evidence_url,status,admin_note,created_at,ai_handled")
       .order("created_at", { ascending: false })
       .limit(100);
     query = input.state === "open" ? query.eq("status", "open") : query.neq("status", "open");
@@ -455,7 +474,7 @@ export const listModerationQueue = createServerFn({ method: "GET" })
     const { data, error } = await supabaseAdmin
       .from("listings")
       .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at")
-      .or("moderation_status.eq.pending,moderation_status.eq.rejected,status.eq.draft")
+      .or("moderation_status.eq.pending,moderation_status.eq.rejected,status.neq.published")
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) throw new Error(error.message);
@@ -649,11 +668,20 @@ export const toggleUserRole = createServerFn({ method: "POST" })
 
 export type AdminListingFull = AdminListing & { price_cents: number; currency: string; category: string | null };
 
+const LISTING_FILTERS = ["all", "approved", "pending", "rejected", "paused"] as const;
+
+function parseCategorySlugs(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const allowed = new Set(PRODUCT_CATEGORIES.map((category) => category.slug));
+  return [...new Set(input.map((value) => String(value)).filter((value) => allowed.has(value as (typeof PRODUCT_CATEGORIES)[number]["slug"])))];
+}
+
 export const listAllListings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { q?: string; filter?: string }) => ({
+  .inputValidator((d: { q?: string; filter?: string; categories?: unknown }) => ({
     q: String(d?.q ?? "").trim().slice(0, 80),
-    filter: ["all", "approved", "pending", "rejected", "paused", ...PRODUCT_CATEGORIES.map((category) => category.slug)].includes(String(d?.filter)) ? String(d?.filter) : "all",
+    filter: (LISTING_FILTERS as readonly string[]).includes(String(d?.filter)) ? String(d?.filter) : "all",
+    categories: parseCategorySlugs(d?.categories),
   }))
   .handler(async ({ data, context }): Promise<AdminListingFull[]> => {
     await assertAdmin(context as Ctx);
@@ -668,11 +696,15 @@ export const listAllListings = createServerFn({ method: "GET" })
       query = query.eq("status", "published").eq("moderation_status", "approved");
     } else if (data.filter === "paused") {
       query = query.neq("status", "published");
-    } else if (getProductCategory(data.filter)) {
-      const category = getProductCategory(data.filter)!;
-      query = query.in("category", [category.label, ...category.aliases]);
     } else {
       query = query.eq("moderation_status", data.filter);
+    }
+    if (data.categories.length > 0) {
+      const values = data.categories.flatMap((slug) => {
+        const category = getProductCategory(slug);
+        return category ? [category.label, ...category.aliases] : [];
+      });
+      query = query.in("category", [...new Set(values)]);
     }
     const { data: rows, error } = await query;
     if (error) throw new Error(error.message);
@@ -931,33 +963,73 @@ export type AdminBroadcast = {
   created_at: string;
 };
 
-export type BroadcastAudience = "all" | "seller" | "pro" | "verified";
+export type BroadcastAudience = "all" | "seller" | "pro" | "verified" | "custom";
+const BROADCAST_AUDIENCES = ["all", "seller", "pro", "verified"] as const;
+const BROADCAST_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isActiveProfile(profile: { banned: boolean | null; suspended_until: string | null }) {
+  if (profile.banned) return false;
+  if (profile.suspended_until && new Date(profile.suspended_until) > new Date()) return false;
+  return true;
+}
 
 async function resolveAudienceRecipients(
   supabaseAdmin: SupabaseClient<Database>,
-  audience: BroadcastAudience,
+  audiences: string[],
+  userIds: string[],
 ): Promise<string[]> {
-  if (audience === "seller") {
+  const recipients = new Set<string>();
+
+  const addProfiles = async (mode: "all" | "pro" | "verified") => {
+    let query = supabaseAdmin
+      .from("profiles")
+      .select("id,is_pro,pro_expires_at,is_verified,banned,suspended_until");
+    if (mode === "pro") query = query.eq("is_pro", true);
+    if (mode === "verified") query = query.eq("is_verified", true);
+    const { data: profiles, error } = await query.limit(5000);
+    if (error) throw new Error("Zielgruppe konnte nicht ermittelt werden.");
+    for (const profile of profiles ?? []) {
+      if (!isActiveProfile(profile)) continue;
+      if (mode === "pro" && !isProActive(profile.is_pro, profile.pro_expires_at)) continue;
+      recipients.add(profile.id);
+    }
+  };
+
+  if (audiences.includes("all")) await addProfiles("all");
+  if (audiences.includes("pro")) await addProfiles("pro");
+  if (audiences.includes("verified")) await addProfiles("verified");
+
+  if (audiences.includes("seller")) {
     const { data: sellerRoles, error } = await supabaseAdmin
       .from("user_roles")
       .select("user_id")
       .eq("role", "seller");
     if (error) throw new Error("Verkäufer konnten nicht ermittelt werden.");
-    return [...new Set((sellerRoles ?? []).map((row) => row.user_id))];
+    const sellerIds = [...new Set((sellerRoles ?? []).map((row) => row.user_id))];
+    for (let i = 0; i < sellerIds.length; i += 500) {
+      const { data: profiles, error: profileError } = await supabaseAdmin
+        .from("profiles")
+        .select("id,banned,suspended_until")
+        .in("id", sellerIds.slice(i, i + 500));
+      if (profileError) throw new Error("Zielgruppe konnte nicht ermittelt werden.");
+      for (const profile of profiles ?? []) {
+        if (isActiveProfile(profile)) recipients.add(profile.id);
+      }
+    }
   }
-  let query = supabaseAdmin.from("profiles").select("id,is_pro,pro_expires_at,is_verified,banned,suspended_until");
-  if (audience === "pro") query = query.eq("is_pro", true);
-  if (audience === "verified") query = query.eq("is_verified", true);
-  const { data: profiles, error } = await query.limit(5000);
-  if (error) throw new Error("Zielgruppe konnte nicht ermittelt werden.");
-  return (profiles ?? [])
-    .filter((profile) => {
-      if (profile.banned) return false;
-      if (profile.suspended_until && new Date(profile.suspended_until) > new Date()) return false;
-      if (audience === "pro") return isProActive(profile.is_pro, profile.pro_expires_at);
-      return true;
-    })
-    .map((profile) => profile.id);
+
+  for (let i = 0; i < userIds.length; i += 500) {
+    const { data: profiles, error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .select("id,banned,suspended_until")
+      .in("id", userIds.slice(i, i + 500));
+    if (profileError) throw new Error("Ausgewählte Nutzer konnten nicht ermittelt werden.");
+    for (const profile of profiles ?? []) {
+      if (isActiveProfile(profile)) recipients.add(profile.id);
+    }
+  }
+
+  return [...recipients];
 }
 
 export const sendAdminMessage = createServerFn({ method: "POST" })
@@ -1036,37 +1108,53 @@ export const sendAdminMessage = createServerFn({ method: "POST" })
 
 export const sendAdminBroadcast = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { audience: string; title: string; body: string }) => {
-    const audience = String(input?.audience ?? "");
-    if (!["all", "seller", "pro", "verified"].includes(audience)) throw new Error("Unbekannte Zielgruppe.");
+  .inputValidator((input: { audience?: string; audiences?: unknown; userIds?: unknown; title: string; body: string }) => {
+    const rawAudiences = Array.isArray(input?.audiences)
+      ? input.audiences
+      : input?.audience
+        ? [input.audience]
+        : [];
+    const audiences = [...new Set(
+      rawAudiences
+        .map((value) => String(value))
+        .filter((value) => (BROADCAST_AUDIENCES as readonly string[]).includes(value)),
+    )];
+    const rawUserIds = Array.isArray(input?.userIds) ? input.userIds.map((value) => String(value)) : [];
+    const userIds = [...new Set(rawUserIds.filter((value) => BROADCAST_UUID_RE.test(value)))].slice(0, 500);
+    if (audiences.length === 0 && userIds.length === 0) {
+      throw new Error("Bitte wähle mindestens eine Zielgruppe oder bestimmte Nutzer aus.");
+    }
     const title = String(input?.title ?? "").trim();
     const body = String(input?.body ?? "").trim();
     if (!title || title.length > 120) throw new Error("Der Betreff muss zwischen 1 und 120 Zeichen enthalten.");
     if (!body || body.length > 4000) throw new Error("Die Nachricht muss zwischen 1 und 4.000 Zeichen enthalten.");
-    return { audience: audience as BroadcastAudience, title, body };
+    return { audiences, userIds, title, body };
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const recipientIds = await resolveAudienceRecipients(supabaseAdmin, data.audience);
+    const recipientIds = await resolveAudienceRecipients(supabaseAdmin, data.audiences, data.userIds);
     if (!recipientIds.length) throw new Error("In dieser Zielgruppe sitzt gerade niemand.");
 
     const now = new Date().toISOString();
-    const { error: notificationError } = await supabaseAdmin.from("notifications").insert(
-      recipientIds.map((userId) => ({
-        user_id: userId,
-        category: "founder_news",
-        title: data.title,
-        body: data.body.slice(0, 140),
-        link: "/nachrichten",
-      })),
-    );
-    if (notificationError) throw new Error("Die Massen-Nachricht konnte nicht zugestellt werden.");
+    for (let i = 0; i < recipientIds.length; i += 500) {
+      const { error: notificationError } = await supabaseAdmin.from("notifications").insert(
+        recipientIds.slice(i, i + 500).map((userId) => ({
+          user_id: userId,
+          category: "founder_news",
+          title: data.title,
+          body: data.body.slice(0, 140),
+          link: "/nachrichten",
+        })),
+      );
+      if (notificationError) throw new Error("Die Massen-Nachricht konnte nicht zugestellt werden.");
+    }
 
+    const audienceLabel = [...data.audiences, ...(data.userIds.length ? ["custom"] : [])].join(",");
     const { error: logError } = await supabaseAdmin.from("admin_broadcasts").insert({
       title: data.title,
       body: data.body,
-      audience: data.audience,
+      audience: audienceLabel,
       recipient_count: recipientIds.length,
       sent_by: (context as Ctx).userId,
       created_at: now,

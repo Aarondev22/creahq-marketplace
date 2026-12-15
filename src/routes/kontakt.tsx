@@ -30,23 +30,41 @@ function ContactPage() {
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (auth.user) {
-        const conversationId = await startSupportConversation();
-        const { error } = await supabase.from("contact_messages").insert({
-          ...payload,
-          sender_id: auth.user.id,
-          conversation_id: conversationId,
-        });
-        if (error) throw new Error("Deine Nachricht konnte nicht gespeichert werden.");
-        saved = true;
+        let conversationId: string | null = null;
         try {
-          await sendMessage(conversationId, payload.message);
+          conversationId = await startSupportConversation();
         } catch (error) {
-          chatMessageFailed = true;
-          console.warn("Contact message was saved, but its support chat message could not be sent.", error);
-          toast.warning("Deine Nachricht ist angekommen. Du kannst im Support-Chat nachsehen.");
+          console.warn("Support chat could not be opened; saving contact message without chat.", error);
         }
-        setSent(true);
-        await navigate({ to: "/nachrichten", search: { c: conversationId, offer: undefined } });
+
+        if (conversationId) {
+          const { error } = await supabase.from("contact_messages").insert({
+            ...payload,
+            sender_id: auth.user.id,
+            conversation_id: conversationId,
+          });
+          if (error) throw new Error("Deine Nachricht konnte nicht gespeichert werden.");
+          saved = true;
+          try {
+            await sendMessage(conversationId, payload.message);
+          } catch (error) {
+            chatMessageFailed = true;
+            console.warn("Contact message was saved, but its support chat message could not be sent.", error);
+            toast.warning("Deine Nachricht ist angekommen. Du kannst im Support-Chat nachsehen.");
+          }
+          setSent(true);
+          await navigate({ to: "/nachrichten", search: { c: conversationId, offer: undefined } });
+        } else {
+          // Kein Support-Chat verfügbar (z. B. einziger Admin schreibt selbst): Nachricht trotzdem ans Admin-Panel senden.
+          const { error } = await supabase.from("contact_messages").insert({
+            ...payload,
+            sender_id: auth.user.id,
+            conversation_id: null,
+          });
+          if (error) throw new Error("Deine Nachricht konnte nicht gespeichert werden.");
+          saved = true;
+          setSent(true);
+        }
       } else {
         const { error } = await supabase.from("contact_messages").insert(payload);
         if (error) throw new Error("Konnte nicht speichern — versuch's per E-Mail.");

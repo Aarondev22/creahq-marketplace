@@ -261,7 +261,7 @@ function CartPage() {
                       </Link>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {item.price_model === "pwyw" ? "Dein Wunschpreis · " : ""}
-                        {formatEuro(item.price_cents)} pro Stück
+                        {formatEuro(item.price_cents)} pro Stück · Einmalzahlung
                       </p>
                       <div className="mt-2 flex items-center gap-2">
                         <button

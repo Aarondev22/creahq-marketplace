@@ -365,27 +365,34 @@ export const startShopConversation = createServerFn({ method: "POST" })
 
 export const startSupportConversation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .handler(async ({ context }): Promise<string | null> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: roleRows, error: rolesError } = await supabaseAdmin
       .from("user_roles")
       .select("user_id,role")
       .in("role", ["founder", "admin"])
       .limit(100);
-    if (rolesError) throw new Error("Der Support-Chat ist gerade nicht verfügbar.");
+    if (rolesError) {
+      console.warn("Support roles could not be loaded.", rolesError);
+      return null;
+    }
     const supportIds = [...new Set((roleRows ?? []).map((row) => row.user_id))]
       .filter((userId) => userId !== context.userId);
-    if (!supportIds.length) throw new Error("Der Support-Chat ist gerade nicht verfügbar.");
+    // Kein anderer Support da (z. B. Founder schreibt sich selbst): Kontakt wird ohne Chat gespeichert.
+    if (!supportIds.length) return null;
 
     const { data: supportProfiles, error: profilesError } = await supabaseAdmin
       .from("profiles")
       .select("id,banned,suspended_until")
       .in("id", supportIds);
-    if (profilesError) throw new Error("Der Support-Chat ist gerade nicht verfügbar.");
+    if (profilesError) {
+      console.warn("Support profiles could not be loaded.", profilesError);
+      return null;
+    }
     const roleById = new Map((roleRows ?? []).map((row) => [row.user_id, row.role]));
     const support = (supportProfiles ?? [])
       .filter((profile) => !profile.banned && (!profile.suspended_until || new Date(profile.suspended_until) <= new Date()))
       .sort((a, b) => Number(roleById.get(b.id) === "founder") - Number(roleById.get(a.id) === "founder"))[0];
-    if (!support) throw new Error("Der Support-Chat ist gerade nicht verfügbar.");
+    if (!support) return null;
     return findOrCreateDirectConversation(context, support.id);
   });

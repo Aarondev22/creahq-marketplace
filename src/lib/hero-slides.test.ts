@@ -40,6 +40,16 @@ describe("hero slides", () => {
     expect(effectiveModerationMode("whatever", true)).toBe("manual");
   });
 
+  it("accepts the extended showcase slide types", () => {
+    const slides = sanitizeHeroSlides([
+      { title: "Pro Drop", href: "/browse", type: "pro_product" },
+      { title: "Neuheit", href: "/browse", type: "new" },
+      { title: "Sponsor", href: "https://example.com", type: "sponsor" },
+    ]);
+    expect(slides.map((slide) => slide.type)).toEqual(["pro_product", "new", "sponsor"]);
+    expect(slides.every((slide) => slide.id.length > 0)).toBe(true);
+  });
+
   it("never reveals the full key", () => {
     expect(maskApiKey("sk-abcdefghijklmnop")).toBe("sk-••••mnop");
     expect(maskApiKey(null)).toBeNull();

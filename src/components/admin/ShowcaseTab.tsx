@@ -1,10 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, RotateCcw, Save, Trash2, X } from "lucide-react";
-import { fetchAdminPlatformSettings, saveHeroSlides } from "@/lib/platform-settings.functions";
-import { DEFAULT_HERO_SLIDES, HERO_SLIDE_LIMITS, HERO_SLIDE_TYPES, type HeroSlide } from "@/lib/hero-slides";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Maximize2, Pencil, Play, Plus, RotateCcw, Save, Trash2, X } from "lucide-react";
+import {
+  fetchAdminPlatformSettings,
+  fetchShowcasePickers,
+  saveHeroSlides,
+  type ShowcasePickers,
+} from "@/lib/platform-settings.functions";
+import {
+  DEFAULT_HERO_SLIDES,
+  HERO_SLIDE_LIMITS,
+  HERO_SLIDE_TYPES,
+  PRODUCT_SLIDE_TYPES,
+  SHOP_SLIDE_TYPES,
+  type HeroSlide,
+} from "@/lib/hero-slides";
 
 const EMPTY_SLIDE: HeroSlide = {
   id: "",
@@ -24,6 +36,7 @@ const inputCls =
 
 export function ShowcaseTab() {
   const getSettings = useServerFn(fetchAdminPlatformSettings);
+  const getPickers = useServerFn(fetchShowcasePickers);
   const save = useServerFn(saveHeroSlides);
   const queryClient = useQueryClient();
   const [slides, setSlides] = useState<HeroSlide[]>([]);
@@ -33,6 +46,9 @@ export function ShowcaseTab() {
   const [migrationMissing, setMigrationMissing] = useState(false);
   const [editing, setEditing] = useState<{ index: number | null; slide: HeroSlide } | null>(null);
   const [previewIndex, setPreviewIndex] = useState(0);
+  const [fullscreenSlide, setFullscreenSlide] = useState<HeroSlide | null>(null);
+  const [pickers, setPickers] = useState<ShowcasePickers | null>(null);
+  const [pickersLoading, setPickersLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +64,51 @@ export function ShowcaseTab() {
       cancelled = true;
     };
   }, [getSettings]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPickers()
+      .then((result) => {
+        if (!cancelled) setPickers(result);
+      })
+      .catch((error: Error) => {
+        console.warn("Showcase pickers unavailable.", error);
+      })
+      .finally(() => !cancelled && setPickersLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [getPickers]);
+
+  useEffect(() => {
+    if (!fullscreenSlide) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setFullscreenSlide(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreenSlide]);
+
+  const previewSlides = useMemo(() => {
+    let base: HeroSlide[];
+    if (editing) {
+      base = editing.index === null
+        ? [...slides, editing.slide]
+        : slides.map((slide, index) => (index === editing.index ? editing.slide : slide));
+    } else {
+      base = slides;
+    }
+    const active = base.filter((slide) => slide.active && slide.title.trim().length > 0);
+    if (active.length > 0) return active;
+    // Während der Bearbeitung zeigen wir den Entwurf auch ohne "Aktiv"-Haken.
+    if (editing && editing.slide.title.trim().length > 0) return [editing.slide];
+    if (slides.length === 0) return DEFAULT_HERO_SLIDES;
+    return active;
+  }, [slides, editing]);
+
+  useEffect(() => {
+    if (previewIndex > previewSlides.length - 1) setPreviewIndex(Math.max(0, previewSlides.length - 1));
+  }, [previewIndex, previewSlides.length]);
 
   function update(next: HeroSlide[]) {
     setSlides(next);
@@ -93,8 +154,10 @@ export function ShowcaseTab() {
 
   if (loading) return <div className="h-24 animate-pulse rounded-2xl bg-brand-soft/50" />;
 
-  const previewSlides = slides.filter((s) => s.active);
-  const preview = previewSlides.length > 0 ? previewSlides[Math.min(previewIndex, previewSlides.length - 1)] : null;
+  const preview = previewSlides.length > 0
+    ? previewSlides[Math.min(previewIndex, previewSlides.length - 1)]
+    : null;
+  const isDefaultPreview = slides.length === 0 && !editing && previewSlides === DEFAULT_HERO_SLIDES;
 
   return (
     <div className="flex flex-col gap-3">
@@ -141,78 +204,197 @@ export function ShowcaseTab() {
 
       {preview && (
         <div className="rounded-2xl border border-border bg-surface p-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Live-Vorschau (so sieht es auf der Startseite aus)</span>
-            {previewSlides.length > 1 && (
-              <div className="flex gap-1">
-                {previewSlides.map((s, i) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setPreviewIndex(i)}
-                    aria-label={`Vorschau: ${s.title}`}
-                    className={`h-2 rounded-full transition-all ${i === previewIndex ? "w-6 bg-brand" : "w-2 bg-muted-foreground/40 hover:bg-muted-foreground/70"}`}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[1.5rem] border border-border bg-brand-ink sm:aspect-[4/3]">
-            {preview.type === "video" && preview.videoUrl ? (
-              <video src={preview.videoUrl} poster={preview.imageUrl || undefined} className="absolute inset-0 h-full w-full object-cover" autoPlay muted loop playsInline />
-            ) : preview.imageUrl ? (
-              <img src={preview.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
-            ) : (
-              <div aria-hidden className="absolute inset-0 bg-brand" />
-            )}
-            <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/10" />
-            <div className="relative flex h-full flex-col justify-between p-4 sm:p-6">
-              {preview.badge ? (
-                <span className="w-fit rounded-md bg-brand px-2.5 py-1 text-[11px] font-black uppercase tracking-widest text-primary-foreground">{preview.badge}</span>
-              ) : (
-                <span />
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              {isDefaultPreview
+                ? "Live-Vorschau · Standard-Slides (so sieht es auf der Startseite aus)"
+                : editing
+                  ? "Live-Vorschau · inkl. aktuellem Entwurf (so sieht es auf der Startseite aus)"
+                  : "Live-Vorschau (so sieht es auf der Startseite aus)"}
+            </span>
+            <div className="flex items-center gap-2">
+              {previewSlides.length > 1 && (
+                <div className="flex gap-1">
+                  {previewSlides.map((s, i) => (
+                    <button
+                      key={`${s.id}-${i}`}
+                      type="button"
+                      onClick={() => setPreviewIndex(i)}
+                      aria-label={`Vorschau: ${s.title || "Slide"}`}
+                      className={`h-2 rounded-full transition-all ${i === Math.min(previewIndex, previewSlides.length - 1) ? "w-6 bg-brand" : "w-2 bg-muted-foreground/40 hover:bg-muted-foreground/70"}`}
+                    />
+                  ))}
+                </div>
               )}
-              <div className="flex flex-col gap-3">
-                <h3 className="text-balance font-display text-2xl font-black leading-none tracking-tight text-slate-50 sm:text-3xl">{preview.title}</h3>
-                {preview.teaser && <p className="max-w-md text-pretty text-sm leading-relaxed text-slate-200">{preview.teaser}</p>}
-                <span className="inline-flex w-fit items-center gap-2 rounded-full bg-slate-50 px-4 py-2 text-sm font-bold text-slate-950">
-                  {preview.ctaLabel}
-                  <span aria-hidden>→</span>
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setFullscreenSlide(preview)}
+                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-bold text-brand-ink hover:border-brand"
+              >
+                <Maximize2 className="h-3.5 w-3.5" /> Groß ansehen
+              </button>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setFullscreenSlide(preview)}
+            aria-label="Große Vorschau öffnen"
+            title="Klicken für große Vorschau"
+            className="group relative block w-full cursor-zoom-in text-left"
+          >
+            <SlidePreview slide={preview} />
+            <span className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-1 text-[10px] font-bold text-slate-50 opacity-0 backdrop-blur transition group-hover:opacity-100">
+              <Maximize2 className="h-3 w-3" /> Große Vorschau
+            </span>
+          </button>
+          <p className="mt-2 text-[11px] text-muted-foreground">Klicke auf die Vorschau, um sie groß im Vollbild anzusehen.</p>
         </div>
       )}
 
-      {editing && <SlideForm value={editing.slide} onChange={(slide) => setEditing({ ...editing, slide })} onCancel={() => setEditing(null)} onSubmit={commitEdit} />}
+      {editing && (
+        <SlideForm
+          value={editing.slide}
+          onChange={(slide) => setEditing({ ...editing, slide })}
+          onCancel={() => setEditing(null)}
+          onSubmit={commitEdit}
+          pickers={pickers}
+          pickersLoading={pickersLoading}
+        />
+      )}
 
       <ul className="flex flex-col gap-2">
         {slides.map((slide, i) => (
-          <li key={slide.id} className={`flex items-center gap-3 rounded-2xl border border-border bg-card p-2 ${slide.active ? "" : "opacity-60"}`}>
-            <div className="h-14 w-20 shrink-0 overflow-hidden rounded-xl bg-brand-soft">
-              {slide.imageUrl && <img src={slide.imageUrl} alt="" className="h-full w-full object-cover" />}
-            </div>
+          <li key={slide.id} className={`flex items-center gap-1.5 rounded-2xl border border-border bg-card p-2 ${slide.active ? "" : "opacity-60"}`}>
+            <button
+              type="button"
+              onClick={() => setFullscreenSlide(slide)}
+              aria-label={`${slide.title || "Slide"} groß ansehen`}
+              title="Große Vorschau"
+              className="relative h-14 w-20 shrink-0 overflow-hidden rounded-xl bg-brand-soft"
+            >
+              {slide.type === "video" && slide.videoUrl ? (
+                <>
+                  {slide.imageUrl && <img src={slide.imageUrl} alt="" className="h-full w-full object-cover" />}
+                  <span className="absolute inset-0 grid place-items-center bg-slate-950/40 text-slate-50"><Play className="h-4 w-4" /></span>
+                </>
+              ) : slide.imageUrl ? (
+                <img src={slide.imageUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span className="grid h-full w-full place-items-center text-[10px] text-muted-foreground">Kein Bild</span>
+              )}
+            </button>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-brand-ink">{slide.badge || "—"}</span>
                 <span className="text-[10px] text-muted-foreground">{HERO_SLIDE_TYPES.find((t) => t.value === slide.type)?.label}</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${slide.active ? "bg-emerald-500/15 text-emerald-700" : "bg-muted text-muted-foreground"}`}>
+                  {slide.active ? "Aktiv" : "Pausiert"}
+                </span>
               </div>
               <div className="truncate text-sm font-bold text-foreground">{slide.title}</div>
               <div className="truncate text-xs text-muted-foreground">{slide.href}</div>
             </div>
-            <div className="flex shrink-0 items-center">
-              <IconBtn label="Nach oben" onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp className="h-4 w-4" /></IconBtn>
-              <IconBtn label="Nach unten" onClick={() => move(i, 1)} disabled={i === slides.length - 1}><ArrowDown className="h-4 w-4" /></IconBtn>
-              <IconBtn label={slide.active ? "Deaktivieren" : "Aktivieren"} onClick={() => update(slides.map((s, j) => (j === i ? { ...s, active: !s.active } : s)))}>
-                {slide.active ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-              </IconBtn>
-              <IconBtn label="Bearbeiten" onClick={() => setEditing({ index: i, slide: { ...slide } })}><Pencil className="h-4 w-4" /></IconBtn>
-              <IconBtn label="Löschen" onClick={() => update(slides.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></IconBtn>
+            <div className="flex shrink-0 flex-col items-center sm:flex-row">
+              <div className="flex items-center">
+                <IconBtn label="Nach oben" onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp className="h-4 w-4" /></IconBtn>
+                <IconBtn label="Nach unten" onClick={() => move(i, 1)} disabled={i === slides.length - 1}><ArrowDown className="h-4 w-4" /></IconBtn>
+              </div>
+              <div className="flex items-center">
+                <IconBtn label={slide.active ? "Deaktivieren" : "Aktivieren"} onClick={() => update(slides.map((s, j) => (j === i ? { ...s, active: !s.active } : s)))}>
+                  {slide.active ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                </IconBtn>
+                <IconBtn label="Bearbeiten" onClick={() => setEditing({ index: i, slide: { ...slide } })}><Pencil className="h-4 w-4" /></IconBtn>
+                <IconBtn label="Löschen" onClick={() => update(slides.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></IconBtn>
+              </div>
             </div>
           </li>
         ))}
       </ul>
+
+      {fullscreenSlide && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Große Slide-Vorschau"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setFullscreenSlide(null);
+          }}
+        >
+          <div className="flex max-h-[96vh] w-full max-w-5xl flex-col gap-3 rounded-[2rem] border border-border bg-card p-3 shadow-2xl sm:p-4">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-foreground">{fullscreenSlide.title || "Slide-Vorschau"}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {HERO_SLIDE_TYPES.find((t) => t.value === fullscreenSlide.type)?.label} · So erscheint der Slide auf der Startseite
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFullscreenSlide(null)}
+                aria-label="Große Vorschau schließen"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground hover:border-brand hover:text-brand"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="min-h-0 overflow-y-auto">
+              <SlidePreview slide={fullscreenSlide} large />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SlidePreview({ slide, large = false }: { slide: HeroSlide; large?: boolean }) {
+  return (
+    <div
+      className={`relative w-full overflow-hidden border border-border bg-brand-ink ${
+        large ? "aspect-[16/9] rounded-[1.5rem]" : "aspect-[4/5] rounded-[1.5rem] sm:aspect-[4/3]"
+      }`}
+    >
+      {slide.type === "video" && slide.videoUrl ? (
+        <video
+          key={slide.videoUrl}
+          src={slide.videoUrl}
+          poster={slide.imageUrl || undefined}
+          className="absolute inset-0 h-full w-full object-cover"
+          autoPlay
+          muted
+          loop
+          playsInline
+        />
+      ) : slide.imageUrl ? (
+        <img src={slide.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <div aria-hidden className="absolute inset-0 bg-brand" />
+      )}
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/10" />
+      <div className={`relative flex h-full flex-col justify-between ${large ? "p-6 sm:p-10" : "p-4 sm:p-6"}`}>
+        {slide.badge ? (
+          <span className={`w-fit rounded-md bg-brand px-2.5 py-1 font-black uppercase tracking-widest text-primary-foreground ${large ? "text-xs sm:text-sm" : "text-[11px]"}`}>
+            {slide.badge}
+          </span>
+        ) : (
+          <span />
+        )}
+        <div className={`flex flex-col ${large ? "gap-4 sm:gap-5" : "gap-3"}`}>
+          <h3 className={`text-balance font-display font-black leading-none tracking-tight text-slate-50 ${large ? "text-3xl sm:text-5xl" : "text-2xl sm:text-3xl"}`}>
+            {slide.title || "Dein Titel"}
+          </h3>
+          {slide.teaser && (
+            <p className={`max-w-xl text-pretty leading-relaxed text-slate-200 ${large ? "text-base sm:text-lg" : "text-sm"}`}>
+              {slide.teaser}
+            </p>
+          )}
+          <span className={`inline-flex w-fit items-center gap-2 rounded-full bg-slate-50 font-bold text-slate-950 ${large ? "px-5 py-3 text-base" : "px-4 py-2 text-sm"}`}>
+            {slide.ctaLabel || "Ansehen"}
+            <span aria-hidden>→</span>
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
@@ -237,14 +419,49 @@ function SlideForm({
   onChange,
   onCancel,
   onSubmit,
+  pickers,
+  pickersLoading,
 }: {
   value: HeroSlide;
   onChange: (s: HeroSlide) => void;
   onCancel: () => void;
   onSubmit: () => void;
+  pickers: ShowcasePickers | null;
+  pickersLoading: boolean;
 }) {
   const set = <K extends keyof HeroSlide>(key: K, v: HeroSlide[K]) => onChange({ ...value, [key]: v });
   const isVideo = value.type === "video";
+  const showProductPicker = PRODUCT_SLIDE_TYPES.includes(value.type);
+  const showShopPicker = SHOP_SLIDE_TYPES.includes(value.type);
+  const selectedProductId = /^\/listing\/([0-9a-f-]{36})/i.exec(value.href)?.[1] ?? "";
+  const selectedShopHandle = /^\/shop\/([^/?#]+)/i.exec(value.href)?.[1]?.toLowerCase() ?? "";
+
+  function pickProduct(id: string) {
+    const product = pickers?.products.find((item) => item.id === id);
+    if (!product) return;
+    onChange({
+      ...value,
+      title: product.title,
+      teaser: value.teaser.trim() || (product.seller_handle ? `Von @${product.seller_handle}` : ""),
+      imageUrl: product.cover_url ?? value.imageUrl,
+      href: `/listing/${product.id}`,
+      badge: value.badge.trim() || (value.type === "pro_product" ? "PRO" : value.type === "new" ? "NEU" : "PRODUKT"),
+    });
+  }
+
+  function pickShop(handle: string) {
+    const shop = pickers?.shops.find((item) => (item.handle ?? "").toLowerCase() === handle.toLowerCase());
+    if (!shop || !shop.handle) return;
+    onChange({
+      ...value,
+      title: shop.display_name || `@${shop.handle}`,
+      teaser: value.teaser.trim() || "Entdecke den Shop und seine Produkte.",
+      imageUrl: shop.image_url ?? value.imageUrl,
+      href: `/shop/${shop.handle}`,
+      badge: value.badge.trim() || "SHOP",
+    });
+  }
+
   return (
     <form
       onSubmit={(e) => {
@@ -271,6 +488,43 @@ function SlideForm({
           <input className={inputCls} value={value.badge} maxLength={HERO_SLIDE_LIMITS.badge} placeholder="UPDATE v1.2" onChange={(e) => set("badge", e.target.value)} />
         </Field>
       </div>
+
+      {showProductPicker && (
+        <Field label="Produkt auswählen (füllt Titel, Bild & Link automatisch)">
+          <select
+            className={inputCls}
+            value={selectedProductId}
+            disabled={pickersLoading}
+            onChange={(e) => pickProduct(e.target.value)}
+          >
+            <option value="">{pickersLoading ? "Produkte laden …" : "Produkt wählen …"}</option>
+            {(pickers?.products ?? []).map((product) => (
+              <option key={product.id} value={product.id}>
+                {product.title}{product.seller_handle ? ` · @${product.seller_handle}` : ""}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      {showShopPicker && (
+        <Field label="Shop auswählen (füllt Titel, Bild & Link automatisch)">
+          <select
+            className={inputCls}
+            value={selectedShopHandle}
+            disabled={pickersLoading}
+            onChange={(e) => pickShop(e.target.value)}
+          >
+            <option value="">{pickersLoading ? "Shops laden …" : "Shop wählen …"}</option>
+            {(pickers?.shops ?? []).filter((shop) => !!shop.handle).map((shop) => (
+              <option key={shop.id} value={(shop.handle ?? "").toLowerCase()}>
+                {shop.display_name || `@${shop.handle}`} · @{shop.handle}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
       <Field label="Titel">
         <input className={inputCls} required value={value.title} maxLength={HERO_SLIDE_LIMITS.title} onChange={(e) => set("title", e.target.value)} />
       </Field>
@@ -300,7 +554,7 @@ function SlideForm({
       <button type="submit" className="min-h-10 rounded-full bg-brand text-sm font-bold text-primary-foreground">
         Übernehmen
       </button>
-      <p className="text-[11px] text-muted-foreground">Änderungen gehen erst mit „Speichern“ live – in der Vorschau oben siehst du alles vorher.</p>
+      <p className="text-[11px] text-muted-foreground">Änderungen gehen erst mit „Speichern“ live – in der Vorschau oben (und im Vollbild) siehst du alles vorher.</p>
     </form>
   );
 }

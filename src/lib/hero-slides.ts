@@ -1,4 +1,13 @@
-export type HeroSlideType = "product" | "shop" | "patch_note" | "promo" | "deco" | "video";
+export type HeroSlideType =
+  | "product"
+  | "shop"
+  | "patch_note"
+  | "promo"
+  | "deco"
+  | "video"
+  | "pro_product"
+  | "new"
+  | "sponsor";
 
 export type HeroSlide = {
   id: string;
@@ -15,12 +24,21 @@ export type HeroSlide = {
 
 export const HERO_SLIDE_TYPES: { value: HeroSlideType; label: string }[] = [
   { value: "product", label: "Produkt-Empfehlung" },
+  { value: "pro_product", label: "Pro-Produkt" },
+  { value: "new", label: "Neuheit" },
   { value: "shop", label: "Shop im Rampenlicht" },
   { value: "patch_note", label: "Patch-Note / Update" },
   { value: "promo", label: "Werbung / Aktion" },
+  { value: "sponsor", label: "Sponsor / Werbung" },
   { value: "deco", label: "Deko-Bild" },
   { value: "video", label: "Video-Slide" },
 ];
+
+/** Slide-Typen, die automatisch aus einem Produkt befüllt werden können. */
+export const PRODUCT_SLIDE_TYPES: HeroSlideType[] = ["product", "pro_product", "new"];
+
+/** Slide-Typen, die automatisch aus einem Shop befüllt werden können. */
+export const SHOP_SLIDE_TYPES: HeroSlideType[] = ["shop"];
 
 export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 500 } as const;
 

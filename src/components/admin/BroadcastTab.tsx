@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Search, Send, Users } from "lucide-react";
+import { Check, Search, Send, UserRound, Users, X } from "lucide-react";
 import {
   listAdminBroadcasts,
   searchUsers,
@@ -21,7 +21,15 @@ const AUDIENCES: { value: Audience; label: string }[] = [
 ];
 
 function audienceLabel(value: string) {
-  return AUDIENCES.find((a) => a.value === value)?.label ?? value;
+  const parts = value.split(",").filter(Boolean);
+  if (!parts.length) return value;
+  return parts
+    .map((part) =>
+      part === "custom"
+        ? "Bestimmte Nutzer"
+        : AUDIENCES.find((a) => a.value === part)?.label ?? part,
+    )
+    .join(" + ");
 }
 
 export function BroadcastTab() {
@@ -39,7 +47,9 @@ export function BroadcastTab() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sendingTo, setSendingTo] = useState<string | null>(null);
 
-  const [audience, setAudience] = useState<Audience>("all");
+  const [audiences, setAudiences] = useState<Audience[]>([]);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [selectedUsers, setSelectedUsers] = useState<AdminUser[]>([]);
   const [title, setTitle] = useState("");
   const [bulkBody, setBulkBody] = useState("");
   const [bulkSending, setBulkSending] = useState(false);
@@ -70,9 +80,45 @@ export function BroadcastTab() {
   }, [getBroadcasts]);
 
   useEffect(() => {
-    if (mode === "single") void loadUsers();
-    else void loadHistory();
-  }, [mode, loadUsers, loadHistory]);
+    if (mode === "single" || customOpen) void loadUsers();
+    if (mode === "bulk") void loadHistory();
+  }, [mode, customOpen, loadUsers, loadHistory]);
+
+  function toggleAudience(value: Audience) {
+    if (value === "all") {
+      if (audiences.includes("all")) setAudiences([]);
+      else {
+        setAudiences(["all"]);
+        setCustomOpen(false);
+        setSelectedUsers([]);
+      }
+      return;
+    }
+    setAudiences((current) => {
+      const withoutAll = current.filter((item) => item !== "all");
+      return withoutAll.includes(value)
+        ? withoutAll.filter((item) => item !== value)
+        : [...withoutAll, value];
+    });
+  }
+
+  function toggleCustom() {
+    if (customOpen) {
+      setCustomOpen(false);
+      setSelectedUsers([]);
+    } else {
+      setCustomOpen(true);
+      setAudiences((current) => current.filter((item) => item !== "all"));
+    }
+  }
+
+  function toggleSelectedUser(user: AdminUser) {
+    setSelectedUsers((current) =>
+      current.some((item) => item.id === user.id)
+        ? current.filter((item) => item.id !== user.id)
+        : [...current, user],
+    );
+  }
 
   async function sendSingle(userId: string) {
     const body = drafts[userId]?.trim();
@@ -89,12 +135,21 @@ export function BroadcastTab() {
     }
   }
 
+  const selectedUserIds = customOpen ? selectedUsers.map((user) => user.id) : [];
+  const canSendBulk = audiences.length > 0 || selectedUserIds.length > 0;
+
   async function sendBulk(event: React.FormEvent) {
     event.preventDefault();
     if (bulkSending) return;
+    if (!canSendBulk) {
+      toast.error("Bitte wähle mindestens eine Zielgruppe oder bestimmte Nutzer aus.");
+      return;
+    }
     setBulkSending(true);
     try {
-      const result = await broadcast({ data: { audience, title, body: bulkBody } });
+      const result = await broadcast({
+        data: { audiences, userIds: selectedUserIds, title, body: bulkBody },
+      });
       setTitle("");
       setBulkBody("");
       toast.success(`Massen-Nachricht an ${result.recipients} Nutzer zugestellt.`);
@@ -189,20 +244,109 @@ export function BroadcastTab() {
         <div className="space-y-3">
           <form onSubmit={sendBulk} className="space-y-3 rounded-2xl border border-border p-3">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Zielgruppe</span>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {AUDIENCES.map((a) => (
-                  <button
-                    key={a.value}
-                    type="button"
-                    onClick={() => setAudience(a.value)}
-                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold ${audience === a.value ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}
-                  >
-                    <Users className="h-3.5 w-3.5" /> {a.label}
-                  </button>
-                ))}
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Zielgruppe (mehrere möglich)
+              </span>
+              <div className="-mx-1 mt-1.5 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {AUDIENCES.map((a) => {
+                  const selected = audiences.includes(a.value);
+                  return (
+                    <button
+                      key={a.value}
+                      type="button"
+                      onClick={() => toggleAudience(a.value)}
+                      aria-pressed={selected}
+                      className={`inline-flex min-h-10 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-bold transition ${
+                        selected
+                          ? "border-brand bg-brand text-primary-foreground shadow-sm"
+                          : "border-border bg-card text-muted-foreground hover:border-brand/50 hover:text-foreground"
+                      }`}
+                    >
+                      {selected ? <Check className="h-3.5 w-3.5" /> : <Users className="h-3.5 w-3.5" />}
+                      {a.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={toggleCustom}
+                  aria-pressed={customOpen}
+                  className={`inline-flex min-h-10 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-bold transition ${
+                    customOpen
+                      ? "border-brand bg-brand text-primary-foreground shadow-sm"
+                      : "border-border bg-card text-muted-foreground hover:border-brand/50 hover:text-foreground"
+                  }`}
+                >
+                  {customOpen ? <Check className="h-3.5 w-3.5" /> : <UserRound className="h-3.5 w-3.5" />}
+                  Bestimmte Nutzer
+                </button>
               </div>
             </div>
+
+            {customOpen && (
+              <div className="rounded-2xl border border-border bg-surface p-3">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Nutzer suchen und auswählen …"
+                    className="min-h-10 w-full rounded-full border border-border bg-background pl-9 pr-4 text-sm focus:border-brand focus:outline-none"
+                  />
+                </div>
+                {selectedUsers.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {selectedUsers.map((user) => (
+                      <button
+                        key={user.id}
+                        type="button"
+                        onClick={() => toggleSelectedUser(user)}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-brand px-2.5 text-[11px] font-bold text-primary-foreground"
+                      >
+                        {user.display_name ?? user.handle ?? "Nutzer"}
+                        <X className="h-3 w-3" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+                  {usersLoading ? (
+                    <div className="h-10 animate-pulse rounded-xl bg-brand-soft/50" />
+                  ) : users.length === 0 ? (
+                    <p className="py-3 text-center text-xs text-muted-foreground">Keine Nutzer:innen gefunden.</p>
+                  ) : (
+                    users.map((u) => {
+                      const selected = selectedUsers.some((item) => item.id === u.id);
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => toggleSelectedUser(u)}
+                          aria-pressed={selected}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                            selected
+                              ? "border-brand bg-brand/10 text-brand-ink"
+                              : "border-transparent hover:bg-card"
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate font-bold text-brand-ink">{u.display_name ?? "Ohne Namen"}</span>
+                            <span className="block truncate text-muted-foreground">@{u.handle ?? "—"} · {u.roles.join(", ") || "buyer"}</span>
+                          </span>
+                          <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${selected ? "border-brand bg-brand text-primary-foreground" : "border-border"}`}>
+                            {selected && <Check className="h-3.5 w-3.5" />}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  {selectedUsers.length} Nutzer ausgewählt
+                </p>
+              </div>
+            )}
+
             <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Betreff
               <input
@@ -228,11 +372,20 @@ export function BroadcastTab() {
             </label>
             <button
               type="submit"
-              disabled={bulkSending || !title.trim() || !bulkBody.trim()}
-              className="min-h-11 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-50"
+              disabled={bulkSending || !title.trim() || !bulkBody.trim() || !canSendBulk}
+              className="min-h-11 w-full rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-50"
             >
-              {bulkSending ? "Wird gesendet …" : "An alle in der Zielgruppe senden"}
+              {bulkSending
+                ? "Wird gesendet …"
+                : audiences.length === 1 && audiences[0] === "all" && selectedUserIds.length === 0
+                  ? "An alle senden"
+                  : `An Zielgruppe senden${selectedUserIds.length ? ` (${selectedUserIds.length} bestimmte Nutzer)` : ""}`}
             </button>
+            {!canSendBulk && (
+              <p className="text-[11px] font-semibold text-amber-700">
+                Wähle mindestens eine Zielgruppe oder bestimmte Nutzer aus.
+              </p>
+            )}
           </form>
 
           <div className="rounded-2xl border border-border">

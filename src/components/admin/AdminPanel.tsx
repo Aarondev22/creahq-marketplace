@@ -20,6 +20,7 @@ import {
   Send,
   LayoutList,
   Mail,
+  Check,
 } from "lucide-react";
 import {
   listReports,
@@ -53,6 +54,8 @@ import {
   deleteListingAdmin,
 } from "@/lib/admin.functions";
 import { reportReasonLabel } from "@/lib/reports";
+import { PRODUCT_CATEGORIES } from "@/lib/categories";
+import { runReportAiTriage, runDisputeAiTriage } from "@/lib/ai.functions";
 import { ShowcaseTab } from "@/components/admin/ShowcaseTab";
 import { AiAutopilotSettings } from "@/components/admin/AiAutopilotSettings";
 import { BroadcastTab } from "@/components/admin/BroadcastTab";
@@ -77,6 +80,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [replyingToDispute, setReplyingToDispute] = useState<string | null>(null);
   const [pq, setPq] = useState("");
   const [pf, setPf] = useState("all");
+  const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [dpq, setDpq] = useState("");
   const [loadedOnce, setLoadedOnce] = useState(false);
@@ -114,6 +118,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const prepareReply = useServerFn(prepareContactReply);
   const doStatus = useServerFn(setListingStatus);
   const doDeleteListing = useServerFn(deleteListingAdmin);
+  const runReportAi = useServerFn(runReportAiTriage);
+  const runDisputeAi = useServerFn(runDisputeAiTriage);
 
   useEffect(() => {
     try {
@@ -157,7 +163,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
     try {
       if (tab === "reports") setReports(await getReports({ data: { state: reportState } }));
       else if (tab === "queue") setQueue(await getQueue());
-      else if (tab === "products") setProducts(await getAll({ data: { q: dpq, filter: pf } }));
+      else if (tab === "products") setProducts(await getAll({ data: { q: dpq, filter: pf, categories } }));
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
       else if (tab === "contact") setContactMessages(await getContactMessages());
       else if (tab === "disputes") setEscalatedDisputes(await getEscalatedDisputes());
@@ -168,7 +174,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       setLoadedOnce(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, dpq, pf, submittedQ, reportState]);
+  }, [tab, dpq, pf, categories, submittedQ, reportState]);
 
   async function openContactReply(message: AdminContactMessage) {
     try {
@@ -285,7 +291,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
         </button>
       </header>
 
-      <div className="grid grid-cols-3 gap-1.5 border-b border-border px-3 py-2 sm:grid-cols-4">
+      <div className="flex snap-x snap-mandatory gap-1.5 overflow-x-auto border-b border-border px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {([
           ["reports", "Meldungen", <Flag key="a" className="h-4 w-4" />],
           ["queue", "Moderation", <ShieldCheck key="b" className="h-4 w-4" />],
@@ -302,8 +308,11 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[10px] font-bold transition sm:text-[11px] ${
-              tab === key ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"
+            aria-pressed={tab === key}
+            className={`flex min-h-10 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-bold transition ${
+              tab === key
+                ? "border-brand bg-brand text-primary-foreground shadow-sm"
+                : "border-border bg-card/40 text-muted-foreground hover:border-brand/50 hover:text-foreground"
             }`}
           >
             {icon} {label}
@@ -388,6 +397,9 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                         Bestellung #{dispute.order_id.slice(0, 8)} · {dispute.buyer_name} / {dispute.seller_name}
                       </p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">{dispute.reason}</p>
+                      {dispute.resolution_note && (
+                        <p className="mt-1 rounded-xl bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-800">{dispute.resolution_note}</p>
+                      )}
                     </div>
                     <time className="shrink-0 text-[10px] text-muted-foreground">
                       {new Date(dispute.created_at).toLocaleDateString("de-DE")}
@@ -419,14 +431,25 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       placeholder="Antwort an Käufer und Verkäufer"
                       className="w-full rounded-xl border border-border bg-background p-3 text-sm"
                     />
-                    <button
-                      type="submit"
-                      disabled={replyingToDispute === dispute.id || !disputeDrafts[dispute.id]?.trim()}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      {replyingToDispute === dispute.id ? "Sende …" : "Im Chat antworten"}
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="submit"
+                        disabled={replyingToDispute === dispute.id || !disputeDrafts[dispute.id]?.trim()}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        {replyingToDispute === dispute.id ? "Sende …" : "Im Chat antworten"}
+                      </button>
+                      <Action
+                        variant="ghost"
+                        label={<><Bot className="h-3.5 w-3.5" /> KI prüfen</>}
+                        onClick={async () => {
+                          const result = await runDisputeAi({ data: { disputeId: dispute.id } });
+                          toast.success(result.handled ? "KI hat den Fall entschieden und im Chat geantwortet." : result.note ?? "Manuelle Prüfung nötig.");
+                          setEscalatedDisputes(await getEscalatedDisputes());
+                        }}
+                      />
+                    </div>
                   </form>
                 </li>
               ))}
@@ -468,7 +491,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                   </div>
                   {r.note && <p className="mt-1 text-xs text-muted-foreground">{r.note}</p>}
                   {r.evidence_url && /^https?:\/\//i.test(r.evidence_url) && <a href={r.evidence_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-brand underline">Nachweis / Original-Link ansehen</a>}
-                  <p className="mt-1 text-[10px] text-muted-foreground">Status: {r.status}</p>
+                  {r.admin_note && <p className="mt-1 rounded-xl bg-brand-soft/60 px-2 py-1 text-[11px] text-brand-ink">{r.admin_note}</p>}
+                  <p className="mt-1 text-[10px] text-muted-foreground">Status: {r.status}{r.ai_handled ? " · von KI erledigt" : ""}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {r.target_type === "listing" && (
                       <>
@@ -533,6 +557,15 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                   </div>
                   {r.status === "open" && (
                     <div className="mt-2 flex flex-wrap gap-2">
+                      <Action
+                        variant="ghost"
+                        label={<><Bot className="h-3.5 w-3.5" /> KI prüfen</>}
+                        onClick={async () => {
+                          const result = await runReportAi({ data: { reportId: r.id } });
+                          toast.success(result.handled ? "KI hat die Meldung erledigt." : result.note ?? "Manuelle Prüfung nötig.");
+                          void load();
+                        }}
+                      />
                       {r.target_user_id && (
                         <details className="relative">
                           <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100">
@@ -613,7 +646,9 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                           </span>
                         )}
                         {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-black text-blue-700">Offene Prüfung</span>}
+                        {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700">KI</span>}
                       </div>
+                      {l.moderation_note && <p className="mt-1 truncate text-[11px] text-muted-foreground">{l.moderation_note}</p>}
                     </div>
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -660,17 +695,63 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           )
         ) : tab === "products" ? (
           <div className="space-y-3">
+            <p className="rounded-xl bg-brand-soft/50 px-3 py-2 text-[11px] text-muted-foreground">
+              Nur Ansicht. Freigeben, Sperren, Pausieren und Löschen findest du im Tab „Moderation“ – dort landen auch alle KI-Entscheidungen.
+            </p>
             <form onSubmit={(e) => { e.preventDefault(); void load(); }} className="flex gap-2">
               <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Produkt suchen …" className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none" />
               <button type="submit" className="min-h-11 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground">Suchen</button>
             </form>
-            <div className="flex flex-wrap gap-1.5">
-              {([["all","Alle"],["approved","Freigegeben"],["pending","Prüfen"],["rejected","Gesperrt"],["paused","Pausiert"]] as const).map(([k,l]) => (
-                <button key={k} type="button" onClick={() => setPf(k)} className={`min-h-9 rounded-full px-3 text-xs font-bold ${pf === k ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}>{l}</button>
-              ))}
-              {([["illustration","Illustration"],["audio","Audio"],["3d","3D"],["templates","Templates"],["presets","Presets"],["schrift","Fonts"],["code","Code"],["fotovideo","Foto & Video"],["weiteres","Weiteres"]] as const).map(([k,l]) => (
-                <button key={k} type="button" onClick={() => setPf(k)} className={`min-h-9 rounded-full px-3 text-xs font-bold ${pf === k ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"}`}>{l}</button>
-              ))}
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Status</span>
+              <div className="flex flex-wrap gap-1.5">
+                {([["all", "Alle"], ["approved", "Freigegeben"], ["pending", "Prüfen"], ["rejected", "Gesperrt"], ["paused", "Pausiert"]] as const).map(([k, l]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={pf === k}
+                    onClick={() => setPf(k)}
+                    className={`min-h-9 rounded-full border px-3 text-xs font-bold transition ${pf === k ? "border-brand bg-brand text-primary-foreground shadow-sm" : "border-border text-muted-foreground hover:border-brand/50"}`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Kategorien (mehrere möglich)</span>
+                {categories.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCategories([])}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-2 text-[10px] font-bold text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-3 w-3" /> Auswahl löschen
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {PRODUCT_CATEGORIES.map((category) => {
+                  const selected = categories.includes(category.slug);
+                  return (
+                    <button
+                      key={category.slug}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setCategories((current) => selected ? current.filter((item) => item !== category.slug) : [...current, category.slug])}
+                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition ${
+                        selected
+                          ? "border-brand bg-brand text-primary-foreground shadow-sm"
+                          : "border-border bg-card text-muted-foreground hover:border-brand/50 hover:text-foreground"
+                      }`}
+                    >
+                      {selected && <Check className="h-3.5 w-3.5" />}
+                      {category.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             {products.length === 0 ? <Empty text="Keine Produkte gefunden." /> : (
               <ul className="space-y-2">
@@ -682,19 +763,20 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       </span>
                       <div className="min-w-0 flex-1">
                         <a href={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-bold text-brand-ink hover:text-brand">{l.title}</a>
-                        <p className="text-[11px] text-muted-foreground">@{l.seller_handle || "creator"} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.status === "published" ? "online" : "pausiert"}</p>
-                        {l.status === "draft" && (
-                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : "bg-orange-100 text-orange-800"}`}>
-                            {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : "Pausiert"}
-                          </span>
-                        )}
+                        <p className="text-[11px] text-muted-foreground">@{l.seller_handle || "creator"} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.category ?? "ohne Kategorie"}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {l.status === "published" && l.moderation_status === "approved" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700">Online</span>}
+                          {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-black text-blue-700">Offene Prüfung</span>}
+                          {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-700">Gesperrt</span>}
+                          {l.status !== "published" && (
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : l.moderation_note === "admin_paused" ? "bg-orange-100 text-orange-800" : "bg-muted text-muted-foreground"}`}>
+                              {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : l.status === "archived" ? "Archiviert" : "Pausiert / Entwurf"}
+                            </span>
+                          )}
+                          {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700">KI</span>}
+                        </div>
+                        {l.moderation_note && <p className="mt-1 truncate text-[11px] text-muted-foreground">{l.moderation_note}</p>}
                       </div>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {l.moderation_status !== "approved" && <Action label="Freigeben" onClick={async () => { await doModerate({ data: { id: l.id, moderation_status: "approved" } }); toast.success("Freigegeben"); void load(); }} />}
-                      {l.moderation_status !== "rejected" && <Action variant="ghost" label="Sperren" onClick={async () => { await doModerate({ data: { id: l.id, moderation_status: "rejected" } }); toast.success("Gesperrt"); void load(); }} />}
-                      <Action variant="ghost" label={l.status === "published" ? "Pausieren" : "Online stellen"} onClick={async () => { await doStatus({ data: { id: l.id, status: l.status === "published" ? "draft" : "published" } }); toast.success("Gespeichert"); void load(); }} />
-                      <Action variant="ghost" label="Löschen" onClick={async () => { if (!confirm("Listing löschen oder archivieren?")) return; const result = await doDeleteListing({ data: { id: l.id } }); toast.success(result.archived ? "Archiviert – Kaufbelege bleiben erhalten." : "Gelöscht."); void load(); }} />
                     </div>
                   </li>
                 ))}
@@ -1005,7 +1087,8 @@ function AiConsoleTab() {
   const [command, setCommand] = useState("");
   const [logs, setLogs] = useState<string[]>([
     "KI-Konsole bereit.",
-    "Die spätere eigene KI-Anbindung ist noch nicht verbunden. Befehle werden hier nicht ausgeführt.",
+    "Der KI-Autopilot oben übernimmt neue Meldungen und eskalierte Bestellfälle, sobald Modus und API-Key gesetzt sind.",
+    "Freie Konsolen-Befehle werden hier nicht ausgeführt.",
   ]);
 
   function run(event: React.FormEvent) {
@@ -1024,7 +1107,7 @@ function AiConsoleTab() {
     <section className="space-y-3 rounded-2xl border border-border p-3">
       <div>
         <h3 className="font-bold text-brand-ink">Administrative KI-Konsole</h3>
-        <p className="mt-1 text-xs text-muted-foreground">Nur die Oberfläche ist vorbereitet. Es werden keine externen KI-Schlüssel oder Datenquellen verwendet.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Meldungen und Bestellfälle prüft der KI-Autopilot oben automatisch. Ergebnisse landen in „Meldungen“, „Bestellfälle“ und „Moderation“.</p>
       </div>
       <form onSubmit={run} className="flex flex-col gap-2 sm:flex-row">
         <input value={command} onChange={(event) => setCommand(event.target.value)} placeholder="z. B. Alle inaktiven Produkte auflisten" className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-sm" />

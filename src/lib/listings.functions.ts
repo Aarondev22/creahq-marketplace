@@ -86,10 +86,12 @@ export type ListingCard = {
   kind: "digital" | "service";
   seller_id: string;
   created_at: string;
+  price_model?: "fixed" | "pwyw";
+  billing_interval?: "one_time" | "monthly";
   spotlight?: boolean;
 };
 
-const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at";
+const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at,price_model,billing_interval";
 
 type PaidOrderItem = {
   listing_id: string;
@@ -161,7 +163,7 @@ function balanceListingRail(listings: ListingCard[], limit: number): ListingCard
 }
 
 export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const supa = serverPublic();
   const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const sales = await fetchPaidOrderItems({ since });
   const counts = new Map<string, number>();
@@ -170,7 +172,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
   }
   const topIds = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
   if (topIds.length) {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supa
       .from("listings")
       .select(SAFE_COLS)
       .in("id", topIds)
@@ -182,7 +184,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
     const popular = topIds.map((id) => byId.get(id)).filter((listing): listing is ListingCard => Boolean(listing));
     if (popular.length >= 10) return balanceListingRail(popular, 10);
     const excluded = popular.map((listing) => listing.id);
-    const { data: fallback, error: fallbackError } = await supabaseAdmin
+    const { data: fallback, error: fallbackError } = await supa
       .from("listings")
       .select(SAFE_COLS)
       .eq("status", "published")
@@ -195,7 +197,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
     return balanceListingRail([...popular, ...extras], 10);
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await supa
     .from("listings")
     .select(SAFE_COLS)
     .eq("status", "published")
@@ -208,8 +210,8 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
 });
 
 export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data, error } = await supabaseAdmin
+  const supa = serverPublic();
+  const { data, error } = await supa
     .from("listings")
     .select(SAFE_COLS)
     .eq("status", "published")
@@ -248,8 +250,8 @@ export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async
 });
 
 export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: candidates, error: listingsError } = await supabaseAdmin
+  const supa = serverPublic();
+  const { data: candidates, error: listingsError } = await supa
     .from("listings")
     .select(SAFE_COLS)
     .eq("status", "published")
@@ -280,7 +282,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
     const slug = input.slug;
 
     if (slug === "top-10") {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const supa = serverPublic();
       const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       const sales = await fetchPaidOrderItems({ since });
       const counts = new Map<string, number>();
@@ -288,7 +290,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
       const topIds = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 100).map(([id]) => id);
       let popular: ListingCard[] = [];
       if (topIds.length) {
-        const { data: rows, error } = await supabaseAdmin
+        const { data: rows, error } = await supa
           .from("listings")
           .select(SAFE_COLS)
           .in("id", topIds)
@@ -300,7 +302,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
         popular = topIds.map((id) => byId.get(id)).filter((row): row is ListingCard => Boolean(row));
       }
       if (popular.length >= 100) return balanceListingRail(popular, 100);
-      const { data: newest, error } = await supabaseAdmin
+      const { data: newest, error } = await supa
         .from("listings")
         .select(SAFE_COLS)
         .eq("status", "published")
@@ -444,10 +446,10 @@ export const fetchSearchSuggestions = createServerFn({ method: "GET" })
     if (!terms) {
       if (!searchVocabularyLoad) {
         searchVocabularyLoad = (async () => {
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const supa = serverPublic();
           const counts = new Map<string, { label: string; count: number }>();
           for (let from = 0; ; from += 1000) {
-            const { data: listings, error } = await supabaseAdmin
+            const { data: listings, error } = await supa
               .from("listings")
               .select("title,category,tags")
               .eq("status", "published")

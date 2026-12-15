@@ -100,7 +100,7 @@ export function AiAutopilotSettings() {
       <p className="text-xs leading-relaxed text-muted-foreground">
         {mode === "manual"
           ? "Alle Meldungen und Reklamationen landen wie gewohnt direkt bei dir."
-          : "Neue Fälle werden als pending_ai vorbereitet. Eindeutiger Spam wird aussortiert, echte Problemfälle landen als „Eskaliert“ in deiner Liste."}
+          : "Neue Meldungen und eskalierte Bestellfälle prüft die KI automatisch und antwortet im Chat. Eindeutige Fälle schließt sie selbst, unsichere landen mit Hinweis bei dir. Meldet ein Nutzer erneut, bleibt der Fall immer manuell."}
       </p>
 
       <form

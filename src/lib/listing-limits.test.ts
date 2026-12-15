@@ -1,12 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { getDailyListingLimit, getFileSizeLimitBytes, getListingLimit, getListingLimitError } from "./listing-limits";
+import {
+  getDailyListingLimit,
+  getFileSizeLimitBytes,
+  getListingLimit,
+  getListingLimitError,
+  getTotalFileSizeError,
+  sumFileSizes,
+} from "./listing-limits";
 
-describe("Upload-Limits", () => {
-  it("erlaubt Free-Accounts maximal 100 MB", () => {
-    expect(getFileSizeLimitBytes(false)).toBe(100 * 1024 * 1024);
+describe("Upload-Limits (gesamt pro Produkt)", () => {
+  it("erlaubt Free-Accounts maximal 200 MB insgesamt", () => {
+    expect(getFileSizeLimitBytes(false)).toBe(200 * 1024 * 1024);
   });
-  it("erlaubt Pro-Accounts maximal 1 GB", () => {
-    expect(getFileSizeLimitBytes(true)).toBe(1024 * 1024 * 1024);
+  it("erlaubt Pro-Accounts maximal 1,5 GB insgesamt", () => {
+    expect(getFileSizeLimitBytes(true)).toBe(1536 * 1024 * 1024);
+  });
+  it("summiert Dateigrößen und meldet Überschreitungen", () => {
+    const total = sumFileSizes([100 * 1024 * 1024, 50 * 1024 * 1024, null]);
+    expect(total).toBe(150 * 1024 * 1024);
+    expect(getTotalFileSizeError(total, false)).toBeNull();
+    expect(getTotalFileSizeError(201 * 1024 * 1024, false)).toContain("200 MB");
+    expect(getTotalFileSizeError(1536 * 1024 * 1024, true)).toBeNull();
+    expect(getTotalFileSizeError(1536 * 1024 * 1024 + 1, true)).toContain("1,5 GB");
   });
 });
 
