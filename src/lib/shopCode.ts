@@ -1,52 +1,15 @@
-// Eigener Shop-Code und Bausteine ausschließlich für aktives Pro. Liegen in profiles.shop_theme.
+// Custom HTML/CSS is limited to active Pro shops.
+export type ShopCode = { html: string; css: string };
 
-export type ShopBlock =
-  | { type: "heading"; title: string }
-  | { type: "text"; title: string; body: string }
-  | { type: "banner"; title: string; body: string }
-  | { type: "quote"; text: string; author: string }
-  | { type: "faq"; q: string; a: string }
-  | { type: "image"; url: string }
-  | { type: "button"; label: string; url: string }
-  | { type: "divider" }
-  | { type: "spacer"; height: number };
-
-export type ShopCode = { mode: "code" | "blocks"; html: string; css: string; blocks: ShopBlock[] };
-
-export const MAX_BLOCKS = 12;
-
-const s = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
-
-export function parseBlocks(raw: unknown): ShopBlock[] {
-  if (!Array.isArray(raw)) return [];
-  const out: ShopBlock[] = [];
-  for (const b of raw.slice(0, MAX_BLOCKS)) {
-    const o = (b && typeof b === "object" ? b : {}) as Record<string, unknown>;
-    if (o.type === "heading") out.push({ type: "heading", title: s(o.title, 100) });
-    else if (o.type === "text") out.push({ type: "text", title: s(o.title, 80), body: s(o.body, 1000) });
-    else if (o.type === "banner") out.push({ type: "banner", title: s(o.title, 100), body: s(o.body, 600) });
-    else if (o.type === "quote") out.push({ type: "quote", text: s(o.text, 300), author: s(o.author, 60) });
-    else if (o.type === "faq") out.push({ type: "faq", q: s(o.q, 160), a: s(o.a, 600) });
-    else if (o.type === "image" && /^https:\/\//.test(s(o.url, 2000))) out.push({ type: "image", url: s(o.url, 2000) });
-    else if (o.type === "button" && /^https:\/\//.test(s(o.url, 2000))) {
-      out.push({ type: "button", label: s(o.label, 60), url: s(o.url, 2000) });
-    } else if (o.type === "divider") out.push({ type: "divider" });
-    else if (o.type === "spacer") {
-      const height = Number(o.height);
-      out.push({ type: "spacer", height: Number.isFinite(height) ? Math.min(128, Math.max(8, Math.round(height))) : 32 });
-    }
-  }
-  return out;
-}
+const s = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
 
 export function parseShopCode(raw: unknown, isPro: boolean): ShopCode {
-  if (!isPro) return { mode: "code", html: "", css: "", blocks: [] };
-  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const mode = isPro && r.mode === "blocks" ? "blocks" : "code";
-  return { mode, html: s(r.customHtml, 20000), css: s(r.customCss, 20000), blocks: isPro ? parseBlocks(r.blocks) : [] };
+  if (!isPro) return { html: "", css: "" };
+  const record = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return { html: s(record.customHtml, 20000), css: s(record.customCss, 20000) };
 }
 
-/** Baut ein isoliertes Dokument ohne Skripte, Formulare, Eingabefelder oder Navigation. */
+/** Builds an isolated document without scripts, forms, input fields or navigation. */
 export function buildSandboxDoc(html: string, css: string): string {
   const unsafeLoginMarkup = /<\s*(form|input|button|select|textarea)\b/i.test(html);
   const fakeBrandLogin = /(?:creahq[\s\S]{0,120}(?:login|anmeld|passwort|password|kennwort)|(?:login|anmeld|passwort|password|kennwort)[\s\S]{0,120}creahq)/i.test(html);

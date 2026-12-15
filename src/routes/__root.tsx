@@ -147,6 +147,7 @@ function RootComponent() {
   const router = useRouter();
   const location = useLocation();
   const isHome = location.pathname === "/";
+  const isShopStudio = location.pathname === "/einstellungen" && location.searchStr.includes("section=studio");
 
   useEffect(() => {
     document.documentElement.lang = getInitialLanguage();
@@ -178,7 +179,7 @@ function RootComponent() {
               )}
               <Outlet />
             </main>
-            <Footer />
+            {!isShopStudio && <Footer />}
             <Toaster />
           </div>
         </CartProvider>

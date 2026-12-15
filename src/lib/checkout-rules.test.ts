@@ -21,8 +21,9 @@ describe("Kaufregeln", () => {
   it("verteilt einen festen Euro-Rabatt ohne Rundungsverlust", () => {
     expect(allocateDiscount([{ seller_id: "shop", total: 101 }, { seller_id: "shop", total: 101 }], "fixed", 101, "shop")).toEqual([50, 51]);
   });
-  it("Free zeigt weder HTML/CSS noch Bausteine", () => {
-    expect(parseShopCode({ customHtml: "<h2>Code</h2>", customCss: "h2{}", mode: "blocks", blocks: [{ type: "heading", title: "Test" }] }, false)).toEqual({ mode: "code", html: "", css: "", blocks: [] });
-    expect(parseShopCode({ customHtml: "<h2>Code</h2>" }, true).html).toBe("<h2>Code</h2>");
+  it("Free zeigt keinen Shop-Code und ignoriert alte Baustein-Daten", () => {
+    const stored = { customHtml: "<h2>Code</h2>", customCss: "h2{}", mode: "blocks", blocks: [{ type: "heading", title: "Test" }] };
+    expect(parseShopCode(stored, false)).toEqual({ html: "", css: "" });
+    expect(parseShopCode(stored, true)).toEqual({ html: "<h2>Code</h2>", css: "h2{}" });
   });
 });
