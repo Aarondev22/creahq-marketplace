@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isProActive } from "@/lib/shopTheme";
 import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
+import { validateCommercialLicenseInput } from "@/lib/license-pricing";
 import {
   getDailyListingLimit,
   getListingLimit,
@@ -42,6 +43,10 @@ export type CreateListingInput = {
   priceCents: number;
   priceModel: "fixed" | "pwyw";
   billingInterval: "one_time" | "monthly";
+  hasCommercialLicense?: boolean;
+  commercialPriceCents?: number;
+  orderBumpListingId?: string | null;
+  generatesLicenseKey?: boolean;
   shippingMode: "included" | "extra" | "digital";
   shippingPriceCents: number;
   location: string;
@@ -123,6 +128,61 @@ async function ensureShopImprint(
 const ALLOWED = new Set(["zip","rar","7z","stl","obj","blend","pdf","png","jpg","jpeg","svg","mp3","wav","midi","epub"]);
 const BLOCKED = new Set(["exe","bat","cmd","msi","vbs","js","sh","php"]);
 
+function listingExtras(input: CreateListingInput) {
+  const hasCommercialLicense = input.hasCommercialLicense === true;
+  const commercialPriceCents = Math.round(Number(input.commercialPriceCents ?? 0));
+  const commercialError = validateCommercialLicenseInput(hasCommercialLicense, commercialPriceCents);
+  if (commercialError) throw new Error(commercialError);
+  return {
+    has_commercial_license: hasCommercialLicense,
+    commercial_price_cents: hasCommercialLicense ? commercialPriceCents : 0,
+    generates_license_key: input.generatesLicenseKey === true,
+  };
+}
+
+async function resolveOrderBumpListing(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  rawId: string | null | undefined,
+  selfId?: string,
+  currentBumpId?: string | null,
+): Promise<string | null> {
+  const id = String(rawId ?? "").trim();
+  if (!id) return null;
+  if (selfId && id === selfId) {
+    throw new Error("Ein Produkt kann nicht auf sich selbst als Zusatz-Empfehlung verweisen.");
+  }
+  if (currentBumpId && id === currentBumpId) {
+    // Eine bereits verknüpfte Empfehlung darf auch dann bestehen bleiben, wenn sie inzwischen pausiert ist.
+    const { data, error } = await supabase
+      .from("listings")
+      .select("id")
+      .eq("id", id)
+      .eq("seller_id", userId)
+      .maybeSingle();
+    if (error) throw new Error("Die Zusatz-Empfehlung konnte nicht geprüft werden.");
+    if (!data) throw new Error("Die Zusatz-Empfehlung konnte nicht geprüft werden.");
+    return data.id;
+  }
+  const { data, error } = await supabase
+    .from("listings")
+    .select("id,status,moderation_status,kind")
+    .eq("id", id)
+    .eq("seller_id", userId)
+    .maybeSingle();
+  if (error) throw new Error("Die Zusatz-Empfehlung konnte nicht geprüft werden.");
+  if (!data || data.status !== "published" || data.moderation_status !== "approved" || data.kind !== "digital") {
+    throw new Error("Die Zusatz-Empfehlung muss ein eigenes aktives digitales Produkt sein.");
+  }
+  return data.id;
+}
+
+function validateFixedPriceModel(priceModel: unknown) {
+  if (priceModel !== "fixed") {
+    throw new Error("Wunschpreis wird nicht mehr unterstützt. Bitte einen Festpreis wählen.");
+  }
+}
+
 function validateDigitalFile(input: CreateListingInput, isPro: boolean) {
   if (input.kind !== "digital") return;
   const files = input.downloadFiles ?? (input.downloadFileName ? [{ name: input.downloadFileName, size: input.downloadFileSize ?? 0 }] : []);
@@ -151,6 +211,10 @@ export type EditableListing = {
   price_cents: number;
   price_model: "fixed" | "pwyw";
   billing_interval: "one_time" | "monthly";
+  has_commercial_license: boolean;
+  commercial_price_cents: number;
+  order_bump_listing_id: string | null;
+  generates_license_key: boolean;
   shipping_mode: "included" | "extra" | "digital";
   shipping_price_cents: number;
   location: string | null;
@@ -169,7 +233,7 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<EditableListing | null> => {
     const { data: listing, error } = await context.supabase
       .from("listings")
-      .select("id,title,description,category,kind,price_cents,price_model,billing_interval,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time")
+      .select("id,title,description,category,kind,price_cents,price_model,billing_interval,has_commercial_license,commercial_price_cents,order_bump_listing_id,generates_license_key,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
@@ -200,13 +264,15 @@ export const updateListing = createServerFn({ method: "POST" })
     if (priceError) {
       throw new Error(priceError);
     }
-    if (!["fixed", "pwyw"].includes(data.priceModel) || !["one_time", "monthly"].includes(data.billingInterval)) {
-      throw new Error("Ungültiges Preismodell.");
+    validateFixedPriceModel(data.priceModel);
+    if (!["one_time", "monthly"].includes(data.billingInterval)) {
+      throw new Error("Ungültige Abrechnungsart.");
     }
     if (data.billingInterval === "monthly") {
       const monthlyPriceError = validateMonthlyPriceCents(priceCents);
       if (monthlyPriceError) throw new Error(monthlyPriceError);
     }
+    const extras = listingExtras(data);
     const { data: userRes } = await context.supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
     const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
@@ -214,7 +280,7 @@ export const updateListing = createServerFn({ method: "POST" })
     validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
-      .select("status,kind")
+      .select("status,kind,order_bump_listing_id")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
@@ -223,6 +289,13 @@ export const updateListing = createServerFn({ method: "POST" })
     if (existingListing.kind !== "digital") {
       throw new Error("Dieses frühere Listing kann nicht bearbeitet werden. CreaHQ unterstützt nur digitale Produkte.");
     }
+    const orderBumpListingId = await resolveOrderBumpListing(
+      context.supabase,
+      context.userId,
+      data.orderBumpListingId,
+      data.id,
+      existingListing.order_bump_listing_id,
+    );
     if (existingListing.status !== "published") {
       if (!plan.shop_imprint?.trim()) {
         await ensureShopImprint(context.supabase, context.userId, data.shopImprint);
@@ -245,8 +318,10 @@ export const updateListing = createServerFn({ method: "POST" })
         moderation_status: "approved",
         moderation_note: null,
         price_cents: priceCents,
-        price_model: data.priceModel,
+        price_model: "fixed",
         billing_interval: data.billingInterval,
+        ...extras,
+        order_bump_listing_id: orderBumpListingId,
         shipping_mode: "digital",
         shipping_price_cents: 0,
         shipping_carrier: null,
@@ -284,13 +359,16 @@ export const createListing = createServerFn({ method: "POST" })
     if (priceError) {
       throw new Error(priceError);
     }
-    if (!["fixed", "pwyw"].includes(data.priceModel) || !["one_time", "monthly"].includes(data.billingInterval)) {
-      throw new Error("Ungültiges Preismodell.");
+    validateFixedPriceModel(data.priceModel);
+    if (!["one_time", "monthly"].includes(data.billingInterval)) {
+      throw new Error("Ungültige Abrechnungsart.");
     }
     if (data.billingInterval === "monthly") {
       const monthlyPriceError = validateMonthlyPriceCents(priceCents);
       if (monthlyPriceError) throw new Error(monthlyPriceError);
     }
+    const extras = listingExtras(data);
+    const orderBumpListingId = await resolveOrderBumpListing(supabase, userId, data.orderBumpListingId);
 
     const { data: userRes } = await supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) {
@@ -329,8 +407,10 @@ export const createListing = createServerFn({ method: "POST" })
         category: String(data.category ?? "").slice(0, 80) || null,
         kind: "digital",
         price_cents: priceCents,
-        price_model: data.priceModel,
+        price_model: "fixed",
         billing_interval: data.billingInterval,
+        ...extras,
+        order_bump_listing_id: orderBumpListingId,
         shipping_mode: "digital",
         shipping_price_cents: 0,
         shipping_carrier: null,
@@ -367,6 +447,25 @@ export const createListing = createServerFn({ method: "POST" })
       moderation: publishReady ? "approved" : "pending",
       note: publishReady ? null : "Das Produkt ist noch nicht veröffentlicht.",
     };
+  });
+
+export type OrderBumpOption = { id: string; title: string; price_cents: number };
+
+export const fetchOrderBumpOptions = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { excludeId?: string }) => ({ excludeId: String(d?.excludeId ?? "") }))
+  .handler(async ({ data, context }): Promise<OrderBumpOption[]> => {
+    const { data: rows, error } = await context.supabase
+      .from("listings")
+      .select("id,title,price_cents")
+      .eq("seller_id", context.userId)
+      .eq("status", "published")
+      .eq("moderation_status", "approved")
+      .eq("kind", "digital")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) throw new Error("Eigene Produkte für die Zusatz-Empfehlung konnten nicht geladen werden.");
+    return (rows ?? []).filter((row) => row.id !== data.excludeId);
   });
 
 export const setSellerListingStatus = createServerFn({ method: "POST" })

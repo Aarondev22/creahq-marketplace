@@ -25,7 +25,7 @@ const plans = [
       "15 % + 0,40 € Provision pro Verkauf",
       "Bis zu 20 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 40",
       "Bis zu 5 neue Produkte pro Kalendertag",
-      "Dateien bis 200 MB insgesamt pro Produkt (alle Dateien zusammen)",
+      "Dateien bis 250 MB insgesamt pro Produkt (alle Dateien zusammen)",
       "Fünf Verkaufsstufen bis zur Mindestprovision von 10 %",
       "Bis zu 8 Produktbilder",
       "Schaufenster mit Profilbild, Banner, Bio und Produkten",

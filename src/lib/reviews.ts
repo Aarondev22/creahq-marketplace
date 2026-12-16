@@ -9,6 +9,9 @@ export type Review = {
   rating: number;
   body: string | null;
   created_at: string;
+  reviewer_name?: string | null;
+  reviewer_avatar?: string | null;
+  verified_purchase?: boolean;
 };
 
 const COLS = "id,order_id,listing_id,seller_id,buyer_id,rating,body,created_at";
@@ -25,13 +28,27 @@ export function summarize(reviews: Pick<Review, "rating">[]): RatingSummary {
 }
 
 export async function fetchListingReviews(listingId: string): Promise<Review[]> {
+  const { data: feed, error: feedError } = await supabase.rpc("public_listing_reviews", {
+    _listing_id: listingId,
+  });
+  if (!feedError && Array.isArray(feed)) {
+    return (feed as Review[]).map((review) => ({
+      ...review,
+      verified_purchase: Boolean(review.verified_purchase),
+    }));
+  }
+  // Fallback, falls die Datenbank-Migration noch nicht ausgeführt wurde.
   const { data, error } = await table()
     .select(COLS)
     .eq("listing_id", listingId)
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) throw new Error(error.message);
-  return (data ?? []) as Review[];
+  return ((data ?? []) as Review[]).map((review) => ({
+    ...review,
+    reviewer_name: review.reviewer_name ?? "Käufer",
+    verified_purchase: Boolean(review.verified_purchase),
+  }));
 }
 
 export async function fetchSellerReviews(sellerId: string): Promise<Review[]> {

@@ -3,10 +3,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock, KeyRound, Tag } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { createListing, fetchListingForEdit, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
+import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
 import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
 import {
@@ -39,7 +39,6 @@ export const Route = createFileRoute("/_authenticated/verkaufen/neu")({
 });
 
 type Kind = "digital" | "service";
-type PriceModel = "fixed" | "pwyw";
 type BillingInterval = "one_time" | "monthly";
 const ALLOWED_DIGITAL_EXTENSIONS = new Set([
   "zip", "rar", "7z", "stl", "obj", "blend", "pdf", "png", "jpg", "jpeg", "svg", "mp3", "wav", "midi", "epub",
@@ -50,8 +49,11 @@ type WizardData = {
   description: string;
   category: string;
   price: string;
-  priceModel: PriceModel;
   billingInterval: BillingInterval;
+  hasCommercialLicense: boolean;
+  commercialSurcharge: string;
+  orderBumpListingId: string;
+  generatesLicenseKey: boolean;
   kind: Kind;
   shippingMode: "included" | "extra" | "digital";
   shippingPrice: string;
@@ -76,11 +78,14 @@ function NewListingPage() {
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [data, setData] = useState<WizardData>({
-    title: "", description: "", category: "", price: "9.00", priceModel: "fixed", billingInterval: "one_time", kind: "digital",
+    title: "", description: "", category: "", price: "9.00", billingInterval: "one_time", kind: "digital",
+    hasCommercialLicense: false, commercialSurcharge: "15.00", orderBumpListingId: "", generatesLicenseKey: false,
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
   });
+  const [bumpOptions, setBumpOptions] = useState<{ id: string; title: string; price_cents: number }[]>([]);
+  const [bumpOptionsLoading, setBumpOptionsLoading] = useState(true);
   const [sellerStatus, setSellerStatus] = useState<Awaited<ReturnType<typeof fetchSellerStatus>> | null>(null);
   const [shopImprint, setShopImprint] = useState("");
   const [savingImprint, setSavingImprint] = useState(false);
@@ -107,6 +112,23 @@ function NewListingPage() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    fetchOrderBumpOptions({ data: { excludeId: editId ?? "" } })
+      .then((options) => {
+        if (active) setBumpOptions(options);
+      })
+      .catch((error: unknown) => {
+        console.warn("Order bump options unavailable.", error);
+      })
+      .finally(() => {
+        if (active) setBumpOptionsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [editId]);
+
+  useEffect(() => {
     if (!editId) return;
     let active = true;
     fetchListingForEdit({ data: { id: editId } })
@@ -128,8 +150,11 @@ function NewListingPage() {
           description: listing.description ?? "",
           category: listing.category ?? "",
           price: (listing.price_cents / 100).toFixed(2),
-          priceModel: listing.price_model,
           billingInterval: listing.billing_interval,
+          hasCommercialLicense: listing.has_commercial_license,
+          commercialSurcharge: ((listing.commercial_price_cents ?? 0) / 100).toFixed(2),
+          orderBumpListingId: listing.order_bump_listing_id ?? "",
+          generatesLicenseKey: listing.generates_license_key,
           kind: listing.kind,
           shippingMode: listing.shipping_mode,
           shippingPrice: (listing.shipping_price_cents / 100).toFixed(2),
@@ -190,6 +215,15 @@ function NewListingPage() {
           : validatePaidPriceCents(Math.round(p * 100));
         if (priceError) e.price = priceError;
       }
+      if (data.hasCommercialLicense) {
+        const surcharge = parseFloat(data.commercialSurcharge.replace(",", "."));
+        const surchargeCents = Math.round(surcharge * 100);
+        if (!(surcharge >= 1) || !Number.isInteger(surchargeCents)) {
+          e.commercialSurcharge = "Bitte einen Aufpreis von mindestens 1,00 € angeben.";
+        } else if (surchargeCents > 1_000_000) {
+          e.commercialSurcharge = "Der Aufpreis ist zu hoch.";
+        }
+      }
       if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) e.file = "Bitte mindestens eine Datei hochladen, die Käufer herunterladen.";
       else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
       else if (data.kind === "digital" && totalDownloadError) e.file = totalDownloadError;
@@ -238,7 +272,15 @@ function NewListingPage() {
   async function submit() {
     const validationErrors = validate(TOTAL_STEPS + 1);
     if (Object.keys(validationErrors).length > 0) {
-      setStep(validationErrors.price || validationErrors.file ? 4 : validationErrors.title ? 2 : editId ? 2 : 1);
+      setStep(
+        validationErrors.price || validationErrors.file || validationErrors.commercialSurcharge
+          ? 4
+          : validationErrors.title
+            ? 2
+            : editId
+              ? 2
+              : 1,
+      );
       return;
     }
     for (const file of data.downloadFiles) {
@@ -284,6 +326,9 @@ function NewListingPage() {
       const price_cents = Math.round(parseFloat(data.price.replace(",", ".")) * 100);
       const shipping_price_cents = Math.round(parseFloat(data.shippingPrice.replace(",", ".") || "0") * 100);
       const stock = data.stock.trim() ? Math.max(0, parseInt(data.stock, 10)) : null;
+      const commercial_price_cents = data.hasCommercialLicense
+        ? Math.round(parseFloat(data.commercialSurcharge.replace(",", ".")) * 100)
+        : 0;
 
       const listingData = {
           title: data.title,
@@ -291,8 +336,12 @@ function NewListingPage() {
           category: data.category,
           kind: data.kind,
           priceCents: price_cents,
-          priceModel: data.priceModel,
+          priceModel: "fixed" as const,
           billingInterval: data.billingInterval,
+          hasCommercialLicense: data.hasCommercialLicense,
+          commercialPriceCents: commercial_price_cents,
+          orderBumpListingId: data.orderBumpListingId || null,
+          generatesLicenseKey: data.generatesLicenseKey,
           shippingMode: data.kind === "digital" ? "digital" : data.shippingMode,
           shippingPriceCents: shipping_price_cents,
           location: data.location,
@@ -355,8 +404,8 @@ function NewListingPage() {
       {sellerStatus && !editId && (
         <p className="mt-2 text-xs text-muted-foreground">
           {sellerStatus.isPro
-            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Dateien insgesamt bis 1,5 GB pro Produkt.`
-            : `Free: bis zu ${FREE_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${FREE_LISTING_LIMIT_UPGRADED}. Dateien insgesamt bis 200 MB pro Produkt.`}
+            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Dateien insgesamt bis ${getFileSizeLimitLabel(true)} pro Produkt.`
+            : `Free: bis zu ${FREE_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${FREE_LISTING_LIMIT_UPGRADED}. Dateien insgesamt bis ${getFileSizeLimitLabel(false)} pro Produkt.`}
           {" "}Abgeschlossene Verkäufe: {sellerStatus.completedSales}.
         </p>
       )}
@@ -372,9 +421,10 @@ function NewListingPage() {
         </p>
       )}
       {imprintSaved && !editingImprint ? (
-        <div className="mt-4 flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
+        <div className="mt-4 flex min-h-10 flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Check className="h-4 w-4 text-emerald-600" />
           <span>Shop-Impressum hinterlegt</span>
+          <span aria-hidden="true">·</span>
           <button type="button" onClick={() => setEditingImprint(true)} className="font-semibold text-brand underline underline-offset-2">Bearbeiten</button>
         </div>
       ) : (
@@ -479,31 +529,20 @@ function NewListingPage() {
 
           {step === 3 && (
             <div className="space-y-5">
-              <h2 className="font-display text-2xl font-black text-brand-ink">Preismodell</h2>
-              <p className="text-sm text-muted-foreground">Wähle zuerst, wie dein Produkt verkauft werden soll. Den konkreten Betrag legst du im nächsten Schritt fest.</p>
-              <Field label="Preisgestaltung">
+              <h2 className="font-display text-2xl font-black text-brand-ink">Abrechnung</h2>
+              <p className="text-sm text-muted-foreground">Wähle, ob dein Produkt einmalig oder monatlich verkauft wird. Den Festpreis legst du im nächsten Schritt fest.</p>
+              <Field label="Abrechnungsart">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <ChoiceChip active={data.priceModel === "fixed"} onClick={() => update("priceModel", "fixed")} label="Festpreis" />
-                  <ChoiceChip active={data.priceModel === "pwyw"} onClick={() => update("priceModel", "pwyw")} label="Zahle was du willst (Wunschpreis)" />
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {data.priceModel === "pwyw"
-                    ? "Du bestimmst einen Mindestbetrag. Käufer können freiwillig mehr bezahlen."
-                    : "Du legst einen festen Preis fest; kostenlose Produkte sind ebenfalls möglich."}
-                </p>
-              </Field>
-              <Field label="Abrechnung">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <ChoiceChip active={data.billingInterval === "one_time"} onClick={() => update("billingInterval", "one_time")} label="Einmalzahlung" />
+                  <ChoiceChip active={data.billingInterval === "one_time"} onClick={() => update("billingInterval", "one_time")} label="Einmaliger Kauf" />
                   {data.kind === "digital" && <ChoiceChip active={data.billingInterval === "monthly"} onClick={() => update("billingInterval", "monthly")} label="Monatliches Abo" />}
                 </div>
-                {data.billingInterval === "monthly" && (
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Der Betrag wird monatlich berechnet. Käufer können ihr Abo im Dashboard kündigen. Monatlich lohnt sich nur, wenn Käufer laufend neue Inhalte, Updates oder dauerhaften Zugang bekommen – sonst ist die Einmalzahlung die bessere Wahl.
-                  </p>
-                )}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {data.billingInterval === "monthly"
+                    ? "Monatliches Abo: gedacht für laufende Updates, neue Drops oder dauerhaften Zugang. Käufer können jederzeit im Dashboard kündigen."
+                    : "Einmaliger Kauf ist der Standard. Der Käufer zahlt einmal und behält den Zugriff auf den Download."}
+                </p>
                 <p className="mt-3 rounded-xl bg-brand-soft/60 px-3 py-2 text-xs font-semibold text-brand-ink">
-                  So sehen es Käufer: {data.billingInterval === "monthly" ? (data.priceModel === "pwyw" ? "Monatliches Abo · ab Mindestpreis" : "Monatliches Abo") : (data.priceModel === "pwyw" ? "Wunschpreis · Einmalzahlung" : "Festpreis · Einmalzahlung")}. Die Angabe ist für dich sichtbar und du entscheidest sie selbst.
+                  So sehen es Käufer: {data.billingInterval === "monthly" ? "Monatliches Abo · Festpreis" : "Festpreis · Einmalzahlung"}.
                 </p>
               </Field>
             </div>
@@ -513,8 +552,8 @@ function NewListingPage() {
             <div className="space-y-5">
               <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
               <Field
-                label={data.priceModel === "pwyw" ? "Mindestpreis in €" : data.billingInterval === "monthly" ? "Preis pro Monat in €" : "Preis in €"}
-                hint={data.billingInterval === "monthly" ? "Mindestens 1,00 € pro Monat" : data.priceModel === "pwyw" ? "0,00 € oder mindestens 1,00 €; Käufer können mehr bezahlen" : "0,00 € für kostenlos oder mindestens 1,00 € für Bezahlartikel"}
+                label={data.billingInterval === "monthly" ? "Preis pro Monat in €" : "Preis in €"}
+                hint={data.billingInterval === "monthly" ? "Mindestens 1,00 € pro Monat" : "0,00 € für ein Freebie oder mindestens 1,00 € für Bezahlartikel"}
                 required
                 error={errors.price}
               >
@@ -555,6 +594,75 @@ function NewListingPage() {
                   </div>
                 );
               })()}
+
+              <div className="space-y-4 rounded-2xl border border-border bg-surface/60 p-4">
+                <div>
+                  <h3 className="font-display text-lg font-black text-brand-ink">Lizenzen &amp; Zusatzoptionen</h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Optional: gewerbliche Lizenz, Lizenzschlüssel und eine Empfehlung für den Warenkorb.</p>
+                </div>
+
+                <div className="space-y-3 rounded-xl border border-border bg-card p-3">
+                  <label className="flex items-start gap-3 text-sm text-brand-ink">
+                    <input
+                      type="checkbox"
+                      checked={data.hasCommercialLicense}
+                      onChange={(e) => update("hasCommercialLicense", e.target.checked)}
+                      className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand,#7c3aed)]"
+                    />
+                    <span>
+                      <span className="block font-bold">Gewerbliche / Kommerzielle Lizenz anbieten</span>
+                      <span className="block text-xs text-muted-foreground">Käufer wählen zwischen privater Nutzung und gewerblicher Nutzung (z. B. für Kundenprojekte).</span>
+                    </span>
+                  </label>
+                  {data.hasCommercialLicense && (
+                    <Field label="Aufpreis in €" hint="Käufer zahlen Basispreis + Aufpreis. Beispiel: 9,00 € Basis + 15,00 € Aufpreis = 24,00 €." error={errors.commercialSurcharge}>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="1"
+                        value={data.commercialSurcharge}
+                        onChange={(e) => update("commercialSurcharge", e.target.value)}
+                        className={inputCls(!!errors.commercialSurcharge)}
+                      />
+                    </Field>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <label className="flex items-start gap-3 text-sm text-brand-ink">
+                    <input
+                      type="checkbox"
+                      checked={data.generatesLicenseKey}
+                      onChange={(e) => update("generatesLicenseKey", e.target.checked)}
+                      className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand,#7c3aed)]"
+                    />
+                    <span>
+                      <span className="flex items-center gap-1.5 font-bold"><KeyRound className="h-4 w-4 text-brand" /> Eindeutigen Lizenzschlüssel beim Kauf generieren</span>
+                      <span className="block text-xs text-muted-foreground">Für Software, Vorlagen &amp; Addons. Format: CREA-XXXX-XXXX-XXXX. Käufer finden den Schlüssel im Dashboard neben dem Download.</span>
+                    </span>
+                  </label>
+                </div>
+
+                <Field label="Zusatz-Empfehlung verknüpfen" hint="Erscheint im Warenkorb als „Häufig dazu gekauft“ – nur für deine eigenen aktiven Produkte.">
+                  <select
+                    value={data.orderBumpListingId}
+                    onChange={(e) => update("orderBumpListingId", e.target.value)}
+                    disabled={bumpOptionsLoading}
+                    className={inputCls(false)}
+                  >
+                    <option value="">{bumpOptionsLoading ? "Eigene Produkte laden …" : "Keine Zusatz-Empfehlung"}</option>
+                    {data.orderBumpListingId && !bumpOptions.some((option) => option.id === data.orderBumpListingId) && (
+                      <option value={data.orderBumpListingId}>Aktuelle Empfehlung (nicht mehr aktiv)</option>
+                    )}
+                    {bumpOptions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.title} · {(option.price_cents / 100).toFixed(2)} €
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
 
               {data.kind === "digital" ? (
                 <div className="grid gap-3">
@@ -787,8 +895,17 @@ function NewListingPage() {
               <div className="text-[10px] font-bold uppercase tracking-widest text-brand/70">{data.category || (data.kind === "digital" ? "Digital" : "Physisch")}</div>
               <div className="mt-0.5 line-clamp-2 font-display text-base font-bold text-brand-ink">{data.title || "Dein Titel"}</div>
               <div className="mt-1 flex items-center justify-between">
-                <span className="font-display text-lg font-black text-brand">{(parseFloat(data.price.replace(",", ".")) || 0).toFixed(2)} €</span>
+                <span className="font-display text-lg font-black text-brand">{(parseFloat(data.price.replace(",", ".")) || 0).toFixed(2)} €{data.billingInterval === "monthly" ? " / Monat" : ""}</span>
                 <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Star className="h-3 w-3" /> neu</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className="rounded-md bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand">{data.billingInterval === "monthly" ? "Monatliches Abo" : "Festpreis · Einmalzahlung"}</span>
+                {data.hasCommercialLicense && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] font-bold text-brand-ink"><Tag className="h-3 w-3" /> Gewerbliche Lizenz</span>
+                )}
+                {data.generatesLicenseKey && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] font-bold text-brand-ink"><KeyRound className="h-3 w-3" /> Lizenzschlüssel</span>
+                )}
               </div>
             </div>
           </div>

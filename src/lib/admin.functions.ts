@@ -459,6 +459,7 @@ export type AdminListing = {
   title: string;
   seller_id: string;
   seller_handle: string | null;
+  seller_name: string | null;
   moderation_status: string;
   moderation_note: string | null;
   status: string;
@@ -471,22 +472,37 @@ export const listModerationQueue = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<AdminListing[]> => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin
-      .from("listings")
-      .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at")
-      .or("moderation_status.eq.pending,moderation_status.eq.rejected,status.neq.published")
-      .order("created_at", { ascending: false })
-      .limit(100);
-    if (error) throw new Error(error.message);
-    const sellerIds = [...new Set((data ?? []).map((listing) => listing.seller_id))];
-    const { data: profiles } = sellerIds.length
-      ? await supabaseAdmin.from("profiles").select("id,handle").in("id", sellerIds)
-      : { data: [] };
-    const handles = new Map((profiles ?? []).map((profile) => [profile.id, profile.handle]));
-    return (data ?? []).map((listing) => ({
-      ...listing,
-      seller_handle: handles.get(listing.seller_id) ?? null,
-    })) as AdminListing[];
+    const rows: Omit<AdminListing, "seller_handle" | "seller_name">[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabaseAdmin
+        .from("listings")
+        .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at")
+        .or("moderation_status.eq.pending,moderation_status.eq.rejected,status.neq.published")
+        .order("created_at", { ascending: false })
+        .range(from, from + 999);
+      if (error) throw new Error(error.message);
+      rows.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    const sellerIds = [...new Set(rows.map((listing) => listing.seller_id))];
+    const profiles: { id: string; handle: string | null; display_name: string | null }[] = [];
+    for (let index = 0; index < sellerIds.length; index += 500) {
+      const { data: batch, error } = await supabaseAdmin
+        .from("profiles")
+        .select("id,handle,display_name")
+        .in("id", sellerIds.slice(index, index + 500));
+      if (error) throw new Error(error.message);
+      profiles.push(...(batch ?? []));
+    }
+    const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+    return rows.map((listing) => {
+      const profile = profilesById.get(listing.seller_id);
+      return {
+        ...listing,
+        seller_handle: profile?.handle ?? null,
+        seller_name: profile?.display_name ?? null,
+      };
+    });
   });
 
 export const moderateListing = createServerFn({ method: "POST" })
@@ -668,8 +684,6 @@ export const toggleUserRole = createServerFn({ method: "POST" })
 
 export type AdminListingFull = AdminListing & { price_cents: number; currency: string; category: string | null };
 
-const LISTING_FILTERS = ["all", "approved", "pending", "rejected", "paused"] as const;
-
 function parseCategorySlugs(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
   const allowed = new Set(PRODUCT_CATEGORIES.map((category) => category.slug));
@@ -678,37 +692,52 @@ function parseCategorySlugs(input: unknown): string[] {
 
 export const listAllListings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { q?: string; filter?: string; categories?: unknown }) => ({
+  .inputValidator((d: { q?: string; categories?: unknown }) => ({
     q: String(d?.q ?? "").trim().slice(0, 80),
-    filter: (LISTING_FILTERS as readonly string[]).includes(String(d?.filter)) ? String(d?.filter) : "all",
     categories: parseCategorySlugs(d?.categories),
   }))
   .handler(async ({ data, context }): Promise<AdminListingFull[]> => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    let query = supabaseAdmin
-      .from("listings")
+    const needle = data.q.replace(/[%_,()]/g, "");
+    const categoryValues = data.categories.length > 0
+      ? [...new Set(data.categories.flatMap((slug) => {
+          const category = getProductCategory(slug);
+          return category ? [category.label, ...category.aliases] : [];
+        }))]
+      : [];
+    const rows: Omit<AdminListingFull, "seller_handle" | "seller_name">[] = [];
+    for (let from = 0; ; from += 1000) {
+      let query = supabaseAdmin
+        .from("listings")
         .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at,price_cents,currency,category")
-      .order("created_at", { ascending: false })
-      .limit(100);
-    if (data.q) query = query.ilike("title", `%${data.q.replace(/[%_,()]/g, "")}%`);
-    if (data.filter === "all") {
-      query = query.eq("status", "published").eq("moderation_status", "approved");
-    } else if (data.filter === "paused") {
-      query = query.neq("status", "published");
-    } else {
-      query = query.eq("moderation_status", data.filter);
+        .order("created_at", { ascending: false });
+      if (needle) query = query.or(`title.ilike.%${needle}%,category.ilike.%${needle}%`);
+      if (categoryValues.length > 0) query = query.in("category", categoryValues);
+      const { data: batch, error } = await query.range(from, from + 999);
+      if (error) throw new Error(error.message);
+      rows.push(...(batch ?? []));
+      if (!batch || batch.length < 1000) break;
     }
-    if (data.categories.length > 0) {
-      const values = data.categories.flatMap((slug) => {
-        const category = getProductCategory(slug);
-        return category ? [category.label, ...category.aliases] : [];
-      });
-      query = query.in("category", [...new Set(values)]);
+    const sellerIds = [...new Set(rows.map((row) => row.seller_id))];
+    const profiles: { id: string; handle: string | null; display_name: string | null }[] = [];
+    for (let index = 0; index < sellerIds.length; index += 500) {
+      const { data: batch, error } = await supabaseAdmin
+        .from("profiles")
+        .select("id,handle,display_name")
+        .in("id", sellerIds.slice(index, index + 500));
+      if (error) throw new Error(error.message);
+      profiles.push(...(batch ?? []));
     }
-    const { data: rows, error } = await query;
-    if (error) throw new Error(error.message);
-    return (rows ?? []) as AdminListingFull[];
+    const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+    return rows.map((row) => {
+      const profile = profilesById.get(row.seller_id);
+      return {
+        ...row,
+        seller_handle: profile?.handle ?? null,
+        seller_name: profile?.display_name ?? null,
+      };
+    });
   });
 
 export const setListingStatus = createServerFn({ method: "POST" })

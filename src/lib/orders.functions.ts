@@ -1,4 +1,23 @@
-import { supabase } from "@/integrations/supabase/client";
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { isProActive } from "@/lib/shopTheme";
+import { normalizeLicenseType, type LicenseType } from "@/lib/license-pricing";
+import { isSubscriptionDownloadActive } from "@/lib/order-downloads.functions";
+
+export type MyOrderItemFile = {
+  id: string;
+  listing_id: string;
+  file_name: string;
+  size_bytes: number | null;
+};
+
+export type MyOrderItemSeller = {
+  id: string;
+  handle: string | null;
+  display_name: string | null;
+  is_verified: boolean;
+  is_pro: boolean;
+};
 
 export type MyOrderItem = {
   id: string;
@@ -7,6 +26,11 @@ export type MyOrderItem = {
   cover_url: string | null;
   unit_price_cents: number;
   qty: number;
+  seller_id: string;
+  license_type: LicenseType;
+  license_key: string | null;
+  seller: MyOrderItemSeller | null;
+  files: MyOrderItemFile[];
 };
 
 export type MyOrderDetail = {
@@ -17,7 +41,7 @@ export type MyOrderDetail = {
   status: string;
   created_at: string;
   items: MyOrderItem[];
-  shipments: { carrier: string; tracking_number: string; status: string; shipped_at: string }[];
+  shipments: { order_id: string; carrier: string; tracking_number: string; status: string; shipped_at: string }[];
 };
 
 export const ORDER_STATUS_LABEL: Record<string, string> = {
@@ -28,51 +52,146 @@ export const ORDER_STATUS_LABEL: Record<string, string> = {
   refunded: "Erstattet",
 };
 
-export const ORDER_STATUS_STYLE: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  paid: "bg-emerald-100 text-emerald-700",
-  fulfilled: "bg-brand/10 text-brand",
-  cancelled: "bg-gray-100 text-gray-600",
-  refunded: "bg-red-50 text-red-600",
-};
+export const fetchMyOrders = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<MyOrderDetail[]> => {
+    const { data: orders, error } = await context.supabase
+      .from("orders")
+      .select("id,total_cents,shipping_cents,currency,status,created_at,listing_subscription_id")
+      .eq("buyer_id", context.userId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) throw new Error("Bestellungen konnten nicht geladen werden.");
+    if (!orders || orders.length === 0) return [];
 
-export async function fetchMyOrders(): Promise<MyOrderDetail[]> {
-  const { data: u } = await supabase.auth.getUser();
-  if (!u.user) return [];
+    const orderIds = orders.map((order) => order.id);
+    const subscriptionIds = [
+      ...new Set(orders.map((order) => order.listing_subscription_id).filter((id): id is string => Boolean(id))),
+    ];
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-  const { data: orders, error } = await supabase
-    .from("orders")
-    .select("id,total_cents,shipping_cents,currency,status,created_at")
-    .eq("buyer_id", u.user.id)
-    .order("created_at", { ascending: false })
-    .limit(50);
-  if (error) throw error;
-  if (!orders || orders.length === 0) return [];
+    const [itemsResult, shipmentsResult, subscriptionsResult] = await Promise.all([
+      supabaseAdmin.from("order_items").select("*").in("order_id", orderIds),
+      context.supabase
+        .from("shipments")
+        .select("order_id,carrier,tracking_number,status,shipped_at")
+        .in("order_id", orderIds),
+      subscriptionIds.length
+        ? context.supabase
+            .from("listing_subscriptions")
+            .select("id,status,current_period_end")
+            .in("id", subscriptionIds)
+        : Promise.resolve({ data: [] as { id: string; status: string; current_period_end: string | null }[], error: null }),
+    ]);
 
-  const ids = orders.map((o) => o.id);
-  const [{ data: items }, { data: shipments }] = await Promise.all([
-    supabase
-      .from("order_items")
-      .select("id,order_id,listing_id,unit_price_cents,qty,listings(title,cover_url)")
-      .in("order_id", ids),
-    supabase.from("shipments").select("order_id,carrier,tracking_number,status,shipped_at").in("order_id", ids),
-  ]);
+    if (itemsResult.error) throw new Error("Bestellte Produkte konnten nicht geladen werden.");
+    if (shipmentsResult.error) throw new Error("Sendungen konnten nicht geladen werden.");
 
-  return orders.map((o) => ({
-    ...o,
-    items: (items ?? [])
-      .filter((i) => i.order_id === o.id)
-      .map((i) => {
-        const listing = i.listings as unknown as { title?: string; cover_url?: string | null } | null;
-        return {
-          id: i.id,
-          listing_id: i.listing_id,
-          title: listing?.title ?? "Unbekanntes Produkt",
-          cover_url: listing?.cover_url ?? null,
-          unit_price_cents: i.unit_price_cents,
-          qty: i.qty,
-        };
-      }),
-    shipments: (shipments ?? []).filter((s) => s.order_id === o.id),
-  }));
-}
+    const rawItems = (itemsResult.data ?? []) as unknown as {
+      id: string;
+      order_id: string;
+      listing_id: string;
+      seller_id: string;
+      unit_price_cents: number;
+      qty: number;
+      title_snapshot: string | null;
+      license_type?: string | null;
+      license_key?: string | null;
+    }[];
+    const listingIds = [...new Set(rawItems.map((item) => item.listing_id))];
+    const sellerIds = [...new Set(rawItems.map((item) => item.seller_id))];
+
+    const [listingsResult, sellersResult, filesResult] = await Promise.all([
+      listingIds.length
+        ? supabaseAdmin.from("listings").select("id,title,cover_url").in("id", listingIds)
+        : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null }[], error: null }),
+      sellerIds.length
+        ? supabaseAdmin
+            .from("profiles")
+            .select("id,handle,display_name,is_verified,is_pro,pro_expires_at")
+            .in("id", sellerIds)
+        : Promise.resolve({
+            data: [] as {
+              id: string;
+              handle: string | null;
+              display_name: string | null;
+              is_verified: boolean;
+              is_pro: boolean;
+              pro_expires_at: string | null;
+            }[],
+            error: null,
+          }),
+      listingIds.length
+        ? supabaseAdmin
+            .from("listing_files")
+            .select("id,listing_id,file_name,size_bytes")
+            .in("listing_id", listingIds)
+        : Promise.resolve({ data: [] as MyOrderItemFile[], error: null }),
+    ]);
+
+    if (listingsResult.error) console.warn("Order listings unavailable; using title snapshots.", listingsResult.error);
+    if (sellersResult.error) console.warn("Order seller profiles unavailable.", sellersResult.error);
+    if (filesResult.error) console.warn("Order download files unavailable.", filesResult.error);
+    const listingById = new Map((listingsResult.data ?? []).map((listing) => [listing.id, listing]));
+    const sellerById = new Map(
+      (sellersResult.data ?? []).map((seller) => [
+        seller.id,
+        {
+          id: seller.id,
+          handle: seller.handle,
+          display_name: seller.display_name,
+          is_verified: Boolean(seller.is_verified),
+          is_pro: isProActive(seller.is_pro, seller.pro_expires_at),
+        } satisfies MyOrderItemSeller,
+      ]),
+    );
+    const subscriptionById = new Map(
+      ((subscriptionsResult.data ?? []) as { id: string; status: string; current_period_end: string | null }[]).map(
+        (subscription) => [subscription.id, subscription],
+      ),
+    );
+    const filesByListing = new Map<string, MyOrderItemFile[]>();
+    for (const file of (filesResult.data ?? []) as MyOrderItemFile[]) {
+      const list = filesByListing.get(file.listing_id) ?? [];
+      list.push(file);
+      filesByListing.set(file.listing_id, list);
+    }
+
+    return orders.map((order) => {
+      const subscription = order.listing_subscription_id
+        ? subscriptionById.get(order.listing_subscription_id)
+        : null;
+      const downloadsAllowed =
+        (order.status === "paid" || order.status === "fulfilled") &&
+        (!order.listing_subscription_id ||
+          Boolean(subscription && isSubscriptionDownloadActive(subscription.status, subscription.current_period_end)));
+      const items = rawItems
+        .filter((item) => item.order_id === order.id)
+        .map((item): MyOrderItem => {
+          const listing = listingById.get(item.listing_id);
+          return {
+            id: item.id,
+            listing_id: item.listing_id,
+            title: listing?.title ?? item.title_snapshot ?? "Unbekanntes Produkt",
+            cover_url: listing?.cover_url ?? null,
+            unit_price_cents: item.unit_price_cents,
+            qty: item.qty,
+            seller_id: item.seller_id,
+            license_type: normalizeLicenseType(item.license_type),
+            license_key: order.status === "paid" || order.status === "fulfilled" ? (item.license_key ?? null) : null,
+            seller: sellerById.get(item.seller_id) ?? null,
+            files: downloadsAllowed ? (filesByListing.get(item.listing_id) ?? []) : [],
+          };
+        });
+      return {
+        id: order.id,
+        total_cents: order.total_cents,
+        shipping_cents: order.shipping_cents,
+        currency: order.currency,
+        status: order.status,
+        created_at: order.created_at,
+        items,
+        shipments: (shipmentsResult.data ?? []).filter((shipment) => shipment.order_id === order.id),
+      };
+    });
+  });

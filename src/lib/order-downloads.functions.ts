@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
+import { generateLicenseKey } from "@/lib/license-keys";
+import { normalizeLicenseType, priceForLicense } from "@/lib/license-pricing";
 
 async function assertActiveBuyer(supabase: SupabaseClient<Database>, userId: string) {
   const { data: profile, error } = await supabase
@@ -70,19 +72,32 @@ export async function createSignedDownloadUrl(
 
 export const createFreeOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { listingId: string }) => ({ listingId: String(d?.listingId ?? "") }))
+  .inputValidator((d: { listingId: string; licenseType?: string }) => ({
+    listingId: String(d?.listingId ?? ""),
+    licenseType: normalizeLicenseType(d?.licenseType),
+  }))
   .handler(async ({ data, context }) => {
     await assertActiveBuyer(context.supabase, context.userId);
     const { data: listing, error } = await context.supabase
       .from("listings")
-      .select("id,seller_id,title,price_cents,status,moderation_status,kind")
+      .select("id,seller_id,title,price_cents,status,moderation_status,kind,has_commercial_license,commercial_price_cents,generates_license_key")
       .eq("id", data.listingId)
       .eq("status", "published")
       .eq("moderation_status", "approved")
       .maybeSingle();
     if (error) throw new Error("Produkt konnte nicht geprüft werden.");
-    if (!listing || listing.kind !== "digital" || listing.price_cents !== 0) {
+    if (!listing || listing.kind !== "digital") {
       throw new Error("Dieses Produkt ist kein kostenloses digitales Produkt.");
+    }
+    const unitPrice = priceForLicense({
+      basePriceCents: listing.price_cents,
+      licenseType: data.licenseType,
+      hasCommercialLicense: listing.has_commercial_license,
+      commercialPriceCents: listing.commercial_price_cents,
+    });
+    if (unitPrice === null) throw new Error("Für dieses Produkt wird keine gewerbliche Lizenz angeboten.");
+    if (unitPrice !== 0) {
+      throw new Error("Dieses Produkt ist mit dieser Lizenz kostenpflichtig.");
     }
     if (listing.seller_id === context.userId) {
       throw new Error("Du kannst dein eigenes Produkt nicht kostenlos erwerben.");
@@ -109,6 +124,9 @@ export const createFreeOrder = createServerFn({ method: "POST" })
       unit_price_cents: 0,
       shipping_cents: 0,
       qty: 1,
+      title_snapshot: listing.title,
+      license_type: data.licenseType,
+      license_key: listing.generates_license_key ? generateLicenseKey() : null,
     });
     if (itemError) {
       const { error: cancelError } = await supabaseAdmin

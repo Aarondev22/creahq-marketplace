@@ -1,5 +1,5 @@
-import { createFileRoute, notFound, Link, useNavigate } from "@tanstack/react-router";
-import { useSuspenseQuery, useQuery, queryOptions } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, queryOptions } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   Package,
   BadgeCheck,
   Crown,
+  TriangleAlert,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,19 +36,32 @@ import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 import { SellerLegalNotice } from "@/components/SellerLegalNotice";
 import { createListingSubscriptionCheckout } from "@/lib/subscriptions.functions";
 import { validateBuyerPriceCents } from "@/lib/launch-rules";
-import { buyerProtectionFeeCents } from "@/lib/fees";
+import { buyerProtectionFeeCents, validateTipCents } from "@/lib/fees";
 import { paymentClarity } from "@/lib/payment-clarity";
+import {
+  normalizeLicenseType,
+  priceForLicense,
+  type LicenseType,
+} from "@/lib/license-pricing";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const listingQuery = (id: string) =>
   queryOptions({
     queryKey: ["listing", id],
     queryFn: () => fetchListingById({ data: { id } }),
+    staleTime: 0,
+    retry: false,
   });
 
 export const Route = createFileRoute("/listing/$id")({
   loader: async ({ params, context }) => {
-    const listing = await context.queryClient.ensureQueryData(listingQuery(params.id));
-    if (!listing) throw notFound();
+    await context.queryClient.prefetchQuery(listingQuery(params.id)).catch(() => {});
   },
   head: () => ({
     meta: [
@@ -77,8 +91,23 @@ function ListingPage() {
 }
 
 function RealListing({ id }: { id: string }) {
-  const { data } = useSuspenseQuery(listingQuery(id));
-  if (!data) throw notFound();
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+  const { data, error, isError, isFetching } = useQuery({
+    ...listingQuery(id),
+    refetchOnMount: "always",
+  });
+  if (isError) {
+    return <div className="page-shell py-20 text-center text-sm text-muted-foreground">{(error as Error).message}</div>;
+  }
+  if (!data && (!hydrated || isFetching)) {
+    return <div className="page-shell py-20 text-center text-sm text-muted-foreground">Produkt wird geladen …</div>;
+  }
+  if (!data) {
+    return <div className="page-shell py-20 text-center text-sm text-muted-foreground">Produkt nicht gefunden oder derzeit nicht öffentlich verfügbar.</div>;
+  }
   return <ListingView l={data} />;
 }
 
@@ -96,18 +125,32 @@ function ListingView({
   const [fileInfo, setFileInfo] = useState<{ name: string; size?: number }[]>([]);
   const [buyerPrice, setBuyerPrice] = useState((l.price_cents / 100).toFixed(2));
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
+  const [licenseType, setLicenseType] = useState<LicenseType>("standard");
+  const [freeTipOpen, setFreeTipOpen] = useState(false);
+  const [tipChoice, setTipChoice] = useState<TipChoice>(0);
+  const [customTip, setCustomTip] = useState("");
+  const [tipError, setTipError] = useState<string | null>(null);
   const buyerPriceCents = Math.round(Number(buyerPrice.replace(",", ".")) * 100);
   const buyerPriceError = l.price_model === "pwyw"
     ? validateBuyerPriceCents(l.price_cents, buyerPriceCents)
     : null;
-  const subscriptionPriceCents = l.price_model === "pwyw" ? buyerPriceCents : l.price_cents;
+  const commercialSurcharge = l.has_commercial_license ? Math.max(0, l.commercial_price_cents) : 0;
+  const selectedPriceCents = priceForLicense({
+    basePriceCents: l.price_model === "pwyw" ? buyerPriceCents : l.price_cents,
+    licenseType,
+    hasCommercialLicense: l.has_commercial_license,
+    commercialPriceCents: l.commercial_price_cents,
+  }) ?? l.price_cents;
+  const subscriptionPriceCents = selectedPriceCents;
   const subscriptionProtectionCents = l.billing_interval === "monthly"
     ? buyerProtectionFeeCents(subscriptionPriceCents)
     : 0;
+  const isFreeOffer = l.billing_interval !== "monthly" && selectedPriceCents === 0 && l.kind === "digital";
   const clarity = paymentClarity(l.price_model, l.billing_interval);
 
   useEffect(() => {
     setBuyerPrice((l.price_cents / 100).toFixed(2));
+    setLicenseType("standard");
   }, [l.id, l.price_cents]);
 
   useEffect(() => {
@@ -151,7 +194,7 @@ function ListingView({
     return () => { active = false; };
   }, [l.id]);
 
-  function handleAddToCart(priceCents = l.price_cents) {
+  function handleAddToCart(priceCents = selectedPriceCents, selectedLicense: LicenseType = licenseType) {
     void recordCreatorAnalytics("cart_add", l.id).catch((error: unknown) => {
       console.warn("Warenkorb-Aktion konnte nicht erfasst werden.", error);
     });
@@ -159,9 +202,12 @@ function ListingView({
       id: l.id,
       title: l.title,
       price_cents: priceCents,
+      ...(l.price_model === "pwyw" ? { base_price_cents: buyerPriceCents } : {}),
       cover_url: l.cover_url,
       kind: l.kind,
       price_model: l.price_model,
+      billing_interval: l.billing_interval,
+      license_type: normalizeLicenseType(selectedLicense),
     });
     toast.success("In den Warenkorb gelegt!");
   }
@@ -176,6 +222,7 @@ function ListingView({
       const result = await createListingSubscriptionCheckout({
         data: {
           listingId: l.id,
+          licenseType,
           ...(l.price_model === "pwyw" ? { unitPriceCents: buyerPriceCents } : {}),
         },
       });
@@ -208,6 +255,51 @@ function ListingView({
     } finally {
       setFreeBusy(false);
     }
+  }
+
+  function openFreeTip() {
+    setTipChoice(0);
+    setCustomTip("");
+    setTipError(null);
+    setFreeTipOpen(true);
+  }
+
+  async function continueWithTip() {
+    const tipCents = tipChoice === "custom" ? parseTipInputToCents(customTip) : tipChoice;
+    if (tipCents === null) {
+      setTipError("Bitte einen gültigen Betrag mit höchstens zwei Nachkommastellen angeben.");
+      return;
+    }
+    const tipValidation = validateTipCents(tipCents);
+    if (tipValidation) {
+      setTipError(tipValidation);
+      return;
+    }
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) {
+      toast.error("Melde dich an, um dieses Produkt zu erhalten.");
+      navigate({ to: "/auth", search: { mode: "signin" as const } });
+      return;
+    }
+    if (tipCents === 0) {
+      setFreeTipOpen(false);
+      await handleFreeDownload();
+      return;
+    }
+    addItem({
+      id: l.id,
+      title: l.title,
+      price_cents: 0,
+      cover_url: l.cover_url,
+      kind: l.kind,
+      price_model: "fixed",
+      billing_interval: "one_time",
+      license_type: "standard",
+      tip_cents: tipCents,
+    });
+    setFreeTipOpen(false);
+    toast.success("Trinkgeld hinzugefügt – schließe den Checkout ab.");
+    navigate({ to: "/warenkorb" });
   }
 
   function fileExtension(fileName: string) {
@@ -297,6 +389,17 @@ function ListingView({
 
   return (
     <div className="relative page-shell grid gap-8 py-9 sm:py-12 lg:grid-cols-2">
+      {!l.is_public && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 lg:col-span-2 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"
+        >
+          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <p>
+            <strong>Admin-Vorschau:</strong> Dieses Produkt ist aktuell {previewStateLabel(l.preview_state)} und für normale Besucher nicht sichtbar.
+          </p>
+        </div>
+      )}
       <span className="paint-splash -right-24 top-16 rotate-[20deg] bg-paint-sun/15" aria-hidden="true" />
       <div className="space-y-3">
         <motion.div
@@ -341,6 +444,11 @@ function ListingView({
         </div>
 
          <h1 className="mt-2 font-display text-4xl font-extrabold text-brand-ink">{l.title}</h1>
+        {l.download_count > 5 && (
+          <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <Download className="h-3.5 w-3.5 text-brand" /> Über {l.download_count} Mal heruntergeladen
+          </p>
+        )}
         {l.seller && <SellerBox seller={l.seller} />}
 
         <ListingReviews listingId={l.id} />
@@ -375,11 +483,16 @@ function ListingView({
         <div className="mt-8 flex items-end gap-4">
            <div className="font-display text-4xl font-extrabold text-brand">
             {l.price_model === "pwyw" ? "ab " : ""}
-            {(l.price_cents / 100).toFixed(2)} €
+            {(selectedPriceCents / 100).toFixed(2)} €
             {clarity.priceSuffix}
           </div>
         </div>
         <p className="mt-1 text-xs font-semibold text-muted-foreground">{clarity.note}</p>
+        {licenseType === "commercial" && l.has_commercial_license && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Basispreis {(l.price_cents / 100).toFixed(2)} € + gewerbliche Lizenz {(commercialSurcharge / 100).toFixed(2)} €
+          </p>
+        )}
         {l.price_model === "pwyw" && (
           <div className="mt-4 max-w-sm">
             <label htmlFor="buyer-price" className="mb-1.5 block text-sm font-bold text-brand-ink">Dein Wunschpreis{l.billing_interval === "monthly" ? " pro Monat" : ""}</label>
@@ -410,6 +523,52 @@ function ListingView({
           </p>
         )}
 
+        {l.has_commercial_license && l.is_public && (
+          <fieldset className="mt-6">
+            <legend className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Lizenz wählen</legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <label
+                className={`flex cursor-pointer flex-col gap-1 rounded-2xl border-2 p-3 transition-colors ${
+                  licenseType === "standard" ? "border-brand bg-brand-soft/50" : "border-border bg-card hover:border-brand/40"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="license-type"
+                  value="standard"
+                  checked={licenseType === "standard"}
+                  onChange={() => setLicenseType("standard")}
+                  className="sr-only"
+                />
+                <span className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-bold text-brand-ink">Standard (Private Nutzung)</span>
+                  <span className="shrink-0 text-sm font-black text-brand">{((l.price_model === "pwyw" ? buyerPriceCents : l.price_cents) / 100).toFixed(2)} €{clarity.priceSuffix}</span>
+                </span>
+                <span className="text-xs leading-4 text-muted-foreground">Für private Projekte und die eigene Nutzung.</span>
+              </label>
+              <label
+                className={`flex cursor-pointer flex-col gap-1 rounded-2xl border-2 p-3 transition-colors ${
+                  licenseType === "commercial" ? "border-brand bg-brand-soft/50" : "border-border bg-card hover:border-brand/40"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="license-type"
+                  value="commercial"
+                  checked={licenseType === "commercial"}
+                  onChange={() => setLicenseType("commercial")}
+                  className="sr-only"
+                />
+                <span className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-bold text-brand-ink">Kommerziell (Gewerblich / Kundenprojekte)</span>
+                  <span className="shrink-0 text-sm font-black text-brand">{(((l.price_model === "pwyw" ? buyerPriceCents : l.price_cents) + commercialSurcharge) / 100).toFixed(2)} €{clarity.priceSuffix}</span>
+                </span>
+                <span className="text-xs leading-4 text-muted-foreground">Für Kundenaufträge und gewerbliche Nutzung inklusive Aufpreis.</span>
+              </label>
+            </div>
+          </fieldset>
+        )}
+
         <div className="mt-6 flex flex-wrap gap-2">
           {l.kind === "digital" && fileInfo.length > 0 && (
             <div className="w-full rounded-2xl border border-border bg-surface p-3 text-xs text-muted-foreground">
@@ -426,28 +585,31 @@ function ListingView({
           <button
             type="button"
             onClick={() => {
+              if (!l.is_public) return;
               if (l.billing_interval === "monthly") {
                 void handleSubscribe();
-              } else if (l.price_model === "fixed" && l.price_cents === 0 && l.kind === "digital") {
-                void handleFreeDownload();
+              } else if (isFreeOffer) {
+                void openFreeTip();
               } else {
-                handleAddToCart(l.price_model === "pwyw" ? buyerPriceCents : l.price_cents);
+                handleAddToCart(selectedPriceCents, licenseType);
               }
             }}
-            disabled={freeBusy || subscriptionBusy || Boolean(buyerPriceError)}
-             className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5"
+            disabled={!l.is_public || freeBusy || subscriptionBusy || Boolean(buyerPriceError)}
+             className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {freeBusy
-              ? "Wird vorbereitet …"
-              : subscriptionBusy
-                ? "Abo wird vorbereitet …"
-                : l.billing_interval === "monthly"
-                  ? `Jetzt abonnieren für ${((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € / Monat`
-                  : l.price_model === "fixed" && l.price_cents === 0 && l.kind === "digital"
-                ? "Kostenlos herunterladen"
-                : l.price_model === "pwyw"
-                  ? `Wunschpreis · ${((buyerPriceCents || 0) / 100).toFixed(2)} € · in den Warenkorb`
-                  : "In den Warenkorb"}
+            {!l.is_public
+              ? "Vorschau – nicht käuflich"
+              : freeBusy
+                ? "Wird vorbereitet …"
+                : subscriptionBusy
+                  ? "Abo wird vorbereitet …"
+                  : l.billing_interval === "monthly"
+                    ? `Jetzt abonnieren für ${((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € / Monat`
+                    : isFreeOffer
+                      ? "Kostenlos herunterladen"
+                      : l.price_model === "pwyw"
+                        ? `Wunschpreis · ${((buyerPriceCents || 0) / 100).toFixed(2)} € · in den Warenkorb`
+                        : `In den Warenkorb · ${(selectedPriceCents / 100).toFixed(2)} €`}
           </button>
           <button
             type="button"
@@ -490,13 +652,95 @@ function ListingView({
         <div className="fixed inset-0 z-[90] grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="free-download-success-title">
           <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-2xl">
             <h2 id="free-download-success-title" className="font-display text-2xl font-black text-brand-ink">Download erfolgreich gestartet!</h2>
-            <p className="mt-3 text-sm text-muted-foreground">Du findest dein Produkt auch jederzeit in deinem Dashboard unter „Meine Käufe &amp; Downloads“.</p>
+            <p className="mt-3 text-sm text-muted-foreground">Du findest dein Produkt auch jederzeit in deinem Dashboard unter „Meine Bestellungen“.</p>
             <button type="button" onClick={() => setFreeDownloadSuccess(false)} className="mt-5 min-h-11 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground">Schließen</button>
           </div>
         </div>
       )}
+      <Dialog open={freeTipOpen} onOpenChange={(open) => { if (!freeBusy) setFreeTipOpen(open); }}>
+        <DialogContent className="max-w-lg rounded-3xl border-border bg-card p-6">
+          <DialogHeader className="pr-10">
+            <DialogTitle className="font-display text-2xl font-black text-brand-ink">Dieses Produkt ist kostenlos!</DialogTitle>
+            <DialogDescription className="text-sm leading-relaxed text-muted-foreground">
+              Möchtest du den Creator mit einem freiwilligen Trinkgeld unterstützen? 80 % erhält der Creator, 20 % CreaHQ. Ohne Trinkgeld lädst du sofort kostenlos herunter.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Trinkgeld wählen">
+            {([
+              { value: 0, label: "0 € Kostenlos mitnehmen" },
+              { value: 200, label: "2 €" },
+              { value: 500, label: "5 €" },
+              { value: 1000, label: "10 €" },
+              { value: "custom", label: "Eigener Betrag" },
+            ] as const).map((option) => (
+              <button
+                key={String(option.value)}
+                type="button"
+                aria-pressed={tipChoice === option.value}
+                onClick={() => {
+                  setTipChoice(option.value);
+                  setTipError(null);
+                }}
+                className={`min-h-11 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                  tipChoice === option.value
+                    ? "border-brand bg-brand text-primary-foreground"
+                    : "border-border bg-background text-brand-ink hover:border-brand/50"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {tipChoice === "custom" && (
+            <div>
+              <label htmlFor="freebie-tip" className="mb-1 block text-xs font-bold text-brand-ink">Eigener Betrag in Euro</label>
+              <div className="relative">
+                <input
+                  id="freebie-tip"
+                  type="text"
+                  inputMode="decimal"
+                  autoFocus
+                  value={customTip}
+                  onChange={(event) => {
+                    setCustomTip(event.target.value);
+                    setTipError(null);
+                  }}
+                  placeholder="Mindestens 2,00"
+                  className="min-h-11 w-full rounded-xl border border-border bg-background px-3 pr-8 text-sm font-semibold text-brand-ink focus:border-brand focus:outline-none"
+                />
+                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">€</span>
+              </div>
+            </div>
+          )}
+          {tipError && <p role="alert" className="text-xs font-semibold text-destructive">{tipError}</p>}
+          <button
+            type="button"
+            onClick={() => void continueWithTip()}
+            disabled={freeBusy}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground brand-glow transition-transform hover:scale-[1.01] disabled:opacity-60"
+          >
+            {freeBusy ? "Wird vorbereitet …" : "Weiter zum Download"}
+          </button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+type TipChoice = 0 | 200 | 500 | 1000 | "custom";
+
+function parseTipInputToCents(value: string): number | null {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function previewStateLabel(state: ListingDetail["preview_state"]): string {
+  if (state === "gesperrt") return "Gesperrt";
+  if (state === "in_pruefung") return "In Prüfung";
+  if (state === "pausiert") return "Pausiert";
+  return "nicht öffentlich";
 }
 
 function ListingReviews({ listingId }: { listingId: string }) {
@@ -515,10 +759,27 @@ function ListingReviews({ listingId }: { listingId: string }) {
         <ul className="mt-3 grid gap-2">
           {reviews.slice(0, 3).map((r) => (
             <li key={r.id} className="rounded-2xl bg-surface px-4 py-2.5 text-sm">
-              <div className="flex items-center text-amber-500" aria-label={`${r.rating} von 5 Sternen`}>
-                {Array.from({ length: 5 }, (_, i) => <Star key={i} className={`h-3.5 w-3.5 ${i < r.rating ? "fill-current" : "text-muted-foreground/40"}`} />)}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  {r.reviewer_avatar ? (
+                    <img src={r.reviewer_avatar} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" />
+                  ) : (
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-bold text-brand">
+                      {(r.reviewer_name || "K").slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="truncate text-xs font-bold text-brand-ink">{r.reviewer_name || "Käufer"}</span>
+                  {r.verified_purchase && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                      <BadgeCheck className="h-3 w-3" /> Verifizierter Kauf
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center text-amber-500" aria-label={`${r.rating} von 5 Sternen`}>
+                  {Array.from({ length: 5 }, (_, i) => <Star key={i} className={`h-3.5 w-3.5 ${i < r.rating ? "fill-current" : "text-muted-foreground/40"}`} />)}
+                </div>
               </div>
-              {r.body && <p className="mt-1 text-foreground/80">{r.body}</p>}
+              {r.body && <p className="mt-1.5 text-foreground/80">{r.body}</p>}
             </li>
           ))}
         </ul>

@@ -1,4 +1,4 @@
-export const FREE_FILE_LIMIT_BYTES = 200 * 1024 * 1024;
+export const FREE_FILE_LIMIT_BYTES = 250 * 1024 * 1024;
 export const PRO_FILE_LIMIT_BYTES = 1536 * 1024 * 1024;
 
 export const SALES_FOR_LISTING_UPGRADE = 20;
@@ -19,13 +19,13 @@ export function getFileSizeLimitBytes(isPro: boolean): number {
 }
 
 export function getFileSizeLimitLabel(isPro: boolean): string {
-  return isPro ? "1,5 GB" : "200 MB";
+  return isPro ? "1,5 GB" : "250 MB";
 }
 
 export function getFileSizeLimitMessage(isPro: boolean): string {
   return isPro
     ? "Pro-Produkte dürfen insgesamt maximal 1,5 GB groß sein (alle Dateien zusammen)."
-    : "Kostenlose Produkte dürfen insgesamt maximal 200 MB groß sein (alle Dateien zusammen).";
+    : "Kostenlose Produkte dürfen insgesamt maximal 250 MB groß sein (alle Dateien zusammen).";
 }
 
 export function sumFileSizes(sizes: readonly (number | null | undefined)[]): number {

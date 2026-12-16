@@ -4,6 +4,13 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { allocateDiscount, requiresPayment, sellerBlocksBuyer } from "@/lib/checkout-rules";
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { buyerProtectionFeeCents, calculateTipSplit, validateTipCents } from "@/lib/fees";
+import { generateLicenseKey } from "@/lib/license-keys";
+import {
+  licenseTypeLabel,
+  normalizeLicenseType,
+  priceForLicense,
+  type LicenseType,
+} from "@/lib/license-pricing";
 
 export type CheckoutLine = {
   listing_id: string;
@@ -11,6 +18,7 @@ export type CheckoutLine = {
   offer_id?: string;
   unit_price_cents?: number;
   tip_cents?: number;
+  license_type?: LicenseType;
 };
 
 export type CheckoutResult = { url: string } | { error: string };
@@ -29,6 +37,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         listing_id: String(i.listing_id),
         qty: Math.min(Math.max(Number(i.qty) || 1, 1), 99),
         offer_id: i.offer_id ? String(i.offer_id) : undefined,
+        license_type: normalizeLicenseType(i.license_type),
         unit_price_cents: i.unit_price_cents === undefined ? undefined : Number(i.unit_price_cents),
         tip_cents: i.tip_cents === undefined
           ? 0
@@ -71,7 +80,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const { data: listings, error } = await supabase
       .from("listings")
       .select(
-        "id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents",
+        "id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key",
       )
       .in(
         "id",
@@ -172,18 +181,32 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       }
     }
 
+    for (const line of lines) {
+      const licenseType = normalizeLicenseType(line.item.license_type);
+      const unitPrice = priceForLicense({
+        basePriceCents: line.listing.price_cents,
+        licenseType,
+        hasCommercialLicense: line.listing.has_commercial_license,
+        commercialPriceCents: line.listing.commercial_price_cents,
+      });
+      if (unitPrice === null) {
+        return { error: `Für „${line.listing.title}“ wird keine gewerbliche Lizenz angeboten.` };
+      }
+      line.item = { ...line.item, license_type: licenseType };
+      if (unitPrice !== line.listing.price_cents) {
+        line.listing = { ...line.listing, price_cents: unitPrice };
+      }
+    }
+
     const originalProductsTotalCents = lines.reduce(
       (sum, line) => sum + line.listing.price_cents * line.item.qty,
       0,
     );
-    const shippingByLine = lines.map((line) => ({
-      ...line,
-      shippingCents:
-        line.listing.kind !== "digital" && line.listing.shipping_mode === "extra"
-          ? Math.max(0, line.listing.shipping_price_cents ?? 0) * line.item.qty
-          : 0,
-    }));
-    const shippingCents = shippingByLine.reduce((sum, line) => sum + line.shippingCents, 0);
+    const shippingForLine = (line: (typeof lines)[number]) =>
+      line.listing.kind !== "digital" && line.listing.shipping_mode === "extra"
+        ? Math.max(0, line.listing.shipping_price_cents ?? 0) * line.item.qty
+        : 0;
+    const shippingCents = lines.reduce((sum, line) => sum + shippingForLine(line), 0);
     let discountCode: { id: string; amount: number } | null = null;
     let voucherCode = "";
     if (data.discountCode) {
@@ -252,18 +275,21 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const orderId = order.id;
 
     const { error: itemsError } = await supabaseAdmin.from("order_items").insert(
-      shippingByLine.map((line) => {
+      lines.map((line) => {
         const tipSplit = calculateTipSplit(line.item.tip_cents ?? 0);
         return {
           order_id: orderId,
           listing_id: line.listing.id,
           seller_id: line.listing.seller_id,
           unit_price_cents: line.listing.price_cents,
-          shipping_cents: line.shippingCents,
+          shipping_cents: shippingForLine(line),
           qty: line.item.qty,
+          title_snapshot: line.listing.title,
           tip_cents: line.item.tip_cents ?? 0,
           creator_tip_cents: tipSplit.creatorShareCents,
           platform_tip_cents: tipSplit.creahqShareCents,
+          license_type: normalizeLicenseType(line.item.license_type),
+          license_key: line.listing.generates_license_key ? generateLicenseKey() : null,
         };
       }),
     );
@@ -294,6 +320,12 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       }
       totalCents = lines.reduce((sum, line) => sum + line.listing.price_cents * line.item.qty, shippingCents);
     }
+
+    // Erst nach Rabatt und Shop-Guthaben bilden, damit order_items und Stripe dieselben Preise sehen.
+    const shippingByLine = lines.map((line) => ({
+      ...line,
+      shippingCents: shippingForLine(line),
+    }));
 
     const finalProductsTotalCents = lines.reduce(
       (sum, line) => sum + line.listing.price_cents * line.item.qty,
@@ -400,7 +432,9 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
                     currency,
                     unit_amount: line.listing.price_cents,
                     product_data: {
-                      name: line.listing.title,
+                      name: normalizeLicenseType(line.item.license_type) === "commercial"
+                        ? `${line.listing.title} · ${licenseTypeLabel("commercial")}`
+                        : line.listing.title,
                       ...(line.listing.cover_url ? { images: [line.listing.cover_url] } : {}),
                     },
                   },

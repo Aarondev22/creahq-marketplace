@@ -1,14 +1,19 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { validateTipCents } from "@/lib/fees";
+import type { LicenseType } from "@/lib/license-pricing";
 
 export type CartItem = {
   id: string;
   title: string;
   price_cents: number;
+  /** Basispreis vor Lizenzaufpreis (nur bei Legacy-Wunschpreis nötig). */
+  base_price_cents?: number;
   cover_url: string | null;
   qty: number;
   kind?: "digital" | "service";
   price_model?: "fixed" | "pwyw";
+  billing_interval?: "one_time" | "monthly";
+  license_type?: LicenseType;
   tip_cents?: number;
   /** Gesetzt, wenn der Artikel zu einem angenommenen Preisvorschlag gekauft wird. */
   offer_id?: string;

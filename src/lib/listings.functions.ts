@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createClient } from "@supabase/supabase-js";
+import { getRequest } from "@tanstack/react-start/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { applyProSpotlight, isProActive } from "@/lib/shopTheme";
 import { shippingTotalCents } from "@/lib/shipping";
@@ -33,10 +34,11 @@ async function fetchPublicShopImprint(supa: ReturnType<typeof serverPublic>, pro
   return data?.shop_imprint ?? null;
 }
 
-function isMissingListingPricingColumn(error: { code?: string; message?: string }) {
+const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|has_commercial_license|commercial_price_cents|order_bump_listing_id|generates_license_key/;
+
+function isMissingListingDetailColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
-  return (error.code === "42703" || error.code === "PGRST204") &&
-    (message.includes("price_model") || message.includes("billing_interval"));
+  return (error.code === "42703" || error.code === "PGRST204") && DETAIL_OPTIONAL_COLUMN_RE.test(message);
 }
 
 export const fetchShippingEstimate = createServerFn({ method: "GET" })
@@ -597,6 +599,8 @@ export const fetchCategories = createServerFn({ method: "GET" }).handler(async (
 });
 
 
+export type ListingPreviewState = "gesperrt" | "pausiert" | "in_pruefung";
+
 export type ListingDetail = ListingCard & {
   price_model: "fixed" | "pwyw";
   billing_interval: "one_time" | "monthly";
@@ -610,6 +614,13 @@ export type ListingDetail = ListingCard & {
   location: string | null;
   condition: string | null;
   stock: number | null;
+  has_commercial_license: boolean;
+  commercial_price_cents: number;
+  order_bump_listing_id: string | null;
+  generates_license_key: boolean;
+  is_public: boolean;
+  preview_state: ListingPreviewState | null;
+  download_count: number;
   seller: {
     id: string;
     handle: string | null;
@@ -624,41 +635,123 @@ export type ListingDetail = ListingCard & {
   } | null;
 };
 
-const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock`;
-const DETAIL_COLS_WITHOUT_PRICING = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock`;
+const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,order_bump_listing_id,generates_license_key";
+const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,${DETAIL_EXTRA_COLS}`;
+const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock`;
+
+type DetailRow = Omit<ListingDetail, "seller" | "is_public" | "preview_state" | "download_count"> & {
+  status: string;
+  moderation_status: string;
+};
+
+function normalizeDetailRow(raw: unknown): DetailRow {
+  const row = raw as Record<string, unknown>;
+  const surcharge = Number(row.commercial_price_cents);
+  return {
+    ...(row as unknown as DetailRow),
+    price_model: row.price_model === "pwyw" ? "pwyw" : "fixed",
+    billing_interval: row.billing_interval === "monthly" ? "monthly" : "one_time",
+    has_commercial_license: row.has_commercial_license === true,
+    commercial_price_cents: Number.isFinite(surcharge) && surcharge > 0 ? Math.round(surcharge) : 0,
+    order_bump_listing_id: typeof row.order_bump_listing_id === "string" && row.order_bump_listing_id ? row.order_bump_listing_id : null,
+    generates_license_key: row.generates_license_key === true,
+  };
+}
+
+async function queryListingRow(
+  client: SupabaseClient<Database>,
+  id: string,
+  publicOnly: boolean,
+): Promise<DetailRow | null> {
+  const run = async (cols: string) => {
+    let query = client.from("listings").select(cols).eq("id", id);
+    if (publicOnly) {
+      query = query.eq("status", "published").eq("moderation_status", "approved").eq("kind", "digital");
+    }
+    return query.maybeSingle();
+  };
+
+  const full = await run(DETAIL_COLS);
+  if (!full.error) return full.data ? normalizeDetailRow(full.data) : null;
+  if (!isMissingListingDetailColumn(full.error)) {
+    console.error("fetchListingById query failed.", full.error);
+    throw new Error("Produkt konnte nicht geladen werden.");
+  }
+  console.warn("Listing extension columns are unavailable; using legacy defaults.", full.error);
+  const legacy = await run(DETAIL_COLS_WITHOUT_EXTRAS);
+  if (legacy.error) {
+    console.error("fetchListingById legacy query failed.", legacy.error);
+    throw new Error("Produkt konnte nicht geladen werden.");
+  }
+  return legacy.data ? normalizeDetailRow(legacy.data) : null;
+}
+
+async function getPreviewViewer(): Promise<{ userId: string; isAdmin: boolean } | null> {
+  try {
+    const request = getRequest();
+    const header = request?.headers?.get("authorization") ?? "";
+    if (!header.startsWith("Bearer ")) return null;
+    const token = header.slice(7).trim();
+    if (!token) return null;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: userData, error: userError } = await supabaseAdmin.auth.getUser(token);
+    if (userError || !userData.user) return null;
+    const { data: roles } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userData.user.id);
+    const roleNames = (roles ?? []).map((row) => String(row.role));
+    return {
+      userId: userData.user.id,
+      isAdmin: roleNames.includes("admin") || roleNames.includes("founder"),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchListingDownloadCount(listingId: string): Promise<number> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: sales, error } = await supabaseAdmin
+      .from("order_items")
+      .select("qty, orders!inner(status)")
+      .eq("listing_id", listingId)
+      .in("orders.status", ["paid", "fulfilled"]);
+    if (error) return 0;
+    return (sales ?? []).reduce((sum, sale) => sum + Math.max(1, Number((sale as { qty?: number }).qty) || 1), 0);
+  } catch {
+    return 0;
+  }
+}
+
+function previewStateFor(row: DetailRow): ListingPreviewState | null {
+  if (row.moderation_status === "rejected") return "gesperrt";
+  if (row.moderation_status === "pending") return "in_pruefung";
+  if (row.status !== "published") return "pausiert";
+  if (row.kind !== "digital") return "pausiert";
+  return null;
+}
 
 export const fetchListingById = createServerFn({ method: "GET" })
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data }): Promise<ListingDetail | null> => {
     const supa = serverPublic();
-    const result = await supa
-      .from("listings")
-      .select(DETAIL_COLS)
-      .eq("id", data.id)
-      .eq("status", "published").eq("moderation_status", "approved").eq("kind", "digital")
-      .maybeSingle();
-    let row = result.data;
-    if (result.error) {
-      if (!isMissingListingPricingColumn(result.error)) {
-        console.error("fetchListingById query failed.", result.error);
-        throw new Error("Produkt konnte nicht geladen werden.");
-      }
-      console.warn("Listing pricing columns are unavailable; using legacy defaults.", result.error);
-      const legacy = await supa
-        .from("listings")
-        .select(DETAIL_COLS_WITHOUT_PRICING)
-        .eq("id", data.id)
-        .eq("status", "published").eq("moderation_status", "approved").eq("kind", "digital")
-        .maybeSingle();
-      if (legacy.error) {
-        console.error("fetchListingById legacy query failed.", legacy.error);
-        throw new Error("Produkt konnte nicht geladen werden.");
-      }
-      row = legacy.data
-        ? { ...legacy.data, price_model: "fixed", billing_interval: "one_time" }
-        : null;
+    let row = await queryListingRow(supa, data.id, true);
+    let isPublic = Boolean(row);
+
+    if (!row) {
+      const viewer = await getPreviewViewer();
+      if (!viewer) return null;
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const raw = await queryListingRow(supabaseAdmin, data.id, false);
+      if (!raw) return null;
+      if (!viewer.isAdmin && raw.seller_id !== viewer.userId) return null;
+      row = raw;
+      isPublic = raw.status === "published" && raw.moderation_status === "approved" && raw.kind === "digital";
     }
     if (!row) return null;
+
     const { data: seller, error: sellerError } = await supa
       .from("profiles")
       .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme")
@@ -672,7 +765,56 @@ export const fetchListingById = createServerFn({ method: "GET" })
           shop_imprint: await fetchPublicShopImprint(supa, seller.id),
         }
       : null;
-    return { ...(row as unknown as Omit<ListingDetail, "seller">), seller: activeSeller };
+    const downloadCount = await fetchListingDownloadCount(row.id);
+    return {
+      ...row,
+      is_public: isPublic,
+      preview_state: isPublic ? null : previewStateFor(row),
+      download_count: downloadCount,
+      seller: activeSeller,
+    };
+  });
+
+export type CartOrderBump = { source_listing_id: string; listing: ListingCard };
+
+/** Öffentliche Zusatz-Empfehlungen für Produkte im Warenkorb. */
+export const fetchCartOrderBumps = createServerFn({ method: "GET" })
+  .inputValidator((d: { listingIds?: unknown }) => ({
+    listingIds: [...new Set((Array.isArray(d?.listingIds) ? d.listingIds : []).map((value) => String(value)).filter(Boolean))].slice(0, 50),
+  }))
+  .handler(async ({ data }): Promise<CartOrderBump[]> => {
+    if (!data.listingIds.length) return [];
+    const supa = serverPublic();
+    const { data: sources, error } = await supa
+      .from("listings")
+      .select("id,order_bump_listing_id")
+      .in("id", data.listingIds);
+    if (error) {
+      if (!isMissingListingDetailColumn(error)) console.warn("Cart order bumps unavailable.", error);
+      return [];
+    }
+    const pairs = (sources ?? []).filter(
+      (source) =>
+        source.order_bump_listing_id &&
+        source.order_bump_listing_id !== source.id &&
+        data.listingIds.includes(source.id),
+    );
+    const bumpIds = [...new Set(pairs.map((source) => source.order_bump_listing_id!))];
+    if (!bumpIds.length) return [];
+    const { data: bumps, error: bumpError } = await supa
+      .from("listings")
+      .select(SAFE_COLS)
+      .in("id", bumpIds)
+      .eq("status", "published")
+      .eq("moderation_status", "approved")
+      .eq("kind", "digital")
+      .eq("billing_interval", "one_time");
+    if (bumpError) throw new Error("Zusatz-Empfehlungen konnten nicht geladen werden.");
+    const bumpById = new Map((bumps ?? []).map((listing) => [listing.id, listing as ListingCard]));
+    return pairs.flatMap((source) => {
+      const listing = bumpById.get(source.order_bump_listing_id!);
+      return listing ? [{ source_listing_id: source.id, listing }] : [];
+    });
   });
 
 export const fetchRelatedListings = createServerFn({ method: "GET" })
