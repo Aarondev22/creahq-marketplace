@@ -197,7 +197,7 @@ function CartPage() {
             qty: i.qty,
             offer_id: i.offer_id,
             license_type: i.license_type ?? "standard",
-            ...(i.price_model === "pwyw" ? { unit_price_cents: i.price_cents } : {}),
+            ...(i.price_model === "pwyw" ? { unit_price_cents: i.base_price_cents ?? i.price_cents } : {}),
             tip_cents: i.tip_cents ?? 0,
           })),
           waiverAccepted: waiver,

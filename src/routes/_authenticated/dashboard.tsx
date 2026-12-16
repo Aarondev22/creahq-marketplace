@@ -49,7 +49,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string };
 type MyOrder = MyOrderDetail;
-type OrderShipment = { order_id: string; carrier: string; tracking_number: string };
 type OrderReport = { target_id: string; status: string; reason: string };
 
 function trackingUrl(carrier: string, nr: string) {
@@ -900,7 +899,6 @@ function PurchasedItemCard({
 
 function OrdersTab({ orders }: { orders: MyOrder[] }) {
   const { user } = useAuth();
-  const [ships, setShips] = useState<OrderShipment[]>([]);
   const [reports, setReports] = useState<OrderReport[]>([]);
   const [disputes, setDisputes] = useState<{
     id: string;
@@ -932,19 +930,17 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
 
   async function reload() {
     if (!ids.length) {
-      setShips([]);
       setReports([]);
       setDisputes([]);
       setReviewedByOrder({});
       return;
     }
-    const [shipmentsResult, reportsResult, disputesResult, reviewsResult] = await Promise.all([
-      supabase.from("shipments").select("order_id,carrier,tracking_number").in("order_id", ids),
+    const [reportsResult, disputesResult, reviewsResult] = await Promise.all([
       supabase.from("reports").select("target_id,status,reason").eq("target_type", "order").in("target_id", ids),
       supabase.from("disputes").select("id,order_id,seller_id,conversation_id,reason,status,created_at").in("order_id", ids),
       supabase.from("reviews").select("order_id,listing_id").in("order_id", ids),
     ]);
-    if (shipmentsResult.error || reportsResult.error || disputesResult.error) {
+    if (reportsResult.error || disputesResult.error) {
       toast.error("Bestellstatus und Problemfälle konnten nicht vollständig geladen werden.");
       return;
     }
@@ -966,7 +962,6 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
       toast.error("Antworten zu deinen Bestellfällen konnten nicht geladen werden.");
       return;
     }
-    setShips((shipmentsResult.data ?? []) as OrderShipment[]);
     setReports((reportsResult.data ?? []) as OrderReport[]);
     setDisputes(disputeRows.map((dispute) => ({
       ...dispute,
@@ -995,6 +990,7 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
   }
 
   const navigate = useNavigate();
+  const ships = orders.flatMap((order) => order.shipments);
 
   async function decideDispute(disputeId: string, resolved: boolean) {
     if (decidingDispute) return;

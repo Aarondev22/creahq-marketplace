@@ -202,6 +202,7 @@ function ListingView({
       id: l.id,
       title: l.title,
       price_cents: priceCents,
+      ...(l.price_model === "pwyw" ? { base_price_cents: buyerPriceCents } : {}),
       cover_url: l.cover_url,
       kind: l.kind,
       price_model: l.price_model,

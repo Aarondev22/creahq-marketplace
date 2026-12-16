@@ -174,6 +174,10 @@ export function ShowcaseTab() {
   }
 
   async function persist() {
+    if (editing) {
+      toast.error("Bitte übernimm oder schließe zuerst den offenen Entwurf.");
+      return;
+    }
     setSaving(true);
     try {
       const saved = await save({ data: { slides } });
@@ -259,7 +263,8 @@ export function ShowcaseTab() {
           )}
           <button
             type="button"
-            disabled={!dirty || saving}
+            disabled={!dirty || saving || Boolean(editing)}
+            title={editing ? "Bitte zuerst den Entwurf übernehmen oder schließen." : undefined}
             onClick={persist}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
           >

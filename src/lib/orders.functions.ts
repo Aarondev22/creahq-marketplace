@@ -129,6 +129,9 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
         : Promise.resolve({ data: [] as MyOrderItemFile[], error: null }),
     ]);
 
+    if (listingsResult.error) console.warn("Order listings unavailable; using title snapshots.", listingsResult.error);
+    if (sellersResult.error) console.warn("Order seller profiles unavailable.", sellersResult.error);
+    if (filesResult.error) console.warn("Order download files unavailable.", filesResult.error);
     const listingById = new Map((listingsResult.data ?? []).map((listing) => [listing.id, listing]));
     const sellerById = new Map(
       (sellersResult.data ?? []).map((seller) => [

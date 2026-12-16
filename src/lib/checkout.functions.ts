@@ -202,14 +202,11 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       (sum, line) => sum + line.listing.price_cents * line.item.qty,
       0,
     );
-    const shippingByLine = lines.map((line) => ({
-      ...line,
-      shippingCents:
-        line.listing.kind !== "digital" && line.listing.shipping_mode === "extra"
-          ? Math.max(0, line.listing.shipping_price_cents ?? 0) * line.item.qty
-          : 0,
-    }));
-    const shippingCents = shippingByLine.reduce((sum, line) => sum + line.shippingCents, 0);
+    const shippingForLine = (line: (typeof lines)[number]) =>
+      line.listing.kind !== "digital" && line.listing.shipping_mode === "extra"
+        ? Math.max(0, line.listing.shipping_price_cents ?? 0) * line.item.qty
+        : 0;
+    const shippingCents = lines.reduce((sum, line) => sum + shippingForLine(line), 0);
     let discountCode: { id: string; amount: number } | null = null;
     let voucherCode = "";
     if (data.discountCode) {
@@ -278,14 +275,14 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const orderId = order.id;
 
     const { error: itemsError } = await supabaseAdmin.from("order_items").insert(
-      shippingByLine.map((line) => {
+      lines.map((line) => {
         const tipSplit = calculateTipSplit(line.item.tip_cents ?? 0);
         return {
           order_id: orderId,
           listing_id: line.listing.id,
           seller_id: line.listing.seller_id,
           unit_price_cents: line.listing.price_cents,
-          shipping_cents: line.shippingCents,
+          shipping_cents: shippingForLine(line),
           qty: line.item.qty,
           title_snapshot: line.listing.title,
           tip_cents: line.item.tip_cents ?? 0,
@@ -323,6 +320,12 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       }
       totalCents = lines.reduce((sum, line) => sum + line.listing.price_cents * line.item.qty, shippingCents);
     }
+
+    // Erst nach Rabatt und Shop-Guthaben bilden, damit order_items und Stripe dieselben Preise sehen.
+    const shippingByLine = lines.map((line) => ({
+      ...line,
+      shippingCents: shippingForLine(line),
+    }));
 
     const finalProductsTotalCents = lines.reduce(
       (sum, line) => sum + line.listing.price_cents * line.item.qty,

@@ -73,13 +73,18 @@ AS $$
 DECLARE
   chars constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   result text := 'CREA';
+  entropy bytea := decode(md5(gen_random_uuid()::text || gen_random_uuid()::text), 'hex');
   group_index integer;
   char_index integer;
 BEGIN
   FOR group_index IN 1..3 LOOP
     result := result || '-';
     FOR char_index IN 1..4 LOOP
-      result := result || substr(chars, 1 + floor(random() * length(chars))::integer, 1);
+      result := result || substr(
+        chars,
+        1 + (get_byte(entropy, (group_index - 1) * 4 + (char_index - 1)) % length(chars)),
+        1
+      );
     END LOOP;
   END LOOP;
   RETURN result;

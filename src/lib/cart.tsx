@@ -6,6 +6,8 @@ export type CartItem = {
   id: string;
   title: string;
   price_cents: number;
+  /** Basispreis vor Lizenzaufpreis (nur bei Legacy-Wunschpreis nötig). */
+  base_price_cents?: number;
   cover_url: string | null;
   qty: number;
   kind?: "digital" | "service";

@@ -145,11 +145,24 @@ async function resolveOrderBumpListing(
   userId: string,
   rawId: string | null | undefined,
   selfId?: string,
+  currentBumpId?: string | null,
 ): Promise<string | null> {
   const id = String(rawId ?? "").trim();
   if (!id) return null;
   if (selfId && id === selfId) {
     throw new Error("Ein Produkt kann nicht auf sich selbst als Zusatz-Empfehlung verweisen.");
+  }
+  if (currentBumpId && id === currentBumpId) {
+    // Eine bereits verknüpfte Empfehlung darf auch dann bestehen bleiben, wenn sie inzwischen pausiert ist.
+    const { data, error } = await supabase
+      .from("listings")
+      .select("id")
+      .eq("id", id)
+      .eq("seller_id", userId)
+      .maybeSingle();
+    if (error) throw new Error("Die Zusatz-Empfehlung konnte nicht geprüft werden.");
+    if (!data) throw new Error("Die Zusatz-Empfehlung konnte nicht geprüft werden.");
+    return data.id;
   }
   const { data, error } = await supabase
     .from("listings")
@@ -260,12 +273,6 @@ export const updateListing = createServerFn({ method: "POST" })
       if (monthlyPriceError) throw new Error(monthlyPriceError);
     }
     const extras = listingExtras(data);
-    const orderBumpListingId = await resolveOrderBumpListing(
-      context.supabase,
-      context.userId,
-      data.orderBumpListingId,
-      data.id,
-    );
     const { data: userRes } = await context.supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
     const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
@@ -273,7 +280,7 @@ export const updateListing = createServerFn({ method: "POST" })
     validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
-      .select("status,kind")
+      .select("status,kind,order_bump_listing_id")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
@@ -282,6 +289,13 @@ export const updateListing = createServerFn({ method: "POST" })
     if (existingListing.kind !== "digital") {
       throw new Error("Dieses frühere Listing kann nicht bearbeitet werden. CreaHQ unterstützt nur digitale Produkte.");
     }
+    const orderBumpListingId = await resolveOrderBumpListing(
+      context.supabase,
+      context.userId,
+      data.orderBumpListingId,
+      data.id,
+      existingListing.order_bump_listing_id,
+    );
     if (existingListing.status !== "published") {
       if (!plan.shop_imprint?.trim()) {
         await ensureShopImprint(context.supabase, context.userId, data.shopImprint);
