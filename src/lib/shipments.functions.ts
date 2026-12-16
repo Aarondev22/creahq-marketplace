@@ -32,6 +32,8 @@ export type MySale = {
   platform_fee_cents: number | null;
   tip_cents: number;
   creator_tip_cents: number;
+  order_bump_source_listing_id: string | null;
+  order_bump_source_title: string | null;
 };
 
 function parseShippingAddress(value: Json | null): ShippingAddress | null {
@@ -70,7 +72,7 @@ export const fetchMySales = createServerFn({ method: "GET" })
 
     const { data: items, error } = await context.supabase
       .from("order_items")
-      .select("id,listing_id,order_id,unit_price_cents,shipping_cents,qty,created_at,payout_cents,platform_fee_cents,tip_cents,creator_tip_cents,listings(title,kind)")
+      .select("id,listing_id,order_id,unit_price_cents,shipping_cents,qty,created_at,payout_cents,platform_fee_cents,tip_cents,creator_tip_cents,order_bump_source_listing_id,listings(title,kind)")
       .eq("seller_id", context.userId)
       .order("created_at", { ascending: false });
     if (error) throw error;
@@ -79,10 +81,18 @@ export const fetchMySales = createServerFn({ method: "GET" })
     if (!orderIds.length) return [];
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const sourceListingIds = [
+      ...new Set(
+        (items ?? [])
+          .map((item) => item.order_bump_source_listing_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
     const [
       { data: orders, error: ordersError },
       { data: shipments, error: shipmentsError },
       { data: reports, error: reportsError },
+      { data: sourceListings, error: sourceListingsError },
     ] = await Promise.all([
       supabaseAdmin.from("orders").select("id,status,shipping_address").in("id", orderIds),
       context.supabase
@@ -94,12 +104,17 @@ export const fetchMySales = createServerFn({ method: "GET" })
         .select("target_id,reason,note,status,created_at")
         .eq("target_type", "order")
         .in("target_id", orderIds),
+      sourceListingIds.length
+        ? supabaseAdmin.from("listings").select("id,title").in("id", sourceListingIds)
+        : Promise.resolve({ data: [] as { id: string; title: string }[], error: null }),
     ]);
     if (ordersError) throw new Error("Bestellstatus konnte nicht geladen werden.");
     if (shipmentsError) throw new Error("Versanddaten konnten nicht geladen werden.");
     if (reportsError) throw new Error("Meldungen konnten nicht geladen werden.");
+    if (sourceListingsError) console.warn("Order bump source listings unavailable.", sourceListingsError);
 
     const orderById = new Map((orders ?? []).map((order) => [order.id, order]));
+    const sourceTitleById = new Map((sourceListings ?? []).map((listing) => [listing.id, listing.title]));
     return (items ?? [])
       .filter((item) => {
         const status = orderById.get(item.order_id)?.status;
@@ -116,6 +131,10 @@ export const fetchMySales = createServerFn({ method: "GET" })
           platform_fee_cents: item.platform_fee_cents ?? null,
           tip_cents: item.tip_cents,
           creator_tip_cents: item.creator_tip_cents,
+          order_bump_source_listing_id: item.order_bump_source_listing_id ?? null,
+          order_bump_source_title: item.order_bump_source_listing_id
+            ? sourceTitleById.get(item.order_bump_source_listing_id) ?? null
+            : null,
           order_id: item.order_id,
           listing_title: listing?.title ?? "Unbekannt",
           listing_kind: listing?.kind ?? "",

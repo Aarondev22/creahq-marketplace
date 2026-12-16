@@ -35,6 +35,7 @@ import {
   pauseUser,
   clearUserPause,
   listAllListings,
+  bulkModerateListings,
   setListingStatus,
   type AdminListingFull,
   type AdminReport,
@@ -63,6 +64,7 @@ import { BroadcastTab } from "@/components/admin/BroadcastTab";
 type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post";
 const POS_KEY = "creahq.adminPanel.pos";
 const SIZE_KEY = "creahq.adminPanel.size";
+const PRODUCT_PAGE_SIZE = 25;
 
 export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("reports");
@@ -73,6 +75,9 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [q, setQ] = useState("");
   const [submittedQ, setSubmittedQ] = useState("");
   const [products, setProducts] = useState<AdminListingFull[]>([]);
+  const [productPage, setProductPage] = useState(1);
+  const [productTotal, setProductTotal] = useState(0);
+  const [queueSelected, setQueueSelected] = useState<Set<string>>(() => new Set());
   const [contactMessages, setContactMessages] = useState<AdminContactMessage[]>([]);
   const [contactReplyConversations, setContactReplyConversations] = useState<Record<string, string>>({});
   const [escalatedDisputes, setEscalatedDisputes] = useState<AdminEscalatedDispute[]>([]);
@@ -93,8 +98,14 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       (listing.seller_name ?? "").toLowerCase().includes(needle)
     );
   });
+  const productTotalPages = Math.max(1, Math.ceil(productTotal / PRODUCT_PAGE_SIZE));
+  const allVisibleQueueSelected =
+    filteredQueue.length > 0 && filteredQueue.every((listing) => queueSelected.has(listing.id));
   useEffect(() => { const t = setTimeout(() => setDpq(pq), 350); return () => clearTimeout(t); }, [pq]);
   useEffect(() => { const t = setTimeout(() => setSubmittedQ(q), 350); return () => clearTimeout(t); }, [q]);
+  useEffect(() => {
+    if (productPage > productTotalPages) setProductPage(productTotalPages);
+  }, [productPage, productTotalPages]);
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 24, y: 80 });
   const [size, setSize] = useState<{ w: number; h: number | null }>({ w: 512, h: null });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
@@ -120,6 +131,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const doPause = useServerFn(pauseUser);
   const doClearPause = useServerFn(clearUserPause);
   const getAll = useServerFn(listAllListings);
+  const doBulkModerate = useServerFn(bulkModerateListings);
   const getContactMessages = useServerFn(listContactMessages);
   const getEscalatedDisputes = useServerFn(listEscalatedDisputes);
   const sendDisputeReply = useServerFn(replyToOrderDispute);
@@ -171,8 +183,16 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
     setLoading(true);
     try {
       if (tab === "reports") setReports(await getReports({ data: { state: reportState } }));
-      else if (tab === "queue") setQueue(await getQueue());
-      else if (tab === "products") setProducts(await getAll({ data: { q: dpq, categories } }));
+      else if (tab === "queue") {
+        const rows = await getQueue();
+        setQueue(rows);
+        setQueueSelected((current) => new Set([...current].filter((id) => rows.some((row) => row.id === id))));
+      }
+      else if (tab === "products") {
+        const result = await getAll({ data: { q: dpq, categories, page: productPage, pageSize: PRODUCT_PAGE_SIZE } });
+        setProducts(result.items);
+        setProductTotal(result.total);
+      }
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
       else if (tab === "contact") setContactMessages(await getContactMessages());
       else if (tab === "disputes") setEscalatedDisputes(await getEscalatedDisputes());
@@ -183,7 +203,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       setLoadedOnce(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, dpq, categories, submittedQ, reportState]);
+  }, [tab, dpq, categories, submittedQ, reportState, productPage]);
 
   async function openContactReply(message: AdminContactMessage) {
     try {
@@ -642,6 +662,67 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               aria-label="Listing oder Creator suchen"
               className="min-h-11 w-full rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none"
             />
+            {filteredQueue.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-2">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-brand-ink">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleQueueSelected}
+                    onChange={(event) => {
+                      if (event.target.checked) {
+                        setQueueSelected((current) => new Set([...current, ...filteredQueue.map((listing) => listing.id)]));
+                      } else {
+                        setQueueSelected((current) => {
+                          const next = new Set(current);
+                          for (const listing of filteredQueue) next.delete(listing.id);
+                          return next;
+                        });
+                      }
+                    }}
+                    className="h-4 w-4 accent-[var(--brand,#7c3aed)]"
+                  />
+                  Alle sichtbaren auswählen
+                </label>
+                {queueSelected.size > 0 && (
+                  <>
+                    <span className="text-xs text-muted-foreground">{queueSelected.size} ausgewählt</span>
+                    <div className="ml-auto flex flex-wrap gap-2">
+                      <Action
+                        label="Freigeben"
+                        onClick={async () => {
+                          const result = await doBulkModerate({ data: { ids: [...queueSelected], action: "approve" } });
+                          toast.success(`${result.updated} Produkte freigegeben.`);
+                          await load();
+                        }}
+                      />
+                      <Action
+                        variant="danger"
+                        label="Sperren"
+                        onClick={async () => {
+                          const result = await doBulkModerate({ data: { ids: [...queueSelected], action: "reject", moderation_note: "Sammelaktion im Admin-Panel" } });
+                          toast.success(`${result.updated} Produkte gesperrt.`);
+                          await load();
+                        }}
+                      />
+                      <Action
+                        variant="ghost"
+                        label="Pausieren"
+                        onClick={async () => {
+                          const result = await doBulkModerate({ data: { ids: [...queueSelected], action: "pause" } });
+                          toast.success(`${result.updated} Produkte pausiert.`);
+                          await load();
+                        }}
+                      />
+                      <Action
+                        variant="ghost"
+                        label="Auswahl aufheben"
+                        onClick={async () => { setQueueSelected(new Set()); }}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             {queue.length === 0 ? (
               <Empty text="Keine Produkte in der Warteschlange." />
             ) : filteredQueue.length === 0 ? (
@@ -651,6 +732,22 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               {filteredQueue.map((l) => (
                 <li key={l.id} className="rounded-2xl border border-border p-3">
                   <div className="flex items-center gap-3">
+                    <label className="flex shrink-0 items-center">
+                      <input
+                        type="checkbox"
+                        checked={queueSelected.has(l.id)}
+                        onChange={(event) => {
+                          setQueueSelected((current) => {
+                            const next = new Set(current);
+                            if (event.target.checked) next.add(l.id);
+                            else next.delete(l.id);
+                            return next;
+                          });
+                        }}
+                        aria-label={`${l.title} auswählen`}
+                        className="h-4 w-4 accent-[var(--brand,#7c3aed)]"
+                      />
+                    </label>
                     <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-brand-soft">
                       {l.cover_url ? <img src={l.cover_url} alt="" className="h-12 w-12 rounded-lg object-cover" /> : <Package className="h-5 w-5 text-brand" />}
                     </span>
@@ -719,7 +816,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               Nur Ansicht. Freigeben, Sperren, Pausieren und Löschen findest du im Tab „Moderation“ – dort landen auch alle KI-Entscheidungen.
             </p>
             <form onSubmit={(e) => { e.preventDefault(); void load(); }} className="flex gap-2">
-              <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Produkt oder Kategorie suchen …" className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none" />
+              <input value={pq} onChange={(e) => { setPq(e.target.value); setProductPage(1); }} placeholder="Produkt oder Kategorie suchen …" className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none" />
               <button type="submit" className="min-h-11 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground">Suchen</button>
             </form>
             <div className="space-y-1.5">
@@ -728,7 +825,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                 {categories.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setCategories([])}
+                    onClick={() => { setCategories([]); setProductPage(1); }}
                     className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-2 text-[10px] font-bold text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-3 w-3" /> Auswahl löschen
@@ -743,7 +840,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       key={category.slug}
                       type="button"
                       aria-pressed={selected}
-                      onClick={() => setCategories((current) => selected ? current.filter((item) => item !== category.slug) : [...current, category.slug])}
+                      onClick={() => { setCategories((current) => selected ? current.filter((item) => item !== category.slug) : [...current, category.slug]); setProductPage(1); }}
                       className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition ${
                         selected
                           ? "border-brand bg-brand text-primary-foreground shadow-sm"
@@ -785,6 +882,31 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                   </li>
                 ))}
               </ul>
+            )}
+            {productTotal > PRODUCT_PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-xs text-muted-foreground">
+                  Seite {productPage} von {productTotalPages} · {productTotal} Produkte
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={productPage <= 1}
+                    onClick={() => setProductPage((page) => Math.max(1, page - 1))}
+                    className="min-h-10 rounded-full border border-border px-4 text-xs font-bold text-brand-ink disabled:opacity-40"
+                  >
+                    Zurück
+                  </button>
+                  <button
+                    type="button"
+                    disabled={productPage >= productTotalPages}
+                    onClick={() => setProductPage((page) => Math.min(productTotalPages, page + 1))}
+                    className="min-h-10 rounded-full border border-border px-4 text-xs font-bold text-brand-ink disabled:opacity-40"
+                  >
+                    Weiter
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         ) : (

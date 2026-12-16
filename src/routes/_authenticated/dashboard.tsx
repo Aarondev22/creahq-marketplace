@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound } from "lucide-react";
+import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -10,14 +10,15 @@ import { useAuth } from "@/hooks/useAuth";
 import { fetchMySales, addShipment, type MySale } from "@/lib/shipments.functions";
 import { ORDER_PROBLEM_REASONS } from "@/lib/reports";
 import { decideOrderDispute, openOrderDisputes } from "@/lib/order-disputes.functions";
-import { createReview } from "@/lib/reviews";
+import { createReview, MAX_REVIEW_IMAGES, uploadReviewImage, validateReviewImage } from "@/lib/reviews";
 import { createOrderDownloadUrl } from "@/lib/order-downloads.functions";
 import { downloadFileInBrowser } from "@/lib/browser-download";
 import { fetchMyOrders, ORDER_STATUS_LABEL, type MyOrderDetail, type MyOrderItem, type MyOrderItemFile } from "@/lib/orders.functions";
 import { licenseTypeLabel } from "@/lib/license-pricing";
 import { escrowState } from "@/lib/escrow";
-import { sellerPayoutCents, feeForSale } from "@/lib/fees";
+import { calculateOrderBumpSplit, feeForSale, sellerPayoutCents } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
+import { OrderReceiptDialog } from "@/components/OrderReceiptDialog";
 import { fetchSellerStatus, setSellerListingStatus } from "@/lib/seller.functions";
 import { SALES_FOR_LISTING_UPGRADE } from "@/lib/listing-limits";
 import { fetchCreatorAnalytics, type CreatorAnalyticsEvent } from "@/lib/creator-analytics.functions";
@@ -222,6 +223,12 @@ function Dashboard() {
 
 
   const publishedCount = listings.filter((l) => l.status === "published" && l.moderation_status === "approved" && l.kind === "digital").length;
+  const bumpSales = sales.filter((sale) => sale.order_bump_source_listing_id);
+  const bumpGrossCents = bumpSales.reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty, 0);
+  const bumpCreatorCents = bumpSales.reduce((sum, sale) => {
+    const gross = sale.unit_price_cents * sale.qty;
+    return sum + (sale.payout_cents ?? calculateOrderBumpSplit(gross).creatorShareCents);
+  }, 0);
   const analyticsByDay = new Map<string, { shopViews: number; listingViews: number; cartAdds: number }>();
   const analyticsByListing = new Map<string, { views: number; cartAdds: number }>();
   const analyticsByListingDay = new Map<string, { views: number; cartAdds: number }>();
@@ -331,6 +338,26 @@ function Dashboard() {
           value={listingQuota ? `${listingQuota.activeListings} / ${listingQuota.listingLimit}` : "–"}
         />
       </div>
+
+      {bumpSales.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-brand/25 bg-brand-soft/30 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-card text-brand">
+              <Tag className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Order-Bumps</p>
+              <p className="font-display text-lg font-black text-brand-ink">
+                {bumpSales.length} Verkauf{bumpSales.length === 1 ? "" : "e"} · {formatEuro(bumpGrossCents)} Erlös
+              </p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dein Anteil (80 %)</p>
+            <p className="font-display text-lg font-black text-brand">{formatEuro(bumpCreatorCents)}</p>
+          </div>
+        </div>
+      )}
 
       {!isPro && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-gold/40 bg-gradient-to-r from-gold/15 via-gold/5 to-transparent p-5 sm:p-6">
@@ -726,6 +753,8 @@ function PurchasedItemCard({
   const [saving, setSaving] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [reviewImages, setReviewImages] = useState<File[]>([]);
+  const { user } = useAuth();
 
   async function download(file: MyOrderItemFile) {
     setDownloadingId(file.id);
@@ -751,14 +780,42 @@ function PurchasedItemCard({
     }
   }
 
+  function addReviewImages(files: File[]) {
+    const remaining = MAX_REVIEW_IMAGES - reviewImages.length;
+    if (remaining <= 0) {
+      toast.error(`Maximal ${MAX_REVIEW_IMAGES} Bilder pro Bewertung.`);
+      return;
+    }
+    const accepted: File[] = [];
+    for (const file of files) {
+      const error = validateReviewImage(file);
+      if (error) {
+        toast.error(`${file.name}: ${error}`);
+        continue;
+      }
+      if (accepted.length >= remaining) break;
+      accepted.push(file);
+    }
+    if (accepted.length > 0) setReviewImages((current) => [...current, ...accepted]);
+  }
+
   async function sendReview() {
+    if (!user) {
+      toast.error("Bitte melde dich erneut an.");
+      return;
+    }
     setSaving(true);
     try {
-      await createReview({ orderId, listingId: item.listing_id, sellerId: item.seller_id, rating, body });
+      const images: string[] = [];
+      for (const file of reviewImages) {
+        images.push(await uploadReviewImage(file, user.id));
+      }
+      await createReview({ orderId, listingId: item.listing_id, sellerId: item.seller_id, rating, body, images });
       toast.success("Danke für deine Bewertung.");
       setOpenFor(false);
       setBody("");
       setRating(5);
+      setReviewImages([]);
       onReviewed(item.listing_id);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Bewertung konnte nicht gesendet werden.");
@@ -877,6 +934,41 @@ function PurchasedItemCard({
               placeholder="Wie war's? (optional)"
               className="min-h-20 rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
             />
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-dashed border-brand/40 bg-surface px-4 text-xs font-bold text-brand hover:bg-brand-soft/40">
+                  <ImagePlus className="h-4 w-4" /> Bilder hinzufügen ({reviewImages.length}/{MAX_REVIEW_IMAGES})
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    multiple
+                    className="sr-only"
+                    onChange={(event) => {
+                      addReviewImages(Array.from(event.target.files ?? []));
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                <span className="text-[11px] text-muted-foreground">JPG, PNG, WebP oder GIF · max. 5 MB pro Bild</span>
+              </div>
+              {reviewImages.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {reviewImages.map((file, index) => (
+                    <span key={`${file.name}-${index}`} className="inline-flex max-w-full items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs font-semibold text-brand-ink">
+                      <span className="truncate">{file.name}</span>
+                      <button
+                        type="button"
+                        aria-label={`${file.name} entfernen`}
+                        onClick={() => setReviewImages((current) => current.filter((_, i) => i !== index))}
+                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -916,6 +1008,8 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
   const [saving, setSaving] = useState(false);
   const [decidingDispute, setDecidingDispute] = useState<string | null>(null);
   const [reviewedByOrder, setReviewedByOrder] = useState<Record<string, Set<string>>>({});
+  const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
+  const receiptOrder = orders.find((order) => order.id === receiptOrderId) ?? null;
   const ids = orders.map((o) => o.id);
 
   function markReviewed(orderId: string, listingId: string) {
@@ -1008,6 +1102,14 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
 
   return (
     <section className="mt-8">
+      {receiptOrder && (
+        <OrderReceiptDialog
+          order={receiptOrder}
+          buyerEmail={user?.email ?? null}
+          open={receiptOrderId !== null}
+          onOpenChange={(open) => { if (!open) setReceiptOrderId(null); }}
+        />
+      )}
       <div className="mb-5">
         <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
           <ShoppingBag className="h-5 w-5 text-brand" /> Deine Bestellungen
@@ -1029,7 +1131,16 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                     <div className="font-display text-lg font-black text-brand-ink">{o.total_cents === 0 ? "Kostenlos" : formatEuro(o.total_cents)}</div>
                     {o.shipping_cents > 0 && <div className="text-xs text-muted-foreground">davon {formatEuro(o.shipping_cents)} Versand</div>}
                   </div>
-                  <span className="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">{sh ? "Versendet" : (ORDER_STATUS_LABEL[o.status] ?? o.status)}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">{sh ? "Versendet" : (ORDER_STATUS_LABEL[o.status] ?? o.status)}</span>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptOrderId(o.id)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+                    >
+                      <Receipt className="h-3.5 w-3.5" /> Beleg
+                    </button>
+                  </div>
                 </div>
                 {o.items.length > 0 && (
                   <div className="mt-3 grid gap-2">
@@ -1167,16 +1278,20 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
     </section>
   );
 
+  const bumpSales = sales.filter((sale) => sale.order_bump_source_listing_id);
+  const bumpGrossCents = bumpSales.reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty, 0);
+  const bumpCreahqCents = bumpSales.reduce((sum, sale) => {
+    const gross = sale.unit_price_cents * sale.qty;
+    return sum + (sale.platform_fee_cents ?? calculateOrderBumpSplit(gross).creahqShareCents);
+  }, 0);
   const sums = { held: 0, frozen: 0, released: 0 };
   for (const s of sales) {
     const st = escrowState(s.created_at, s.report?.status === "open").state;
+    const fallbackPayout = s.order_bump_source_listing_id
+      ? calculateOrderBumpSplit(s.unit_price_cents * s.qty).creatorShareCents
+      : sellerPayoutCents(s.unit_price_cents, s.seller_is_pro, "digital") * s.qty;
     sums[st] +=
-      s.payout_cents != null ? s.payout_cents + s.shipping_cents : sellerPayoutCents(
-        s.unit_price_cents,
-        s.seller_is_pro,
-        "digital",
-      ) *
-        s.qty +
+      (s.payout_cents != null ? s.payout_cents : fallbackPayout) +
       s.shipping_cents +
       s.creator_tip_cents;
   }
@@ -1193,6 +1308,33 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
       <div className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 text-sm text-amber-950">
         Die angezeigten Beträge sind dein Anteil nach CreaHQ-Gebühr, so wie sie beim Verkauf festgehalten wurde. Die 10-Tage-Frist ist eine vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
       </div>
+      {bumpSales.length > 0 && (
+        <div className="mb-4 rounded-3xl border border-brand/25 bg-brand-soft/30 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-lg font-black text-brand-ink">Order-Bumps</h3>
+            <span className="rounded-full bg-card px-3 py-1 text-[11px] font-bold text-brand-ink">
+              {bumpSales.length} verkaufte Zusatz-Empfehlung{bumpSales.length === 1 ? "" : "en"}
+            </span>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl bg-card p-3">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Verkaufserlös</div>
+              <strong className="mt-1 block font-display text-xl font-black text-brand-ink">{eur(bumpGrossCents)}</strong>
+            </div>
+            <div className="rounded-2xl bg-card p-3">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">CreaHQ-Anteil (20 %)</div>
+              <strong className="mt-1 block font-display text-xl font-black text-brand-ink">{eur(bumpCreahqCents)}</strong>
+            </div>
+            <div className="rounded-2xl bg-card p-3">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dein Anteil (80 %)</div>
+              <strong className="mt-1 block font-display text-xl font-black text-brand">{eur(bumpGrossCents - bumpCreahqCents)}</strong>
+            </div>
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Für verkaufte Zusatz-Empfehlungen gelten pauschal 20 % CreaHQ-Anteil – wie beim Trinkgeld.
+          </p>
+        </div>
+      )}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-amber-700">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
         <div className="rounded-3xl border border-red-200 bg-red-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-red-700">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
@@ -1204,6 +1346,11 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="truncate font-display text-base font-bold text-brand-ink">{s.listing_title}</div>
+                {s.order_bump_source_listing_id && (
+                  <span className="mt-1 inline-flex rounded-full bg-brand-soft px-2.5 py-1 text-[10px] font-bold text-brand">
+                    Zusatz-Empfehlung zu {s.order_bump_source_title ?? "einem Produkt"}
+                  </span>
+                )}
                 <div className="text-xs text-muted-foreground">{s.qty}× · {(s.unit_price_cents / 100).toFixed(2)} €</div>
                 {s.shipping_cents > 0 && <div className="text-xs text-muted-foreground">Versand: {eur(s.shipping_cents)}</div>}
                 {(() => {
@@ -1214,8 +1361,11 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                     salesThisMonth: 0,
                     isPro: s.seller_is_pro,
                   });
-                  const platformFeeCents = s.platform_fee_cents ?? fee.feeCents;
-                  const payoutCents = s.payout_cents ?? grossCents - platformFeeCents;
+                  const bumpSplit = s.order_bump_source_listing_id
+                    ? calculateOrderBumpSplit(grossCents)
+                    : null;
+                  const platformFeeCents = s.platform_fee_cents ?? (bumpSplit ? bumpSplit.creahqShareCents : fee.feeCents);
+                  const payoutCents = s.payout_cents ?? (bumpSplit ? bumpSplit.creatorShareCents : grossCents - platformFeeCents);
                   const escrow = escrowState(s.created_at, s.report?.status === "open");
                   const releaseDate = new Date(new Date(s.created_at).getTime() + 10 * 86_400_000).toLocaleDateString("de-DE");
                   const status = escrow.state === "held"
@@ -1225,6 +1375,11 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                       : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-emerald-300 bg-emerald-500/10 text-emerald-700" };
                   return (
                     <>
+                    {s.order_bump_source_listing_id && (
+                      <p className="mt-2 text-xs font-semibold text-brand">
+                        Order-Bump: {eur(grossCents)} · CreaHQ 20 % ({eur(platformFeeCents)}) · Du 80 % ({eur(payoutCents)})
+                      </p>
+                    )}
                     {s.creator_tip_cents > 0 && (
                       <p className="mt-2 text-xs font-semibold text-emerald-700">
                         Verkaufserlös: {eur(grossCents)} · Trinkgeld: +{eur(s.creator_tip_cents)} (80 %)

@@ -5,13 +5,9 @@ import { PageShell } from "@/components/PageShell";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { sendMessage, startSupportConversation } from "@/lib/chat.functions";
+import { submitContactMessage } from "@/lib/contact.functions";
 
 const SUPPORT_EMAIL = "supportcreahq@gmail.com";
-
-function isMissingContactColumn(error: { code?: string; message?: string }) {
-  const message = (error.message ?? "").toLowerCase();
-  return (error.code === "42703" || error.code === "PGRST204") && /sender_id|conversation_id/.test(message);
-}
 
 export const Route = createFileRoute("/kontakt")({
   head: () => ({ meta: [{ title: "Kontakt — CreaHQ" }, { name: "description", content: "Schreib uns." }] }),
@@ -27,6 +23,8 @@ function ContactPage() {
   const [message, setMessage] = useState("");
   const [prefilled, setPrefilled] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [website, setWebsite] = useState("");
+  const [startedAt] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -83,42 +81,36 @@ function ContactPage() {
     let chatMessageFailed = false;
     try {
       const { data: auth } = await supabase.auth.getUser();
+      let conversationId: string | null = null;
       if (auth.user) {
-        let conversationId: string | null = null;
         try {
           conversationId = await startSupportConversation();
         } catch (error) {
           console.warn("Support chat could not be opened; saving contact message without chat.", error);
         }
+      }
 
-        const extra = { sender_id: auth.user.id, conversation_id: conversationId };
-        const firstAttempt = await supabase.from("contact_messages").insert({ ...payload, ...extra });
-        let saveError = firstAttempt.error;
-        if (saveError && isMissingContactColumn(saveError)) {
-          // Live-Datenbank hat die Chat-Spalten noch nicht: Nachricht ohne Verknüpfung speichern.
-          const fallback = await supabase.from("contact_messages").insert(payload);
-          saveError = fallback.error;
+      const result = await submitContactMessage({
+        data: {
+          ...payload,
+          website,
+          startedAt,
+          conversationId,
+        },
+      });
+      saved = true;
+      const savedConversationId = result.conversationId;
+      if (savedConversationId) {
+        try {
+          await sendMessage(savedConversationId, payload.message);
+        } catch (error) {
+          chatMessageFailed = true;
+          console.warn("Contact message was saved, but its support chat message could not be sent.", error);
+          toast.warning("Deine Nachricht ist angekommen. Du kannst im Support-Chat nachsehen.");
         }
-        if (saveError) throw new Error("Deine Nachricht konnte nicht gespeichert werden.");
-        saved = true;
-
-        if (conversationId) {
-          try {
-            await sendMessage(conversationId, payload.message);
-          } catch (error) {
-            chatMessageFailed = true;
-            console.warn("Contact message was saved, but its support chat message could not be sent.", error);
-            toast.warning("Deine Nachricht ist angekommen. Du kannst im Support-Chat nachsehen.");
-          }
-          setSent(true);
-          await navigate({ to: "/nachrichten", search: { c: conversationId, offer: undefined } });
-        } else {
-          setSent(true);
-        }
+        setSent(true);
+        await navigate({ to: "/nachrichten", search: { c: savedConversationId, offer: undefined } });
       } else {
-        const { error } = await supabase.from("contact_messages").insert(payload);
-        if (error) throw new Error("Konnte nicht speichern — versuch's per E-Mail.");
-        saved = true;
         setSent(true);
       }
     } catch (error) {
@@ -169,6 +161,17 @@ function ContactPage() {
               ? "Name und E-Mail wurden aus deinem Profil übernommen. Du kannst sie ändern und direkt deine Nachricht schreiben."
               : "Wenn du angemeldet bist, erscheint deine Nachricht zusätzlich als Support-Chat. Ohne Konto antworten wir an deine E-Mail-Adresse."}
           </p>
+          <div aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}>
+            <label htmlFor="website">Website</label>
+            <input
+              id="website"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(event) => setWebsite(event.target.value)}
+            />
+          </div>
           <Field label="Dein Name" name="name" required value={name} onChange={setName} />
           <Field label="E-Mail" name="email" type="email" required value={email} onChange={setEmail} />
           <div>

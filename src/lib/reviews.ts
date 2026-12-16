@@ -8,13 +8,35 @@ export type Review = {
   buyer_id: string;
   rating: number;
   body: string | null;
+  images: string[];
   created_at: string;
   reviewer_name?: string | null;
   reviewer_avatar?: string | null;
   verified_purchase?: boolean;
 };
 
-const COLS = "id,order_id,listing_id,seller_id,buyer_id,rating,body,created_at";
+const COLS = "id,order_id,listing_id,seller_id,buyer_id,rating,body,images,created_at";
+
+export const MAX_REVIEW_IMAGES = 4;
+export const MAX_REVIEW_IMAGE_BYTES = 5 * 1024 * 1024;
+const REVIEW_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+export function validateReviewImage(file: File): string | null {
+  if (!REVIEW_IMAGE_TYPES.has(file.type)) return "Bitte nur JPG-, PNG-, WebP- oder GIF-Bilder hochladen.";
+  if (file.size <= 0) return "Die ausgewählte Bilddatei ist leer.";
+  if (file.size > MAX_REVIEW_IMAGE_BYTES) return "Ein Bewertungsbild darf höchstens 5 MB groß sein.";
+  return null;
+}
+
+export async function uploadReviewImage(file: File, userId: string): Promise<string> {
+  const validationError = validateReviewImage(file);
+  if (validationError) throw new Error(validationError);
+  const safeName = file.name.replace(/[^\w.-]/g, "_").slice(-80);
+  const path = `${userId}/${crypto.randomUUID()}-${safeName}`;
+  const { error } = await supabase.storage.from("review-images").upload(path, file, { upsert: false });
+  if (error) throw new Error("Bewertungsbild konnte nicht hochgeladen werden.");
+  return supabase.storage.from("review-images").getPublicUrl(path).data.publicUrl;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const table = () => supabase.from("reviews") as any;
@@ -34,6 +56,7 @@ export async function fetchListingReviews(listingId: string): Promise<Review[]> 
   if (!feedError && Array.isArray(feed)) {
     return (feed as Review[]).map((review) => ({
       ...review,
+      images: Array.isArray(review.images) ? review.images : [],
       verified_purchase: Boolean(review.verified_purchase),
     }));
   }
@@ -46,6 +69,7 @@ export async function fetchListingReviews(listingId: string): Promise<Review[]> 
   if (error) throw new Error(error.message);
   return ((data ?? []) as Review[]).map((review) => ({
     ...review,
+    images: Array.isArray(review.images) ? review.images : [],
     reviewer_name: review.reviewer_name ?? "Käufer",
     verified_purchase: Boolean(review.verified_purchase),
   }));
@@ -58,7 +82,10 @@ export async function fetchSellerReviews(sellerId: string): Promise<Review[]> {
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error(error.message);
-  return (data ?? []) as Review[];
+  return ((data ?? []) as Review[]).map((review) => ({
+    ...review,
+    images: Array.isArray(review.images) ? review.images : [],
+  }));
 }
 
 /** Bestellungen der aktuellen Käufer:in, die für dieses Listing bewertbar sind. */
@@ -91,6 +118,7 @@ export async function createReview(input: {
   sellerId: string;
   rating: number;
   body?: string;
+  images?: string[];
 }): Promise<Review> {
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) throw new Error("Bitte melde dich an.");
@@ -102,6 +130,7 @@ export async function createReview(input: {
       buyer_id: u.user.id,
       rating: Math.min(5, Math.max(1, Math.round(input.rating))),
       body: input.body?.trim() || null,
+      images: (input.images ?? []).filter((url) => /^https:\/\//i.test(url)).slice(0, MAX_REVIEW_IMAGES),
     }, { onConflict: "order_id,listing_id,buyer_id" })
     .select(COLS)
     .single();

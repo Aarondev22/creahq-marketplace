@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyerProtectionFeeCents, calculateTipSplit, feeCents, feeRate, validateTipCents } from "./fees";
+import { buyerProtectionFeeCents, calculateOrderBumpSplit, calculateTipSplit, feeCents, feeRate, validateTipCents } from "./fees";
 
 describe("buyerProtectionFeeCents", () => {
   it("does not charge free or invalid subtotals", () => {
@@ -67,5 +67,13 @@ describe("calculateTipSplit", () => {
       creahqShareCents: 51,
       buyerProtectionFeeCents: 0,
     });
+  });
+});
+
+describe("Order-Bump-Aufteilung", () => {
+  it("nimmt pauschal 20 Prozent CreaHQ-Anteil wie beim Trinkgeld", () => {
+    expect(calculateOrderBumpSplit(1000)).toEqual({ creatorShareCents: 800, creahqShareCents: 200 });
+    expect(calculateOrderBumpSplit(251)).toEqual({ creatorShareCents: 200, creahqShareCents: 51 });
+    expect(calculateOrderBumpSplit(0)).toEqual({ creatorShareCents: 0, creahqShareCents: 0 });
   });
 });

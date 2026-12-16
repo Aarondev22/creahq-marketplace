@@ -45,6 +45,8 @@ export type CreateListingInput = {
   billingInterval: "one_time" | "monthly";
   hasCommercialLicense?: boolean;
   commercialPriceCents?: number;
+  licenseStandardText?: string;
+  licenseCommercialText?: string;
   orderBumpListingId?: string | null;
   generatesLicenseKey?: boolean;
   shippingMode: "included" | "extra" | "digital";
@@ -137,6 +139,10 @@ function listingExtras(input: CreateListingInput) {
     has_commercial_license: hasCommercialLicense,
     commercial_price_cents: hasCommercialLicense ? commercialPriceCents : 0,
     generates_license_key: input.generatesLicenseKey === true,
+    license_standard_text: String(input.licenseStandardText ?? "").trim().slice(0, 600) || null,
+    license_commercial_text: hasCommercialLicense
+      ? String(input.licenseCommercialText ?? "").trim().slice(0, 600) || null
+      : null,
   };
 }
 
@@ -213,6 +219,8 @@ export type EditableListing = {
   billing_interval: "one_time" | "monthly";
   has_commercial_license: boolean;
   commercial_price_cents: number;
+  license_standard_text: string | null;
+  license_commercial_text: string | null;
   order_bump_listing_id: string | null;
   generates_license_key: boolean;
   shipping_mode: "included" | "extra" | "digital";
@@ -233,7 +241,7 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<EditableListing | null> => {
     const { data: listing, error } = await context.supabase
       .from("listings")
-      .select("id,title,description,category,kind,price_cents,price_model,billing_interval,has_commercial_license,commercial_price_cents,order_bump_listing_id,generates_license_key,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time")
+      .select("id,title,description,category,kind,price_cents,price_model,billing_interval,has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();

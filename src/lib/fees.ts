@@ -81,3 +81,17 @@ export function calculateTipSplit(tipCents: number) {
     buyerProtectionFeeCents: 0,
   };
 }
+
+export const ORDER_BUMP_PLATFORM_PERCENT = 20;
+
+/** Verkaufte Zusatz-Empfehlung: 20 % CreaHQ, 80 % Creator (wie Trinkgeld). */
+export function calculateOrderBumpSplit(grossCents: number) {
+  if (!Number.isSafeInteger(grossCents) || grossCents <= 0) {
+    return { creatorShareCents: 0, creahqShareCents: 0 };
+  }
+  const creatorShareCents = Math.floor(grossCents * 0.8);
+  return {
+    creatorShareCents,
+    creahqShareCents: grossCents - creatorShareCents,
+  };
+}

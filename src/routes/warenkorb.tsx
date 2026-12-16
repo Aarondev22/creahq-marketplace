@@ -81,7 +81,7 @@ function CartPage() {
   const suggestedBumps = [...new Map(
     bumps
       .filter((bump) => cartIds.has(bump.source_listing_id) && !cartIds.has(bump.listing.id))
-      .map((bump) => [bump.listing.id, bump.listing] as const),
+      .map((bump) => [bump.listing.id, bump] as const),
   ).values()];
 
   useEffect(() => {
@@ -199,6 +199,7 @@ function CartPage() {
             license_type: i.license_type ?? "standard",
             ...(i.price_model === "pwyw" ? { unit_price_cents: i.base_price_cents ?? i.price_cents } : {}),
             tip_cents: i.tip_cents ?? 0,
+            order_bump_source_listing_id: i.order_bump_source_listing_id,
           })),
           waiverAccepted: waiver,
           discountCode: discountCode.trim().toUpperCase() || undefined,
@@ -404,7 +405,7 @@ function CartPage() {
 
           {suggestedBumps.length > 0 && (
             <div className="mt-4 space-y-2">
-              {suggestedBumps.map((bump) => (
+              {suggestedBumps.map(({ listing: bump, source_listing_id }) => (
                 <div key={bump.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-brand/35 bg-card p-3">
                   <Link
                     to="/listing/$id"
@@ -436,6 +437,7 @@ function CartPage() {
                         price_model: bump.price_model,
                         billing_interval: bump.billing_interval,
                         license_type: "standard",
+                        order_bump_source_listing_id: source_listing_id,
                       });
                       toast.success("Zur Bestellung hinzugefügt.");
                     }}

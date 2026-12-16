@@ -1,10 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { allocateDiscount, requiresPayment, sellerBlocksBuyer } from "@/lib/checkout-rules";
+import { requiresPayment, sellerBlocksBuyer } from "@/lib/checkout-rules";
+import { applyDiscountToLines, calculateCheckoutTotals } from "@/lib/checkout-pricing";
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { buyerProtectionFeeCents, calculateTipSplit, validateTipCents } from "@/lib/fees";
-import { generateLicenseKey } from "@/lib/license-keys";
+import { generateUniqueLicenseKey } from "@/lib/license-keys";
 import {
   licenseTypeLabel,
   normalizeLicenseType,
@@ -19,6 +20,7 @@ export type CheckoutLine = {
   unit_price_cents?: number;
   tip_cents?: number;
   license_type?: LicenseType;
+  order_bump_source_listing_id?: string;
 };
 
 export type CheckoutResult = { url: string } | { error: string };
@@ -37,6 +39,9 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         listing_id: String(i.listing_id),
         qty: Math.min(Math.max(Number(i.qty) || 1, 1), 99),
         offer_id: i.offer_id ? String(i.offer_id) : undefined,
+        order_bump_source_listing_id: i.order_bump_source_listing_id
+          ? String(i.order_bump_source_listing_id)
+          : undefined,
         license_type: normalizeLicenseType(i.license_type),
         unit_price_cents: i.unit_price_cents === undefined ? undefined : Number(i.unit_price_cents),
         tip_cents: i.tip_cents === undefined
@@ -80,7 +85,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const { data: listings, error } = await supabase
       .from("listings")
       .select(
-        "id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key",
+        "id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key,order_bump_listing_id",
       )
       .in(
         "id",
@@ -140,6 +145,14 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
     if (new Set(lines.map(line => line.listing.id)).size !== lines.length || lines.some(line => !Number.isInteger(line.item.qty) || (line.listing.kind === "digital" && line.item.qty !== 1))) {
       return { error: "Digitale Produkte können nur einmal pro Bestellung gekauft werden." };
+    }
+    for (const line of lines) {
+      const sourceId = line.item.order_bump_source_listing_id;
+      if (!sourceId) continue;
+      const source = lines.find((candidate) => candidate.listing.id === sourceId);
+      if (!source || source.listing.order_bump_listing_id !== line.listing.id) {
+        return { error: `Die Zusatz-Empfehlung „${line.listing.title}“ ist ohne das passende Ausgangsprodukt nicht gültig.` };
+      }
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const sellerIds = [...new Set(lines.map(line => line.listing.seller_id))];
@@ -231,9 +244,26 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
           eligibleSellers = (participants ?? []).map(p => p.id);
           if (!eligibleSellers.length) return { error: "Die Shops im Warenkorb nehmen an dieser Aktion nicht teil." };
         }
-        const discounts = allocateDiscount(lines.map(line => ({ seller_id: line.listing.seller_id, total: eligibleSellers.includes(line.listing.seller_id) ? line.listing.price_cents * line.item.qty : 0 })), foundCode.kind, foundCode.amount, foundCode.owner_id);
+        const discounted = applyDiscountToLines(
+          lines.map((line) => ({
+            seller_id: line.listing.seller_id,
+            unit_price_cents: line.listing.price_cents,
+            qty: line.item.qty,
+          })),
+          {
+            kind: foundCode.kind,
+            amount: foundCode.amount,
+            ownerId: foundCode.owner_id,
+            eligibleSellers,
+          },
+        );
         discountCode = { id: foundCode.id, amount: foundCode.amount };
-        lines.forEach((line, index) => { line.listing = { ...line.listing, price_cents: line.listing.price_cents - Math.floor((discounts[index] ?? 0) / line.item.qty) }; });
+        lines.forEach((line, index) => {
+          line.listing = {
+            ...line.listing,
+            price_cents: discounted.lines[index]?.unit_price_cents ?? line.listing.price_cents,
+          };
+        });
       }
     }
 
@@ -274,8 +304,29 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       return { error: "Bestellung konnte nicht angelegt werden." };
     const orderId = order.id;
 
+    const licenseKeys: (string | null)[] = [];
+    const usedKeys = new Set<string>();
+    for (const line of lines) {
+      if (!line.listing.generates_license_key) {
+        licenseKeys.push(null);
+        continue;
+      }
+      const key = await generateUniqueLicenseKey(async (candidate) => {
+        if (usedKeys.has(candidate)) return true;
+        const { data: existingKey, error: keyError } = await supabaseAdmin
+          .from("order_items")
+          .select("id")
+          .eq("license_key", candidate)
+          .maybeSingle();
+        if (keyError) throw new Error("Lizenzschlüssel konnte nicht geprüft werden.");
+        return Boolean(existingKey);
+      });
+      usedKeys.add(key);
+      licenseKeys.push(key);
+    }
+
     const { error: itemsError } = await supabaseAdmin.from("order_items").insert(
-      lines.map((line) => {
+      lines.map((line, index) => {
         const tipSplit = calculateTipSplit(line.item.tip_cents ?? 0);
         return {
           order_id: orderId,
@@ -289,7 +340,8 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
           creator_tip_cents: tipSplit.creatorShareCents,
           platform_tip_cents: tipSplit.creahqShareCents,
           license_type: normalizeLicenseType(line.item.license_type),
-          license_key: line.listing.generates_license_key ? generateLicenseKey() : null,
+          license_key: licenseKeys[index] ?? null,
+          order_bump_source_listing_id: line.item.order_bump_source_listing_id ?? null,
         };
       }),
     );
@@ -327,13 +379,17 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       shippingCents: shippingForLine(line),
     }));
 
-    const finalProductsTotalCents = lines.reduce(
-      (sum, line) => sum + line.listing.price_cents * line.item.qty,
-      0,
+    const totals = calculateCheckoutTotals(
+      lines.map((line) => ({
+        seller_id: line.listing.seller_id,
+        unit_price_cents: line.listing.price_cents,
+        qty: line.item.qty,
+        tip_cents: line.item.tip_cents ?? 0,
+      })),
+      shippingCents,
     );
-    const totalTipCents = lines.reduce((sum, line) => sum + (line.item.tip_cents ?? 0), 0);
-    const protectionFeeCents = buyerProtectionFeeCents(finalProductsTotalCents);
-    totalCents = finalProductsTotalCents + shippingCents + protectionFeeCents + totalTipCents;
+    const protectionFeeCents = totals.protectionFeeCents;
+    totalCents = totals.totalCents;
     const { error: totalUpdateError } = await supabaseAdmin
       .from("orders")
       .update({ total_cents: totalCents })

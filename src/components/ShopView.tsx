@@ -192,6 +192,11 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
               ) : (
                 <span className="rounded-full bg-surface px-3 py-1.5 text-muted-foreground">Noch keine Bewertungen</span>
               )}
+              {rating.verified > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-emerald-700">
+                  <BadgeCheck className="h-3 w-3" /> {rating.verified} verifizierte Käufe
+                </span>
+              )}
               {user?.id !== profile.id && (
                 user ? (
                   <button
