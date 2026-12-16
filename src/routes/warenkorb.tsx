@@ -5,8 +5,9 @@ import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/hooks/useAuth";
 import { createCheckoutSession } from "@/lib/checkout.functions";
-import { fetchShippingEstimate } from "@/lib/listings.functions";
+import { fetchCartOrderBumps, fetchShippingEstimate, type CartOrderBump } from "@/lib/listings.functions";
 import { buyerProtectionFeeCents, validateTipCents } from "@/lib/fees";
+import { licenseTypeLabel } from "@/lib/license-pricing";
 
 const QUICK_TIPS = [0, 200, 500, 1000] as const;
 
@@ -44,8 +45,10 @@ export const Route = createFileRoute("/warenkorb")({
 });
 
 function CartPage() {
-  const { items, removeItem, setQty, setItemTip, totalCents } = useCart();
+  const { items, addItem, removeItem, setQty, setItemTip, totalCents } = useCart();
   const { user, loading: authLoading } = useAuth();
+  const [bumps, setBumps] = useState<CartOrderBump[]>([]);
+  const cartIdsKey = items.map((item) => item.id).join(",");
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [waiver, setWaiver] = useState(false);
@@ -74,6 +77,29 @@ function CartPage() {
   );
   const hasShipping = items.some((item) => item.kind !== "digital");
   const hasUnsupportedItems = hasShipping;
+  const cartIds = new Set(items.map((item) => item.id));
+  const suggestedBumps = [...new Map(
+    bumps
+      .filter((bump) => cartIds.has(bump.source_listing_id) && !cartIds.has(bump.listing.id))
+      .map((bump) => [bump.listing.id, bump.listing] as const),
+  ).values()];
+
+  useEffect(() => {
+    let active = true;
+    if (!cartIdsKey) {
+      setBumps([]);
+      return () => { active = false; };
+    }
+    fetchCartOrderBumps({ data: { listingIds: cartIdsKey.split(",") } })
+      .then((result) => {
+        if (active) setBumps(result);
+      })
+      .catch((error: unknown) => {
+        console.warn("Zusatz-Empfehlungen konnten nicht geladen werden.", error);
+        if (active) setBumps([]);
+      });
+    return () => { active = false; };
+  }, [cartIdsKey]);
 
   function chooseQuickTip(id: string, tipCents: number) {
     setCustomTipIds((current) => {
@@ -170,6 +196,7 @@ function CartPage() {
             listing_id: i.id,
             qty: i.qty,
             offer_id: i.offer_id,
+            license_type: i.license_type ?? "standard",
             ...(i.price_model === "pwyw" ? { unit_price_cents: i.price_cents } : {}),
             tip_cents: i.tip_cents ?? 0,
           })),
@@ -261,7 +288,7 @@ function CartPage() {
                       </Link>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {item.price_model === "pwyw" ? "Dein Wunschpreis · " : ""}
-                        {formatEuro(item.price_cents)} pro Stück · Einmalzahlung
+                        {formatEuro(item.price_cents)} pro Stück · {licenseTypeLabel(item.license_type)} · Einmalzahlung
                       </p>
                       <div className="mt-2 flex items-center gap-2">
                         <button
@@ -374,6 +401,52 @@ function CartPage() {
               );
             })}
           </ul>
+
+          {suggestedBumps.length > 0 && (
+            <div className="mt-4 space-y-2">
+              {suggestedBumps.map((bump) => (
+                <div key={bump.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-brand/35 bg-card p-3">
+                  <Link
+                    to="/listing/$id"
+                    params={{ id: bump.id }}
+                    className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-brand-soft"
+                    aria-label={`Produkt ansehen: ${bump.title}`}
+                  >
+                    {bump.cover_url ? (
+                      <img src={bump.cover_url} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="grid h-full w-full place-items-center"><ShoppingBag className="h-4 w-4 text-brand/70" /></span>
+                    )}
+                  </Link>
+                  <div className="min-w-0 flex-1">
+                    <Link to="/listing/$id" params={{ id: bump.id }} className="block truncate text-sm font-bold text-brand-ink hover:text-brand">
+                      Häufig dazu gekauft: {bump.title} für {formatEuro(bump.price_cents)}
+                    </Link>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Einmalzahlung · Standard-Lizenz</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addItem({
+                        id: bump.id,
+                        title: bump.title,
+                        price_cents: bump.price_cents,
+                        cover_url: bump.cover_url,
+                        kind: bump.kind,
+                        price_model: bump.price_model,
+                        billing_interval: bump.billing_interval,
+                        license_type: "standard",
+                      });
+                      toast.success("Zur Bestellung hinzugefügt.");
+                    }}
+                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground hover:opacity-90"
+                  >
+                    <Plus className="h-4 w-4" /> Hinzufügen
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <aside className="lg:sticky lg:top-5">

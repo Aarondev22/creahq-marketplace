@@ -79,11 +79,20 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [disputeDrafts, setDisputeDrafts] = useState<Record<string, string>>({});
   const [replyingToDispute, setReplyingToDispute] = useState<string | null>(null);
   const [pq, setPq] = useState("");
-  const [pf, setPf] = useState("all");
+  const [queueQ, setQueueQ] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [dpq, setDpq] = useState("");
   const [loadedOnce, setLoadedOnce] = useState(false);
+  const filteredQueue = queue.filter((listing) => {
+    const needle = queueQ.trim().toLowerCase();
+    if (!needle) return true;
+    return (
+      listing.title.toLowerCase().includes(needle) ||
+      (listing.seller_handle ?? "").toLowerCase().includes(needle) ||
+      (listing.seller_name ?? "").toLowerCase().includes(needle)
+    );
+  });
   useEffect(() => { const t = setTimeout(() => setDpq(pq), 350); return () => clearTimeout(t); }, [pq]);
   useEffect(() => { const t = setTimeout(() => setSubmittedQ(q), 350); return () => clearTimeout(t); }, [q]);
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 24, y: 80 });
@@ -163,7 +172,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
     try {
       if (tab === "reports") setReports(await getReports({ data: { state: reportState } }));
       else if (tab === "queue") setQueue(await getQueue());
-      else if (tab === "products") setProducts(await getAll({ data: { q: dpq, filter: pf, categories } }));
+      else if (tab === "products") setProducts(await getAll({ data: { q: dpq, categories } }));
       else if (tab === "users") setUsers(await findUsers({ data: { q: submittedQ } }));
       else if (tab === "contact") setContactMessages(await getContactMessages());
       else if (tab === "disputes") setEscalatedDisputes(await getEscalatedDisputes());
@@ -174,7 +183,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       setLoadedOnce(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, dpq, pf, categories, submittedQ, reportState]);
+  }, [tab, dpq, categories, submittedQ, reportState]);
 
   async function openContactReply(message: AdminContactMessage) {
     try {
@@ -625,11 +634,21 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           }
           </>
         ) : tab === "queue" ? (
-          queue.length === 0 ? (
-            <Empty text="Keine Produkte in der Warteschlange." />
-          ) : (
+          <div className="space-y-2.5">
+            <input
+              value={queueQ}
+              onChange={(e) => setQueueQ(e.target.value)}
+              placeholder="Listing oder Creator suchen …"
+              aria-label="Listing oder Creator suchen"
+              className="min-h-11 w-full rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none"
+            />
+            {queue.length === 0 ? (
+              <Empty text="Keine Produkte in der Warteschlange." />
+            ) : filteredQueue.length === 0 ? (
+              <Empty text="Keine Produkte passen zu deiner Suche." />
+            ) : (
             <ul className="space-y-2">
-              {queue.map((l) => (
+              {filteredQueue.map((l) => (
                 <li key={l.id} className="rounded-2xl border border-border p-3">
                   <div className="flex items-center gap-3">
                     <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-brand-soft">
@@ -637,7 +656,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-brand-ink">{l.title}</p>
-                      <p className="truncate text-[11px] text-muted-foreground">@{l.seller_handle || "creator"} · {l.status === "published" ? "online" : "pausiert"}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {l.status === "published" ? "online" : "pausiert"}</p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-700">Gesperrt</span>}
                         {l.status === "draft" && (
@@ -692,32 +711,17 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                 </li>
               ))}
             </ul>
-          )
+            )}
+          </div>
         ) : tab === "products" ? (
           <div className="space-y-3">
             <p className="rounded-xl bg-brand-soft/50 px-3 py-2 text-[11px] text-muted-foreground">
               Nur Ansicht. Freigeben, Sperren, Pausieren und Löschen findest du im Tab „Moderation“ – dort landen auch alle KI-Entscheidungen.
             </p>
             <form onSubmit={(e) => { e.preventDefault(); void load(); }} className="flex gap-2">
-              <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Produkt suchen …" className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none" />
+              <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Produkt oder Kategorie suchen …" className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none" />
               <button type="submit" className="min-h-11 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground">Suchen</button>
             </form>
-            <div className="space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Status</span>
-              <div className="flex flex-wrap gap-1.5">
-                {([["all", "Alle"], ["approved", "Freigegeben"], ["pending", "Prüfen"], ["rejected", "Gesperrt"], ["paused", "Pausiert"]] as const).map(([k, l]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-pressed={pf === k}
-                    onClick={() => setPf(k)}
-                    className={`min-h-9 rounded-full border px-3 text-xs font-bold transition ${pf === k ? "border-brand bg-brand text-primary-foreground shadow-sm" : "border-border text-muted-foreground hover:border-brand/50"}`}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-            </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Kategorien (mehrere möglich)</span>
@@ -763,7 +767,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       </span>
                       <div className="min-w-0 flex-1">
                         <a href={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-bold text-brand-ink hover:text-brand">{l.title}</a>
-                        <p className="text-[11px] text-muted-foreground">@{l.seller_handle || "creator"} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.category ?? "ohne Kategorie"}</p>
+                        <p className="text-[11px] text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.category ?? "ohne Kategorie"}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-1">
                           {l.status === "published" && l.moderation_status === "approved" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700">Online</span>}
                           {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-black text-blue-700">Offene Prüfung</span>}

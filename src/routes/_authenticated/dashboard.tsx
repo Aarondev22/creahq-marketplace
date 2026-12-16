@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles } from "lucide-react";
+import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -11,8 +11,10 @@ import { fetchMySales, addShipment, type MySale } from "@/lib/shipments.function
 import { ORDER_PROBLEM_REASONS } from "@/lib/reports";
 import { decideOrderDispute, openOrderDisputes } from "@/lib/order-disputes.functions";
 import { createReview } from "@/lib/reviews";
-import { createOrderDownloadUrl, fetchOrderDownloads } from "@/lib/order-downloads.functions";
+import { createOrderDownloadUrl } from "@/lib/order-downloads.functions";
 import { downloadFileInBrowser } from "@/lib/browser-download";
+import { fetchMyOrders, ORDER_STATUS_LABEL, type MyOrderDetail, type MyOrderItem, type MyOrderItemFile } from "@/lib/orders.functions";
+import { licenseTypeLabel } from "@/lib/license-pricing";
 import { escrowState } from "@/lib/escrow";
 import { sellerPayoutCents, feeForSale } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
@@ -46,7 +48,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 
 type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string };
-type MyOrder = { id: string; total_cents: number; shipping_cents: number; status: string; created_at: string };
+type MyOrder = MyOrderDetail;
 type OrderShipment = { order_id: string; carrier: string; tracking_number: string };
 type OrderReport = { target_id: string; status: string; reason: string };
 
@@ -104,9 +106,8 @@ function Dashboard() {
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) return;
 
-    const [{ data: l }, { data: o }, { data: favs }, mySales, analytics, mySubscriptions] = await Promise.all([
+    const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders] = await Promise.all([
       supabase.from("listings").select("id,title,price_cents,status,moderation_status,kind,cover_url,favorites_count,created_at").eq("seller_id", u.user.id).order("created_at", { ascending: false }),
-      supabase.from("orders").select("id,total_cents,shipping_cents,status,created_at").eq("buyer_id", u.user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url,status,moderation_status,kind)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
       fetchMySales().catch((error: unknown) => {
         console.warn("Creator sales unavailable; showing the empty state.", error);
@@ -120,6 +121,10 @@ function Dashboard() {
         console.warn("Listing subscriptions unavailable; showing the empty state.", error);
         return [] as BuyerListingSubscription[];
       }),
+      fetchMyOrders().catch((error: unknown) => {
+        console.warn("Orders unavailable; showing the empty state.", error);
+        return [] as MyOrderDetail[];
+      }),
     ]);
 
     setListings((l ?? []) as MyListing[]);
@@ -129,7 +134,7 @@ function Dashboard() {
       .eq("id", u.user.id)
       .maybeSingle();
     setIsPro(Boolean(plan?.is_pro && (!plan.pro_expires_at || new Date(plan.pro_expires_at).getTime() > Date.now())));
-    setOrders((o ?? []) as MyOrder[]);
+    setOrders(myOrders);
     setFavorites((favs ?? []) as unknown as FavRow[]);
     setSales(mySales);
     setCreatorAnalytics(analytics);
@@ -493,12 +498,38 @@ function Dashboard() {
               </div>
               {orders.length === 0 ? <p className="rounded-2xl bg-surface px-4 py-6 text-center text-sm text-muted-foreground">Noch keine Bestellungen.</p> : (
                 <ul className="space-y-2">
-                  {orders.slice(0, 4).map((o) => (
-                    <li key={o.id} className="flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2.5 text-sm">
-                      <span className="font-mono text-xs text-muted-foreground">#{o.id.slice(0, 8)}</span>
-                      <span className="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-bold text-brand">{o.status}</span>
-                    </li>
-                  ))}
+                  {orders.slice(0, 4).map((o) => {
+                    const firstItem = o.items[0];
+                    return (
+                      <li key={o.id}>
+                        <button
+                          type="button"
+                          onClick={() => setTab("orders")}
+                          className="flex w-full items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-left transition-colors hover:bg-brand-soft/50"
+                        >
+                          <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-soft">
+                            {firstItem?.cover_url ? (
+                              <img src={firstItem.cover_url} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <Package className="h-4 w-4 text-brand" />
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-brand-ink">
+                              {firstItem?.title ?? `Bestellung #${o.id.slice(0, 8)}`}
+                              {o.items.length > 1 ? ` + ${o.items.length - 1} weitere` : ""}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                              {new Date(o.created_at).toLocaleDateString("de-DE")} · {o.total_cents === 0 ? "Kostenlos" : formatEuro(o.total_cents)}
+                            </span>
+                          </span>
+                          <span className="shrink-0 rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-bold text-brand">
+                            {ORDER_STATUS_LABEL[o.status] ?? o.status}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -668,107 +699,201 @@ function Dashboard() {
   );
 }
 
-type ExtraItem = { listing_id: string; seller_id: string; title: string; kind: string };
+function formatEuro(cents: number) {
+  return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
+}
 
-function OrderItemsExtras({ orderId }: { orderId: string }) {
-  const [items, setItems] = useState<ExtraItem[]>([]);
-  const [files, setFiles] = useState<{ id: string; listing_id: string; file_name: string }[]>([]);
-  const [reviewed, setReviewed] = useState<Set<string>>(new Set());
-  const [openFor, setOpenFor] = useState<string | null>(null);
+function formatFileSize(bytes: number | null | undefined) {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1).replace(".", ",")} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function PurchasedItemCard({
+  orderId,
+  item,
+  reviewed,
+  onReviewed,
+}: {
+  orderId: string;
+  item: MyOrderItem;
+  reviewed: boolean;
+  onReviewed: (listingId: string) => void;
+}) {
+  const [openFor, setOpenFor] = useState(false);
   const [rating, setRating] = useState(5);
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
 
-  async function load() {
+  async function download(file: MyOrderItemFile) {
+    setDownloadingId(file.id);
     try {
-      const { data: oi, error: itemsError } = await supabase
-        .from("order_items")
-        .select("listing_id,seller_id,listings(title,kind)")
-        .eq("order_id", orderId);
-      if (itemsError) throw itemsError;
-      const list = (oi ?? []).map((r) => {
-        const l = r.listings as unknown as { title?: string; kind?: string } | null;
-        return { listing_id: r.listing_id, seller_id: r.seller_id, title: l?.title ?? "Produkt", kind: l?.kind ?? "" };
-      });
-      setItems(list);
-      if (!list.length) return;
-
-      const [downloadFiles, { data: reviews, error: reviewsError }] = await Promise.all([
-        fetchOrderDownloads({ data: { orderId } }),
-        supabase.from("reviews").select("listing_id").eq("order_id", orderId),
-      ]);
-      if (reviewsError) throw reviewsError;
-      setFiles(downloadFiles);
-      setReviewed(new Set((reviews ?? []).map((review) => review.listing_id)));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Bestelldetails konnten nicht geladen werden.");
-    }
-  }
-  useEffect(() => { load(); }, [orderId]);
-
-  async function download(fileId: string) {
-    try {
-      const { url } = await createOrderDownloadUrl({ data: { orderId, fileId } });
-      const file = files.find((item) => item.id === fileId);
-      if (!file) throw new Error("Download-Datei ist nicht mehr verfügbar.");
+      const { url } = await createOrderDownloadUrl({ data: { orderId, fileId: file.id } });
       await downloadFileInBrowser(url, file.file_name);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Download nicht möglich");
+    } finally {
+      setDownloadingId(null);
     }
   }
 
-  async function sendReview(it: ExtraItem) {
-    setSaving(true);
+  async function copyLicenseKey() {
+    if (!item.license_key) return;
     try {
-      await createReview({ orderId, listingId: it.listing_id, sellerId: it.seller_id, rating, body });
-      toast.success("Danke für deine Bewertung.");
-      setOpenFor(null); setBody(""); setRating(5);
-      load();
-    } catch (err) { toast.error(err instanceof Error ? err.message : "Fehler"); }
-    finally { setSaving(false); }
+      await navigator.clipboard.writeText(item.license_key);
+      setCopiedKey(true);
+      toast.success("Lizenzschlüssel kopiert.");
+      window.setTimeout(() => setCopiedKey(false), 2000);
+    } catch {
+      toast.error("Lizenzschlüssel konnte nicht kopiert werden.");
+    }
   }
 
-  if (!items.length) return null;
+  async function sendReview() {
+    setSaving(true);
+    try {
+      await createReview({ orderId, listingId: item.listing_id, sellerId: item.seller_id, rating, body });
+      toast.success("Danke für deine Bewertung.");
+      setOpenFor(false);
+      setBody("");
+      setRating(5);
+      onReviewed(item.listing_id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bewertung konnte nicht gesendet werden.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const seller = item.seller;
+  const sellerName = seller?.display_name || (seller?.handle ? `@${seller.handle}` : "Creator");
+
   return (
-    <div className="mt-3 grid gap-2 border-t border-border pt-3">
-      {items.map((it) => (
-        <div key={it.listing_id} className="rounded-2xl bg-surface p-3">
-          <div className="mb-2 truncate text-sm font-bold text-brand-ink">{it.title}</div>
-          <div className="flex flex-wrap gap-2">
-            {files.filter((f) => f.listing_id === it.listing_id).map((f) => (
-              <button key={f.id} onClick={() => download(f.id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground">
-                <Download className="h-4 w-4" /> {f.file_name}
-              </button>
-            ))}
-            {it.kind === "digital" && !files.some((f) => f.listing_id === it.listing_id) && (
-              <span className="text-xs text-muted-foreground">Datei folgt – frag den Verkäufer im Chat.</span>
-            )}
-            {reviewed.has(it.listing_id) ? (
-              <span className="inline-flex min-h-11 items-center rounded-full bg-brand-soft px-4 text-xs font-bold text-brand">Bewertet</span>
-            ) : openFor !== it.listing_id ? (
-              <button onClick={() => setOpenFor(it.listing_id)} className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-border px-4 text-xs font-bold text-brand-ink hover:border-brand">
-                <Star className="h-4 w-4" /> Bewertung abgeben
-              </button>
-            ) : null}
-          </div>
-          {openFor === it.listing_id && (
-            <div className="mt-3 grid gap-2">
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button key={n} onClick={() => setRating(n)} aria-label={`${n} Sterne`} className="p-1">
-                    <Star className={`h-8 w-8 transition-colors ${n <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground hover:fill-amber-200 hover:text-amber-300"}`} />
-                  </button>
-                ))}
-              </div>
-              <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Wie war's? (optional)" className="min-h-20 rounded-2xl border border-border bg-card px-4 py-3 text-sm" />
-              <div className="flex gap-2">
-                <button onClick={() => sendReview(it)} disabled={saving} className="min-h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-primary-foreground disabled:opacity-50">{saving ? "…" : "Bewertung senden"}</button>
-                <button onClick={() => setOpenFor(null)} className="min-h-12 rounded-2xl border border-border px-5 text-sm font-bold">Abbrechen</button>
-              </div>
+    <div className="grid gap-3 rounded-2xl bg-surface p-3 sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+      <Link
+        to="/listing/$id"
+        params={{ id: item.listing_id }}
+        aria-label={`Produkt ansehen: ${item.title}`}
+        className="block aspect-square w-20 overflow-hidden rounded-xl bg-brand-soft sm:w-full"
+      >
+        {item.cover_url ? (
+          <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover" />
+        ) : (
+          <span className="grid h-full w-full place-items-center"><Package className="h-6 w-6 text-brand/70" /></span>
+        )}
+      </Link>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <Link
+              to="/listing/$id"
+              params={{ id: item.listing_id }}
+              className="block truncate font-display text-base font-bold text-brand-ink hover:text-brand"
+            >
+              {item.title}
+            </Link>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span>von {seller?.handle ? `@${seller.handle}` : sellerName}</span>
+              {seller?.is_verified && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand">
+                  <BadgeCheck className="h-3 w-3" /> Verifiziert
+                </span>
+              )}
+              {seller?.is_pro && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-gold/20 px-2 py-0.5 text-[10px] font-bold text-gold-foreground">
+                  <Crown className="h-3 w-3" /> Pro
+                </span>
+              )}
             </div>
-          )}
+            <p className="mt-1 text-[11px] font-semibold text-muted-foreground">
+              {licenseTypeLabel(item.license_type)}
+              {item.qty > 1 ? ` · ${item.qty}×` : ""}
+            </p>
+          </div>
+          <span className="shrink-0 font-display text-base font-black text-brand-ink">
+            {item.unit_price_cents === 0 ? "Kostenlos" : formatEuro(item.unit_price_cents * item.qty)}
+          </span>
         </div>
-      ))}
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          {item.files.map((file) => (
+            <button
+              key={file.id}
+              type="button"
+              onClick={() => void download(file)}
+              disabled={downloadingId === file.id}
+              className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
+            >
+              <Download className="h-4 w-4 shrink-0" />
+              <span className="truncate">{downloadingId === file.id ? "Download startet …" : file.file_name}</span>
+              {file.size_bytes ? <span className="shrink-0 font-semibold opacity-80">· {formatFileSize(file.size_bytes)}</span> : null}
+            </button>
+          ))}
+          {item.files.length === 0 && (
+            <span className="text-xs text-muted-foreground">
+              {item.license_key ? "Download folgt – frag den Verkäufer im Chat." : "Kein Download verfügbar – frag den Verkäufer im Chat."}
+            </span>
+          )}
+          {item.license_key && (
+            <button
+              type="button"
+              onClick={() => void copyLicenseKey()}
+              title="Lizenzschlüssel kopieren"
+              aria-label={`Lizenzschlüssel ${item.license_key} kopieren`}
+              className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-brand/35 bg-card px-3.5 text-xs font-bold text-brand-ink transition hover:border-brand"
+            >
+              <KeyRound className="h-4 w-4 shrink-0 text-brand" />
+              <span className="truncate font-mono tracking-wide">{item.license_key}</span>
+              {copiedKey ? <Check className="h-4 w-4 shrink-0 text-emerald-600" /> : <Copy className="h-4 w-4 shrink-0 text-muted-foreground" />}
+            </button>
+          )}
+          {reviewed ? (
+            <span className="inline-flex min-h-11 items-center rounded-full bg-brand-soft px-4 text-xs font-bold text-brand">Bewertet</span>
+          ) : !openFor ? (
+            <button
+              type="button"
+              onClick={() => setOpenFor(true)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-border px-4 text-xs font-bold text-brand-ink hover:border-brand"
+            >
+              <Star className="h-4 w-4" /> Bewertung abgeben
+            </button>
+          ) : null}
+        </div>
+
+        {openFor && !reviewed && (
+          <div className="mt-3 grid gap-2 rounded-2xl border border-border bg-card p-3">
+            <div className="flex gap-1">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} Sterne`} className="p-1">
+                  <Star className={`h-8 w-8 transition-colors ${n <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground hover:fill-amber-200 hover:text-amber-300"}`} />
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Wie war's? (optional)"
+              className="min-h-20 rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => void sendReview()}
+                disabled={saving}
+                className="min-h-12 flex-1 rounded-2xl bg-brand text-sm font-bold text-primary-foreground disabled:opacity-50"
+              >
+                {saving ? "Sende …" : "Bewertung senden"}
+              </button>
+              <button type="button" onClick={() => setOpenFor(false)} className="min-h-12 rounded-2xl border border-border px-5 text-sm font-bold">
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -792,23 +917,45 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
   const [lossName, setLossName] = useState("");
   const [saving, setSaving] = useState(false);
   const [decidingDispute, setDecidingDispute] = useState<string | null>(null);
+  const [reviewedByOrder, setReviewedByOrder] = useState<Record<string, Set<string>>>({});
   const ids = orders.map((o) => o.id);
+
+  function markReviewed(orderId: string, listingId: string) {
+    setReviewedByOrder((current) => {
+      const next = { ...current };
+      const set = new Set(next[orderId] ?? []);
+      set.add(listingId);
+      next[orderId] = set;
+      return next;
+    });
+  }
 
   async function reload() {
     if (!ids.length) {
       setShips([]);
       setReports([]);
       setDisputes([]);
+      setReviewedByOrder({});
       return;
     }
-    const [shipmentsResult, reportsResult, disputesResult] = await Promise.all([
+    const [shipmentsResult, reportsResult, disputesResult, reviewsResult] = await Promise.all([
       supabase.from("shipments").select("order_id,carrier,tracking_number").in("order_id", ids),
       supabase.from("reports").select("target_id,status,reason").eq("target_type", "order").in("target_id", ids),
       supabase.from("disputes").select("id,order_id,seller_id,conversation_id,reason,status,created_at").in("order_id", ids),
+      supabase.from("reviews").select("order_id,listing_id").in("order_id", ids),
     ]);
     if (shipmentsResult.error || reportsResult.error || disputesResult.error) {
       toast.error("Bestellstatus und Problemfälle konnten nicht vollständig geladen werden.");
       return;
+    }
+    if (!reviewsResult.error) {
+      const reviewed: Record<string, Set<string>> = {};
+      for (const review of reviewsResult.data ?? []) {
+        const set = reviewed[review.order_id] ?? new Set<string>();
+        set.add(review.listing_id);
+        reviewed[review.order_id] = set;
+      }
+      setReviewedByOrder(reviewed);
     }
     const disputeRows = disputesResult.data ?? [];
     const conversationIds = [...new Set(disputeRows.flatMap((dispute) => dispute.conversation_id ? [dispute.conversation_id] : []))];
@@ -883,11 +1030,24 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                 <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
                   <div>
                     <div className="font-mono text-xs text-muted-foreground">#{o.id.slice(0, 8)} · {new Date(o.created_at).toLocaleDateString("de-DE")}</div>
-                    <div className="font-display text-lg font-black text-brand-ink">{(o.total_cents / 100).toFixed(2)} €</div>
-                    {o.shipping_cents > 0 && <div className="text-xs text-muted-foreground">davon {(o.shipping_cents / 100).toFixed(2)} € Versand</div>}
+                    <div className="font-display text-lg font-black text-brand-ink">{o.total_cents === 0 ? "Kostenlos" : formatEuro(o.total_cents)}</div>
+                    {o.shipping_cents > 0 && <div className="text-xs text-muted-foreground">davon {formatEuro(o.shipping_cents)} Versand</div>}
                   </div>
-                  <span className="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">{sh ? "Versendet" : o.status}</span>
+                  <span className="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">{sh ? "Versendet" : (ORDER_STATUS_LABEL[o.status] ?? o.status)}</span>
                 </div>
+                {o.items.length > 0 && (
+                  <div className="mt-3 grid gap-2">
+                    {o.items.map((item) => (
+                      <PurchasedItemCard
+                        key={item.id}
+                        orderId={o.id}
+                        item={item}
+                        reviewed={reviewedByOrder[o.id]?.has(item.listing_id) ?? false}
+                        onReviewed={(listingId) => markReviewed(o.id, listingId)}
+                      />
+                    ))}
+                  </div>
+                )}
                 {sh ? (
                   <a href={trackingUrl(sh.carrier, sh.tracking_number)} target="_blank" rel="noreferrer" className="mt-3 flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-brand-soft/50 px-4 py-2.5 hover:bg-brand-soft">
                     <span><span className="block text-[10px] font-bold uppercase tracking-widest text-brand">Sendung verfolgen · {sh.carrier}</span><span className="font-mono text-sm font-bold text-brand-ink">{sh.tracking_number}</span></span>
@@ -970,7 +1130,6 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                     </button>
                   ) : null}
                 </div>
-                {(o.status === "paid" || o.status === "fulfilled") && <OrderItemsExtras orderId={o.id} />}
               </li>
             );
           })}

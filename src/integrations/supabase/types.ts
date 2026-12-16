@@ -453,18 +453,22 @@ export type Database = {
       listings: {
         Row: {
           category: string | null
+          commercial_price_cents: number
           condition: string | null
           cover_url: string | null
           created_at: string
           currency: string
           description: string | null
           favorites_count: number
+          generates_license_key: boolean
+          has_commercial_license: boolean
           id: string
           images: string[]
           kind: Database["public"]["Enums"]["listing_kind"]
           location: string | null
           moderation_note: string | null
           moderation_status: string
+          order_bump_listing_id: string | null
           price_model: string
           price_cents: number
           processing_time: string | null
@@ -486,18 +490,22 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string | null
+          commercial_price_cents?: number
           condition?: string | null
           cover_url?: string | null
           created_at?: string
           currency?: string
           description?: string | null
           favorites_count?: number
+          generates_license_key?: boolean
+          has_commercial_license?: boolean
           id?: string
           images?: string[]
           kind?: Database["public"]["Enums"]["listing_kind"]
           location?: string | null
           moderation_note?: string | null
           moderation_status?: string
+          order_bump_listing_id?: string | null
           price_model?: string
           price_cents: number
           processing_time?: string | null
@@ -518,18 +526,22 @@ export type Database = {
         }
         Update: {
           category?: string | null
+          commercial_price_cents?: number
           condition?: string | null
           cover_url?: string | null
           created_at?: string
           currency?: string
           description?: string | null
           favorites_count?: number
+          generates_license_key?: boolean
+          has_commercial_license?: boolean
           id?: string
           images?: string[]
           kind?: Database["public"]["Enums"]["listing_kind"]
           location?: string | null
           moderation_note?: string | null
           moderation_status?: string
+          order_bump_listing_id?: string | null
           price_model?: string
           price_cents?: number
           processing_time?: string | null
@@ -559,6 +571,7 @@ export type Database = {
           currency: string
           current_period_end: string | null
           id: string
+          license_type: string
           listing_id: string
           seller_id: string
           status: string
@@ -577,6 +590,7 @@ export type Database = {
           currency?: string
           current_period_end?: string | null
           id?: string
+          license_type?: string
           listing_id: string
           seller_id: string
           status?: string
@@ -594,6 +608,7 @@ export type Database = {
           currency?: string
           current_period_end?: string | null
           id?: string
+          license_type?: string
           listing_id?: string
           seller_id?: string
           status?: string
@@ -738,6 +753,8 @@ export type Database = {
           fee_rate: number | null
           fulfilled_at: string | null
           id: string
+          license_key: string | null
+          license_type: string
           listing_id: string
           offer_id: string | null
           order_id: string
@@ -758,6 +775,8 @@ export type Database = {
           fee_rate?: number | null
           fulfilled_at?: string | null
           id?: string
+          license_key?: string | null
+          license_type?: string
           listing_id: string
           offer_id?: string | null
           order_id: string
@@ -777,6 +796,8 @@ export type Database = {
           fee_rate?: number | null
           fulfilled_at?: string | null
           id?: string
+          license_key?: string | null
+          license_type?: string
           listing_id?: string
           offer_id?: string | null
           order_id?: string
@@ -1456,6 +1477,22 @@ export type Database = {
         Returns: {
           file_name: string
           size_bytes: number
+        }[]
+      }
+      public_listing_reviews: {
+        Args: { _listing_id: string }
+        Returns: {
+          body: string | null
+          buyer_id: string
+          created_at: string
+          id: string
+          listing_id: string
+          order_id: string
+          rating: number
+          reviewer_avatar: string | null
+          reviewer_name: string | null
+          seller_id: string
+          verified_purchase: boolean
         }[]
       }
       public_listing_sales: {

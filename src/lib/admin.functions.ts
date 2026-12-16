@@ -459,6 +459,7 @@ export type AdminListing = {
   title: string;
   seller_id: string;
   seller_handle: string | null;
+  seller_name: string | null;
   moderation_status: string;
   moderation_note: string | null;
   status: string;
@@ -480,13 +481,17 @@ export const listModerationQueue = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
     const sellerIds = [...new Set((data ?? []).map((listing) => listing.seller_id))];
     const { data: profiles } = sellerIds.length
-      ? await supabaseAdmin.from("profiles").select("id,handle").in("id", sellerIds)
+      ? await supabaseAdmin.from("profiles").select("id,handle,display_name").in("id", sellerIds)
       : { data: [] };
-    const handles = new Map((profiles ?? []).map((profile) => [profile.id, profile.handle]));
-    return (data ?? []).map((listing) => ({
-      ...listing,
-      seller_handle: handles.get(listing.seller_id) ?? null,
-    })) as AdminListing[];
+    const profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+    return (data ?? []).map((listing) => {
+      const profile = profilesById.get(listing.seller_id);
+      return {
+        ...listing,
+        seller_handle: profile?.handle ?? null,
+        seller_name: profile?.display_name ?? null,
+      };
+    }) as AdminListing[];
   });
 
 export const moderateListing = createServerFn({ method: "POST" })
@@ -668,8 +673,6 @@ export const toggleUserRole = createServerFn({ method: "POST" })
 
 export type AdminListingFull = AdminListing & { price_cents: number; currency: string; category: string | null };
 
-const LISTING_FILTERS = ["all", "approved", "pending", "rejected", "paused"] as const;
-
 function parseCategorySlugs(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
   const allowed = new Set(PRODUCT_CATEGORIES.map((category) => category.slug));
@@ -678,9 +681,8 @@ function parseCategorySlugs(input: unknown): string[] {
 
 export const listAllListings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { q?: string; filter?: string; categories?: unknown }) => ({
+  .inputValidator((d: { q?: string; categories?: unknown }) => ({
     q: String(d?.q ?? "").trim().slice(0, 80),
-    filter: (LISTING_FILTERS as readonly string[]).includes(String(d?.filter)) ? String(d?.filter) : "all",
     categories: parseCategorySlugs(d?.categories),
   }))
   .handler(async ({ data, context }): Promise<AdminListingFull[]> => {
@@ -688,16 +690,12 @@ export const listAllListings = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let query = supabaseAdmin
       .from("listings")
-        .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at,price_cents,currency,category")
+      .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at,price_cents,currency,category")
       .order("created_at", { ascending: false })
       .limit(100);
-    if (data.q) query = query.ilike("title", `%${data.q.replace(/[%_,()]/g, "")}%`);
-    if (data.filter === "all") {
-      query = query.eq("status", "published").eq("moderation_status", "approved");
-    } else if (data.filter === "paused") {
-      query = query.neq("status", "published");
-    } else {
-      query = query.eq("moderation_status", data.filter);
+    if (data.q) {
+      const needle = data.q.replace(/[%_,()]/g, "");
+      if (needle) query = query.or(`title.ilike.%${needle}%,category.ilike.%${needle}%`);
     }
     if (data.categories.length > 0) {
       const values = data.categories.flatMap((slug) => {
@@ -708,7 +706,19 @@ export const listAllListings = createServerFn({ method: "GET" })
     }
     const { data: rows, error } = await query;
     if (error) throw new Error(error.message);
-    return (rows ?? []) as AdminListingFull[];
+    const sellerIds = [...new Set((rows ?? []).map((row) => row.seller_id))];
+    const { data: profiles } = sellerIds.length
+      ? await supabaseAdmin.from("profiles").select("id,handle,display_name").in("id", sellerIds)
+      : { data: [] };
+    const profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+    return (rows ?? []).map((row) => {
+      const profile = profilesById.get(row.seller_id);
+      return {
+        ...row,
+        seller_handle: profile?.handle ?? null,
+        seller_name: profile?.display_name ?? null,
+      };
+    }) as AdminListingFull[];
   });
 
 export const setListingStatus = createServerFn({ method: "POST" })

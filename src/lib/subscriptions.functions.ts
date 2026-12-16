@@ -3,6 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { buyerProtectionFeeCents } from "@/lib/fees";
 import { validateBuyerPriceCents, validateMonthlyPriceCents } from "@/lib/launch-rules";
+import { licenseTypeLabel, normalizeLicenseType, priceForLicense } from "@/lib/license-pricing";
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
 
 export type BuyerListingSubscription = {
@@ -18,9 +19,10 @@ export type BuyerListingSubscription = {
 
 export const createListingSubscriptionCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { listingId: string; unitPriceCents?: number }) => ({
+  .inputValidator((input: { listingId: string; unitPriceCents?: number; licenseType?: string }) => ({
     listingId: String(input?.listingId ?? ""),
     unitPriceCents: input?.unitPriceCents === undefined ? undefined : Number(input.unitPriceCents),
+    licenseType: normalizeLicenseType(input?.licenseType),
   }))
   .handler(async ({ data, context }): Promise<{ url: string }> => {
     const secret = process.env.STRIPE_SECRET_KEY;
@@ -42,7 +44,7 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
 
     const { data: listing, error: listingError } = await context.supabase
       .from("listings")
-      .select("id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind")
+      .select("id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,has_commercial_license,commercial_price_cents")
       .eq("id", data.listingId)
       .maybeSingle();
     if (listingError) throw new Error("Das Produkt konnte nicht geladen werden.");
@@ -56,7 +58,7 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
       throw new Error("Du kannst dein eigenes Produkt nicht abonnieren.");
     }
 
-    const unitPriceCents = listing.price_model === "pwyw"
+    const basePriceCents = listing.price_model === "pwyw"
       ? data.unitPriceCents
       : listing.price_cents;
     if (listing.price_model === "pwyw" && data.unitPriceCents === undefined) {
@@ -65,11 +67,18 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
     if (listing.price_model !== "pwyw" && data.unitPriceCents !== undefined) {
       throw new Error("Für dieses Produkt ist kein Wunschpreis vorgesehen.");
     }
-    if (typeof unitPriceCents !== "number") {
+    if (typeof basePriceCents !== "number") {
       throw new Error("Der Preis für das Abo ist ungültig.");
     }
-    const buyerPriceError = validateBuyerPriceCents(listing.price_cents, unitPriceCents);
+    const buyerPriceError = validateBuyerPriceCents(listing.price_cents, basePriceCents);
     if (buyerPriceError) throw new Error(buyerPriceError);
+    const unitPriceCents = priceForLicense({
+      basePriceCents,
+      licenseType: data.licenseType,
+      hasCommercialLicense: listing.has_commercial_license,
+      commercialPriceCents: listing.commercial_price_cents,
+    });
+    if (unitPriceCents === null) throw new Error("Für dieses Produkt wird keine gewerbliche Lizenz angeboten.");
     const monthlyPriceError = validateMonthlyPriceCents(unitPriceCents);
     if (monthlyPriceError) throw new Error(monthlyPriceError);
 
@@ -95,6 +104,7 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
         unit_price_cents: unitPriceCents,
         buyer_protection_cents: protectionCents,
         currency,
+        license_type: data.licenseType,
         status: "pending",
       })
       .select("id")
@@ -135,7 +145,9 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
               unit_amount: unitPriceCents,
               recurring: { interval: "month" },
               product_data: {
-                name: listing.title,
+                name: data.licenseType === "commercial"
+                  ? `${listing.title} · ${licenseTypeLabel("commercial")}`
+                  : listing.title,
                 ...(listing.cover_url ? { images: [listing.cover_url] } : {}),
               },
             },

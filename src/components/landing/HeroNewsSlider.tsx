@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { fetchHeroSlides } from "@/lib/platform-settings.functions";
 import { DEFAULT_HERO_SLIDES, type HeroSlide } from "@/lib/hero-slides";
 import { useI18n } from "@/lib/i18n";
+import { HeroSlideDialog } from "@/components/landing/HeroSlideDialog";
 
 const AUTO_ROTATE_MS = 6000;
 const SWIPE_THRESHOLD_PX = 40;
@@ -22,6 +23,7 @@ export function HeroNewsSlider() {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [paused, setPaused] = useState(false);
+  const [detailSlide, setDetailSlide] = useState<HeroSlide | null>(null);
   const touchStartX = useRef<number | null>(null);
   const current = slides[Math.min(index, slides.length - 1)];
 
@@ -38,10 +40,10 @@ export function HeroNewsSlider() {
   }, [index, slides.length]);
 
   useEffect(() => {
-    if (paused || reduceMotion || slides.length < 2) return;
+    if (paused || detailSlide || reduceMotion || slides.length < 2) return;
     const timer = setTimeout(() => go(index + 1, 1), AUTO_ROTATE_MS);
     return () => clearTimeout(timer);
-  }, [index, paused, reduceMotion, slides.length, go]);
+  }, [index, paused, detailSlide, reduceMotion, slides.length, go]);
 
   function onTouchEnd(clientX: number) {
     const start = touchStartX.current;
@@ -86,10 +88,11 @@ export function HeroNewsSlider() {
             animate={{ opacity: 1, x: 0 }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: direction * -60 }}
             transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-0"
+            className="absolute inset-0 cursor-zoom-in"
             role="group"
             aria-roledescription="slide"
             aria-label={`${index + 1} / ${slides.length}`}
+            onClick={() => setDetailSlide(current)}
           >
             {current.type === "video" && current.videoUrl ? (
               <video
@@ -129,14 +132,27 @@ export function HeroNewsSlider() {
                 {current.teaser && (
                   <p className="max-w-md text-pretty text-sm leading-relaxed text-slate-200 sm:text-base">{current.teaser}</p>
                 )}
-                <a
-                  href={current.href}
-                  {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                  className="group inline-flex w-fit items-center gap-2 rounded-full bg-slate-50 px-5 py-3 text-sm font-bold text-slate-950 transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-50"
-                >
-                  {current.ctaLabel}
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                </a>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <a
+                    href={current.href}
+                    {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                    onClick={(event) => event.stopPropagation()}
+                    className="group inline-flex w-fit items-center gap-2 rounded-full bg-slate-50 px-5 py-3 text-sm font-bold text-slate-950 transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-50"
+                  >
+                    {current.ctaLabel}
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setDetailSlide(current);
+                    }}
+                    className="inline-flex w-fit items-center gap-2 rounded-full border border-slate-50/50 bg-slate-950/35 px-5 py-3 text-sm font-bold text-slate-50 backdrop-blur transition hover:border-slate-50 hover:bg-slate-950/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-50"
+                  >
+                    <Maximize2 className="h-4 w-4" /> Details ansehen
+                  </button>
+                </div>
               </div>
             </div>
           </motion.div>
@@ -185,6 +201,13 @@ export function HeroNewsSlider() {
           ))}
         </div>
       )}
+      <HeroSlideDialog
+        slide={detailSlide}
+        open={Boolean(detailSlide)}
+        onOpenChange={(open) => {
+          if (!open) setDetailSlide(null);
+        }}
+      />
     </section>
   );
 }
