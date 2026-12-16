@@ -17,6 +17,8 @@ export type CartItem = {
   tip_cents?: number;
   /** Gesetzt, wenn der Artikel zu einem angenommenen Preisvorschlag gekauft wird. */
   offer_id?: string;
+  /** Gesetzt, wenn der Artikel als Zusatz-Empfehlung zum Ausgangsprodukt gekauft wird. */
+  order_bump_source_listing_id?: string;
 };
 
 const LS_CART = "creahq:cart";
@@ -87,7 +89,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }
 
   function removeItem(id: string) {
-    setItems((prev) => prev.filter((x) => x.id !== id));
+    setItems((prev) =>
+      prev
+        .filter((x) => x.id !== id)
+        .map((x) =>
+          x.order_bump_source_listing_id === id
+            ? { ...x, order_bump_source_listing_id: undefined }
+            : x,
+        ),
+    );
   }
 
   function setQty(id: string, qty: number) {

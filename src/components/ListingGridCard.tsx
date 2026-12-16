@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Download } from "lucide-react";
 import type { ListingCard } from "@/lib/listings.functions";
 import { paymentClarity } from "@/lib/payment-clarity";
 
@@ -36,6 +37,11 @@ export function ListingGridCard({ listing, showKind = true }: { listing: Listing
         <h3 className="mt-0.5 min-h-[2.5rem] line-clamp-2 font-display text-sm font-bold leading-snug text-brand-ink">
           {listing.title}
         </h3>
+        {typeof listing.download_count === "number" && listing.download_count > 0 && (
+          <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+            <Download className="h-3 w-3" /> {listing.download_count} Downloads
+          </span>
+        )}
         <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
           <span className="inline-block rounded-lg bg-brand/10 px-3 py-1 text-xs font-extrabold text-brand transition-colors group-hover:bg-brand group-hover:text-primary-foreground">
             {(listing.price_cents / 100).toFixed(2)} €{clarity.priceSuffix}

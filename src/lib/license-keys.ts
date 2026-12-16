@@ -19,3 +19,15 @@ export function generateLicenseKey(): string {
 export function isLicenseKeyFormat(value: string): boolean {
   return /^CREA-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/.test(value);
 }
+
+/** Erzeugt einen Schlüssel und wiederholt bei Kollisionen mit vorhandenen Schlüsseln. */
+export async function generateUniqueLicenseKey(
+  isTaken: (key: string) => Promise<boolean>,
+  maxAttempts = 8,
+): Promise<string> {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const key = generateLicenseKey();
+    if (!(await isTaken(key))) return key;
+  }
+  throw new Error("Lizenzschlüssel konnte nicht eindeutig erzeugt werden.");
+}

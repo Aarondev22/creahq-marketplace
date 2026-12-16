@@ -465,6 +465,8 @@ export type Database = {
           id: string
           images: string[]
           kind: Database["public"]["Enums"]["listing_kind"]
+          license_commercial_text: string | null
+          license_standard_text: string | null
           location: string | null
           moderation_note: string | null
           moderation_status: string
@@ -502,6 +504,8 @@ export type Database = {
           id?: string
           images?: string[]
           kind?: Database["public"]["Enums"]["listing_kind"]
+          license_commercial_text?: string | null
+          license_standard_text?: string | null
           location?: string | null
           moderation_note?: string | null
           moderation_status?: string
@@ -538,6 +542,8 @@ export type Database = {
           id?: string
           images?: string[]
           kind?: Database["public"]["Enums"]["listing_kind"]
+          license_commercial_text?: string | null
+          license_standard_text?: string | null
           location?: string | null
           moderation_note?: string | null
           moderation_status?: string
@@ -757,6 +763,7 @@ export type Database = {
           license_type: string
           listing_id: string
           offer_id: string | null
+          order_bump_source_listing_id: string | null
           order_id: string
           payout_cents: number | null
           platform_fee_cents: number | null
@@ -779,6 +786,7 @@ export type Database = {
           license_type?: string
           listing_id: string
           offer_id?: string | null
+          order_bump_source_listing_id?: string | null
           order_id: string
           payout_cents?: number | null
           platform_fee_cents?: number | null
@@ -800,6 +808,7 @@ export type Database = {
           license_type?: string
           listing_id?: string
           offer_id?: string | null
+          order_bump_source_listing_id?: string | null
           order_id?: string
           payout_cents?: number | null
           platform_fee_cents?: number | null
@@ -1148,6 +1157,7 @@ export type Database = {
           buyer_id: string
           created_at: string
           id: string
+          images: string[]
           listing_id: string
           order_id: string
           rating: number
@@ -1160,6 +1170,7 @@ export type Database = {
           buyer_id: string
           created_at?: string
           id?: string
+          images?: string[]
           listing_id: string
           order_id: string
           rating: number
@@ -1171,6 +1182,7 @@ export type Database = {
           buyer_id?: string
           created_at?: string
           id?: string
+          images?: string[]
           listing_id?: string
           order_id?: string
           rating?: number
@@ -1486,6 +1498,7 @@ export type Database = {
           buyer_id: string
           created_at: string
           id: string
+          images: string[]
           listing_id: string
           order_id: string
           rating: number

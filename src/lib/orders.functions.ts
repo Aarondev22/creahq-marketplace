@@ -29,6 +29,7 @@ export type MyOrderItem = {
   seller_id: string;
   license_type: LicenseType;
   license_key: string | null;
+  tip_cents: number;
   seller: MyOrderItemSeller | null;
   files: MyOrderItemFile[];
 };
@@ -37,6 +38,8 @@ export type MyOrderDetail = {
   id: string;
   total_cents: number;
   shipping_cents: number;
+  discount_cents: number;
+  shop_credit_cents: number;
   currency: string;
   status: string;
   created_at: string;
@@ -57,7 +60,7 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<MyOrderDetail[]> => {
     const { data: orders, error } = await context.supabase
       .from("orders")
-      .select("id,total_cents,shipping_cents,currency,status,created_at,listing_subscription_id")
+      .select("id,total_cents,shipping_cents,discount_cents,shop_credit_cents,currency,status,created_at,listing_subscription_id")
       .eq("buyer_id", context.userId)
       .order("created_at", { ascending: false })
       .limit(50);
@@ -97,6 +100,7 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
       title_snapshot: string | null;
       license_type?: string | null;
       license_key?: string | null;
+      tip_cents?: number | null;
     }[];
     const listingIds = [...new Set(rawItems.map((item) => item.listing_id))];
     const sellerIds = [...new Set(rawItems.map((item) => item.seller_id))];
@@ -179,6 +183,7 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
             seller_id: item.seller_id,
             license_type: normalizeLicenseType(item.license_type),
             license_key: order.status === "paid" || order.status === "fulfilled" ? (item.license_key ?? null) : null,
+            tip_cents: item.tip_cents ?? 0,
             seller: sellerById.get(item.seller_id) ?? null,
             files: downloadsAllowed ? (filesByListing.get(item.listing_id) ?? []) : [],
           };
@@ -187,6 +192,8 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
         id: order.id,
         total_cents: order.total_cents,
         shipping_cents: order.shipping_cents,
+        discount_cents: order.discount_cents,
+        shop_credit_cents: order.shop_credit_cents,
         currency: order.currency,
         status: order.status,
         created_at: order.created_at,

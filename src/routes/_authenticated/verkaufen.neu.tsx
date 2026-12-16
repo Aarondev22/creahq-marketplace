@@ -52,6 +52,8 @@ type WizardData = {
   billingInterval: BillingInterval;
   hasCommercialLicense: boolean;
   commercialSurcharge: string;
+  licenseStandardText: string;
+  licenseCommercialText: string;
   orderBumpListingId: string;
   generatesLicenseKey: boolean;
   kind: Kind;
@@ -79,7 +81,7 @@ function NewListingPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [data, setData] = useState<WizardData>({
     title: "", description: "", category: "", price: "9.00", billingInterval: "one_time", kind: "digital",
-    hasCommercialLicense: false, commercialSurcharge: "15.00", orderBumpListingId: "", generatesLicenseKey: false,
+    hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false,
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
@@ -153,6 +155,8 @@ function NewListingPage() {
           billingInterval: listing.billing_interval,
           hasCommercialLicense: listing.has_commercial_license,
           commercialSurcharge: ((listing.commercial_price_cents ?? 0) / 100).toFixed(2),
+          licenseStandardText: listing.license_standard_text ?? "",
+          licenseCommercialText: listing.license_commercial_text ?? "",
           orderBumpListingId: listing.order_bump_listing_id ?? "",
           generatesLicenseKey: listing.generates_license_key,
           kind: listing.kind,
@@ -340,6 +344,8 @@ function NewListingPage() {
           billingInterval: data.billingInterval,
           hasCommercialLicense: data.hasCommercialLicense,
           commercialPriceCents: commercial_price_cents,
+          licenseStandardText: data.licenseStandardText,
+          licenseCommercialText: data.licenseCommercialText,
           orderBumpListingId: data.orderBumpListingId || null,
           generatesLicenseKey: data.generatesLicenseKey,
           shippingMode: data.kind === "digital" ? "digital" : data.shippingMode,
@@ -624,6 +630,37 @@ function NewListingPage() {
                         value={data.commercialSurcharge}
                         onChange={(e) => update("commercialSurcharge", e.target.value)}
                         className={inputCls(!!errors.commercialSurcharge)}
+                      />
+                    </Field>
+                  )}
+                </div>
+
+                <div className="space-y-3 rounded-xl border border-border bg-card p-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-brand-ink">Lizenztexte (optional)</h3>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Beschreibe kurz, was Käufer mit dem Produkt tun dürfen. Der Text erscheint auf der Produktseite und im Lizenzbereich.
+                    </p>
+                  </div>
+                  <Field label="Standard-Lizenz (private Nutzung)" hint="Maximal 600 Zeichen.">
+                    <textarea
+                      value={data.licenseStandardText}
+                      onChange={(e) => update("licenseStandardText", e.target.value)}
+                      maxLength={600}
+                      rows={3}
+                      placeholder="z. B. Für private Projekte, eigene Nutzung und nicht-kommerzielle Veröffentlichungen."
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
+                    />
+                  </Field>
+                  {data.hasCommercialLicense && (
+                    <Field label="Gewerbliche Lizenz" hint="Maximal 600 Zeichen.">
+                      <textarea
+                        value={data.licenseCommercialText}
+                        onChange={(e) => update("licenseCommercialText", e.target.value)}
+                        maxLength={600}
+                        rows={3}
+                        placeholder="z. B. Für Kundenprojekte, kommerzielle Nutzung und unbegrenzte Endprodukte."
+                        className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
                       />
                     </Field>
                   )}

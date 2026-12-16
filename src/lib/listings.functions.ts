@@ -34,7 +34,7 @@ async function fetchPublicShopImprint(supa: ReturnType<typeof serverPublic>, pro
   return data?.shop_imprint ?? null;
 }
 
-const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|has_commercial_license|commercial_price_cents|order_bump_listing_id|generates_license_key/;
+const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key/;
 
 function isMissingListingDetailColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
@@ -91,6 +91,7 @@ export type ListingCard = {
   price_model?: "fixed" | "pwyw";
   billing_interval?: "one_time" | "monthly";
   spotlight?: boolean;
+  download_count?: number;
 };
 
 const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at,price_model,billing_interval";
@@ -134,6 +135,38 @@ async function fetchPaidOrderItems(options: { since?: string; sellerIds?: string
   }
 
   return items.filter((item) => paidOrderIds.has(item.order_id));
+}
+
+async function attachDownloadCounts(listings: ListingCard[]): Promise<ListingCard[]> {
+  if (listings.length === 0) return listings;
+  const ids = [...new Set(listings.map((listing) => listing.id))];
+  const counts = new Map<string, number>();
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    for (let index = 0; index < ids.length; index += 200) {
+      const batch = ids.slice(index, index + 200);
+      const { data, error } = await supabaseAdmin
+        .from("order_items")
+        .select("listing_id,qty,orders!inner(status)")
+        .in("listing_id", batch)
+        .in("orders.status", ["paid", "fulfilled"]);
+      if (error) {
+        console.warn("Download counts unavailable.", error);
+        return listings;
+      }
+      for (const row of data ?? []) {
+        const qty = Math.max(1, Number((row as { qty?: number }).qty) || 1);
+        counts.set(row.listing_id, (counts.get(row.listing_id) ?? 0) + qty);
+      }
+    }
+  } catch (error) {
+    console.warn("Download counts unavailable.", error);
+    return listings;
+  }
+  return listings.map((listing) => ({
+    ...listing,
+    download_count: counts.get(listing.id) ?? 0,
+  }));
 }
 
 function balanceListingRail(listings: ListingCard[], limit: number): ListingCard[] {
@@ -184,7 +217,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
     if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
     const byId = new Map((data ?? []).map((listing) => [listing.id, listing as ListingCard]));
     const popular = topIds.map((id) => byId.get(id)).filter((listing): listing is ListingCard => Boolean(listing));
-    if (popular.length >= 10) return balanceListingRail(popular, 10);
+    if (popular.length >= 10) return attachDownloadCounts(balanceListingRail(popular, 10));
     const excluded = popular.map((listing) => listing.id);
     const { data: fallback, error: fallbackError } = await supa
       .from("listings")
@@ -196,7 +229,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
       .limit(100);
     if (fallbackError) throw new Error("Weitere Produkte konnten nicht geladen werden.");
     const extras = (fallback ?? []).filter((listing) => !excluded.includes(listing.id)) as ListingCard[];
-    return balanceListingRail([...popular, ...extras], 10);
+    return attachDownloadCounts(balanceListingRail([...popular, ...extras], 10));
   }
 
   const { data, error } = await supa
@@ -208,7 +241,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
-  return balanceListingRail((data ?? []) as ListingCard[], 10);
+  return attachDownloadCounts(balanceListingRail((data ?? []) as ListingCard[], 10));
 });
 
 export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
@@ -222,7 +255,7 @@ export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Pr
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Neue Produkte konnten nicht geladen werden.");
-  return (data ?? []) as ListingCard[];
+  return attachDownloadCounts((data ?? []) as ListingCard[]);
 });
 
 export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
@@ -248,7 +281,7 @@ export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
-  return mixSpotlight((data ?? []) as ListingCard[]);
+  return attachDownloadCounts(mixSpotlight((data ?? []) as ListingCard[]));
 });
 
 export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
@@ -275,7 +308,7 @@ export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (
     const j = Math.floor(Math.random() * (i + 1));
     [gems[i], gems[j]] = [gems[j]!, gems[i]!];
   }
-  return balanceListingRail(gems, 100);
+  return attachDownloadCounts(balanceListingRail(gems, 100));
 });
 
 export const fetchDiscoverListings = createServerFn({ method: "GET" })
@@ -303,7 +336,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
         const byId = new Map((rows ?? []).map((row) => [row.id, row as ListingCard]));
         popular = topIds.map((id) => byId.get(id)).filter((row): row is ListingCard => Boolean(row));
       }
-      if (popular.length >= 100) return balanceListingRail(popular, 100);
+      if (popular.length >= 100) return attachDownloadCounts(balanceListingRail(popular, 100));
       const { data: newest, error } = await supa
         .from("listings")
         .select(SAFE_COLS)
@@ -315,7 +348,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
       if (error) throw new Error("Produkte konnten nicht geladen werden.");
       const excluded = new Set(popular.map((listing) => listing.id));
       const extras = ((newest ?? []) as ListingCard[]).filter((listing) => !excluded.has(listing.id));
-      return balanceListingRail([...popular, ...extras], 100);
+      return attachDownloadCounts(balanceListingRail([...popular, ...extras], 100));
     }
 
     if (slug === "pro-spotlight") {
@@ -360,7 +393,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
           if (listing) rotated.push(listing);
         }
       }
-      return balanceListingRail(rotated, 100);
+      return attachDownloadCounts(balanceListingRail(rotated, 100));
     }
 
     if (slug === "perlen") {
@@ -384,7 +417,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
         const j = Math.floor(Math.random() * (i + 1));
         [gems[i], gems[j]] = [gems[j]!, gems[i]!];
       }
-      return balanceListingRail(gems, 100);
+      return attachDownloadCounts(balanceListingRail(gems, 100));
     }
 
     const { data, error } = await serverPublic()
@@ -397,23 +430,23 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
       .limit(500);
     if (error) throw new Error("Kategorie-Produkte konnten nicht geladen werden.");
     const listings = (data ?? []) as ListingCard[];
-    if (slug === "frisch") return balanceListingRail(listings, 100);
+    if (slug === "frisch") return attachDownloadCounts(balanceListingRail(listings, 100));
 
     const category = getProductCategory(slug);
     if (category) {
       const aliases = new Set([category.label, ...category.aliases].map(norm));
-      return balanceListingRail(
+      return attachDownloadCounts(balanceListingRail(
         listings.filter((listing) => {
           const value = norm(listing.category ?? "");
           return [...aliases].some((alias) => value.includes(alias));
         }),
         100,
-      );
+      ));
     }
 
     const categoryName = slug.replace(/-/g, " ");
     const normalizedSlug = norm(categoryName);
-    return listings.filter((listing) => norm(listing.category ?? "").includes(normalizedSlug));
+    return attachDownloadCounts(listings.filter((listing) => norm(listing.category ?? "").includes(normalizedSlug)));
   });
 
 export type SearchInput = {
@@ -579,7 +612,7 @@ export const searchListings = createServerFn({ method: "GET" })
         new Set((pros ?? []).filter((p) => isProActive(p.is_pro, p.pro_expires_at)).map((p) => p.id)),
       );
     }
-    return { items: out, hasMore };
+    return { items: await attachDownloadCounts(out), hasMore };
   });
 
 function norm(s: string) {
@@ -616,6 +649,8 @@ export type ListingDetail = ListingCard & {
   stock: number | null;
   has_commercial_license: boolean;
   commercial_price_cents: number;
+  license_standard_text: string | null;
+  license_commercial_text: string | null;
   order_bump_listing_id: string | null;
   generates_license_key: boolean;
   is_public: boolean;
@@ -635,7 +670,7 @@ export type ListingDetail = ListingCard & {
   } | null;
 };
 
-const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,order_bump_listing_id,generates_license_key";
+const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key";
 const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,${DETAIL_EXTRA_COLS}`;
 const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock`;
 
@@ -653,6 +688,8 @@ function normalizeDetailRow(raw: unknown): DetailRow {
     billing_interval: row.billing_interval === "monthly" ? "monthly" : "one_time",
     has_commercial_license: row.has_commercial_license === true,
     commercial_price_cents: Number.isFinite(surcharge) && surcharge > 0 ? Math.round(surcharge) : 0,
+    license_standard_text: typeof row.license_standard_text === "string" && row.license_standard_text.trim() ? row.license_standard_text.trim() : null,
+    license_commercial_text: typeof row.license_commercial_text === "string" && row.license_commercial_text.trim() ? row.license_commercial_text.trim() : null,
     order_bump_listing_id: typeof row.order_bump_listing_id === "string" && row.order_bump_listing_id ? row.order_bump_listing_id : null,
     generates_license_key: row.generates_license_key === true,
   };
@@ -811,10 +848,17 @@ export const fetchCartOrderBumps = createServerFn({ method: "GET" })
       .eq("billing_interval", "one_time");
     if (bumpError) throw new Error("Zusatz-Empfehlungen konnten nicht geladen werden.");
     const bumpById = new Map((bumps ?? []).map((listing) => [listing.id, listing as ListingCard]));
-    return pairs.flatMap((source) => {
+    const result = pairs.flatMap((source) => {
       const listing = bumpById.get(source.order_bump_listing_id!);
       return listing ? [{ source_listing_id: source.id, listing }] : [];
     });
+    const counted = new Map(
+      (await attachDownloadCounts(result.map((entry) => entry.listing))).map((listing) => [listing.id, listing]),
+    );
+    return result.map((entry) => ({
+      ...entry,
+      listing: counted.get(entry.listing.id) ?? entry.listing,
+    }));
   });
 
 export const fetchRelatedListings = createServerFn({ method: "GET" })
@@ -860,7 +904,11 @@ export const fetchRelatedListings = createServerFn({ method: "GET" })
       .sort((a, b) => b.s - a.s)
       .map(({ l: { tags: _t, ...c } }) => c as ListingCard);
 
-    return { fromShop: (fromShop ?? []) as ListingCard[], similar: scored };
+    const [fromShopWithCounts, similarWithCounts] = await Promise.all([
+      attachDownloadCounts((fromShop ?? []) as ListingCard[]),
+      attachDownloadCounts(scored),
+    ]);
+    return { fromShop: fromShopWithCounts, similar: similarWithCounts };
   });
 
 
@@ -909,14 +957,46 @@ export const fetchShopByHandle = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false });
     if (listingsError) throw new Error("Produkte dieses Shops konnten nicht geladen werden.");
 
-    const { data: reviews } = await supa.from("reviews").select("rating").eq("seller_id", profile.id);
+    const { data: reviews } = await supa
+      .from("reviews")
+      .select("id,rating,order_id,buyer_id,listing_id")
+      .eq("seller_id", profile.id);
     const shopImprint = await fetchPublicShopImprint(supa, profile.id);
     const count = reviews?.length ?? 0;
     const avg = count > 0 ? Math.round(((reviews ?? []).reduce((a, r) => a + (r.rating ?? 0), 0) / count) * 10) / 10 : 0;
+    let verifiedCount = 0;
+    if (reviews?.length) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const orderIds = [...new Set(reviews.map((review) => review.order_id))];
+        const listingIds = [...new Set(reviews.map((review) => review.listing_id))];
+        const [{ data: paidOrders }, { data: paidItems }] = await Promise.all([
+          supabaseAdmin
+            .from("orders")
+            .select("id,buyer_id")
+            .in("id", orderIds)
+            .in("status", ["paid", "fulfilled"]),
+          supabaseAdmin
+            .from("order_items")
+            .select("order_id,listing_id")
+            .in("order_id", orderIds)
+            .in("listing_id", listingIds),
+        ]);
+        const buyerByOrder = new Map((paidOrders ?? []).map((order) => [order.id, order.buyer_id]));
+        const itemSet = new Set((paidItems ?? []).map((item) => `${item.order_id}:${item.listing_id}`));
+        verifiedCount = reviews.filter(
+          (review) =>
+            buyerByOrder.get(review.order_id) === review.buyer_id &&
+            itemSet.has(`${review.order_id}:${review.listing_id}`),
+        ).length;
+      } catch (error) {
+        console.warn("Verified shop reviews unavailable.", error);
+      }
+    }
 
     return {
       profile: { ...profile, is_pro: isProActive(profile.is_pro, profile.pro_expires_at), shop_imprint: shopImprint },
-      listings: (listings ?? []) as ListingCard[],
-      rating: { avg, count },
+      listings: await attachDownloadCounts((listings ?? []) as ListingCard[]),
+      rating: { avg, count, verified: verifiedCount },
     };
   });

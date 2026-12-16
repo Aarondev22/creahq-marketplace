@@ -690,13 +690,22 @@ function parseCategorySlugs(input: unknown): string[] {
   return [...new Set(input.map((value) => String(value)).filter((value) => allowed.has(value as (typeof PRODUCT_CATEGORIES)[number]["slug"])))];
 }
 
+export type AdminListingPage = {
+  items: AdminListingFull[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
 export const listAllListings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { q?: string; categories?: unknown }) => ({
+  .inputValidator((d: { q?: string; categories?: unknown; page?: number; pageSize?: number }) => ({
     q: String(d?.q ?? "").trim().slice(0, 80),
     categories: parseCategorySlugs(d?.categories),
+    page: Number.isFinite(Number(d?.page)) ? Math.max(1, Math.trunc(Number(d.page))) : 1,
+    pageSize: Number.isFinite(Number(d?.pageSize)) ? Math.min(100, Math.max(10, Math.trunc(Number(d.pageSize)))) : 25,
   }))
-  .handler(async ({ data, context }): Promise<AdminListingFull[]> => {
+  .handler(async ({ data, context }): Promise<AdminListingPage> => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const needle = data.q.replace(/[%_,()]/g, "");
@@ -706,38 +715,84 @@ export const listAllListings = createServerFn({ method: "GET" })
           return category ? [category.label, ...category.aliases] : [];
         }))]
       : [];
-    const rows: Omit<AdminListingFull, "seller_handle" | "seller_name">[] = [];
-    for (let from = 0; ; from += 1000) {
-      let query = supabaseAdmin
-        .from("listings")
-        .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at,price_cents,currency,category")
-        .order("created_at", { ascending: false });
-      if (needle) query = query.or(`title.ilike.%${needle}%,category.ilike.%${needle}%`);
-      if (categoryValues.length > 0) query = query.in("category", categoryValues);
-      const { data: batch, error } = await query.range(from, from + 999);
-      if (error) throw new Error(error.message);
-      rows.push(...(batch ?? []));
-      if (!batch || batch.length < 1000) break;
+    let query = supabaseAdmin
+      .from("listings")
+      .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at,price_cents,currency,category", { count: "exact" })
+      .order("created_at", { ascending: false });
+    if (needle) query = query.or(`title.ilike.%${needle}%,category.ilike.%${needle}%`);
+    if (categoryValues.length > 0) query = query.in("category", categoryValues);
+    const from = (data.page - 1) * data.pageSize;
+    const { data: rows, error, count } = await query.range(from, from + data.pageSize - 1);
+    if (error) throw new Error(error.message);
+    const sellerIds = [...new Set((rows ?? []).map((row) => row.seller_id))];
+    const { data: profiles, error: profilesError } = sellerIds.length
+      ? await supabaseAdmin
+          .from("profiles")
+          .select("id,handle,display_name")
+          .in("id", sellerIds)
+      : { data: [] as { id: string; handle: string | null; display_name: string | null }[], error: null };
+    if (profilesError) throw new Error(profilesError.message);
+    const profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+    return {
+      items: (rows ?? []).map((row) => {
+        const profile = profilesById.get(row.seller_id);
+        return {
+          ...row,
+          seller_handle: profile?.handle ?? null,
+          seller_name: profile?.display_name ?? null,
+        };
+      }),
+      total: count ?? 0,
+      page: data.page,
+      pageSize: data.pageSize,
+    };
+  });
+
+export const bulkModerateListings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { ids?: unknown; action?: "approve" | "reject" | "pause"; moderation_status?: "approved" | "rejected"; moderation_note?: string }) => {
+    const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map((value) => String(value)))]
+      .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+      .slice(0, 200);
+    if (ids.length === 0) throw new Error("Bitte mindestens ein Produkt auswählen.");
+    const action = d.action === "pause" || d.action === "reject"
+      ? d.action
+      : d.moderation_status === "rejected"
+        ? "reject" as const
+        : "approve" as const;
+    return {
+      ids,
+      action,
+      moderation_note: d.moderation_note ? String(d.moderation_note).slice(0, 500) : null,
+    };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: listings, error: listingError } = await supabaseAdmin
+      .from("listings")
+      .select("id,kind")
+      .in("id", data.ids);
+    if (listingError) throw new Error("Produktstatus konnte nicht geprüft werden.");
+    if (!listings?.length) throw new Error("Produkte nicht gefunden.");
+    if (data.action === "approve" && listings.some((listing) => listing.kind !== "digital")) {
+      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
     }
-    const sellerIds = [...new Set(rows.map((row) => row.seller_id))];
-    const profiles: { id: string; handle: string | null; display_name: string | null }[] = [];
-    for (let index = 0; index < sellerIds.length; index += 500) {
-      const { data: batch, error } = await supabaseAdmin
-        .from("profiles")
-        .select("id,handle,display_name")
-        .in("id", sellerIds.slice(index, index + 500));
-      if (error) throw new Error(error.message);
-      profiles.push(...(batch ?? []));
-    }
-    const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
-    return rows.map((row) => {
-      const profile = profilesById.get(row.seller_id);
-      return {
-        ...row,
-        seller_handle: profile?.handle ?? null,
-        seller_name: profile?.display_name ?? null,
-      };
-    });
+    const update: {
+      moderation_status?: "approved" | "rejected";
+      status?: "draft" | "published";
+      moderation_note?: string | null;
+    } = data.action === "approve"
+      ? { moderation_status: "approved", status: "published", moderation_note: data.moderation_note }
+      : data.action === "reject"
+        ? { moderation_status: "rejected", status: "draft", moderation_note: data.moderation_note }
+        : { status: "draft", moderation_note: data.moderation_note ?? "admin_paused" };
+    const { error } = await supabaseAdmin
+      .from("listings")
+      .update(update)
+      .in("id", listings.map((listing) => listing.id));
+    if (error) throw new Error(error.message);
+    return { ok: true, updated: listings.length };
   });
 
 export const setListingStatus = createServerFn({ method: "POST" })
