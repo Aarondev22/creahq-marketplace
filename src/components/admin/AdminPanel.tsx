@@ -27,6 +27,7 @@ import {
 import {
   listReports,
   resolveReport,
+  sendAdminMessage,
   listModerationQueue,
   moderateListing,
   searchUsers,
@@ -63,6 +64,7 @@ import { runReportAiTriage, runDisputeAiTriage } from "@/lib/ai.functions";
 import { ShowcaseTab } from "@/components/admin/ShowcaseTab";
 import { AiAutopilotSettings } from "@/components/admin/AiAutopilotSettings";
 import { BroadcastTab } from "@/components/admin/BroadcastTab";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post";
 const POS_KEY = "creahq.adminPanel.pos";
@@ -87,6 +89,9 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [escalatedDisputes, setEscalatedDisputes] = useState<AdminEscalatedDispute[]>([]);
   const [disputeDrafts, setDisputeDrafts] = useState<Record<string, string>>({});
   const [replyingToDispute, setReplyingToDispute] = useState<string | null>(null);
+  const [messageUserTarget, setMessageUserTarget] = useState<AdminUser | null>(null);
+  const [messageDraft, setMessageDraft] = useState("");
+  const [messageSending, setMessageSending] = useState(false);
   const [pq, setPq] = useState("");
   const [queueQ, setQueueQ] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
@@ -169,6 +174,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const doDeleteListing = useServerFn(deleteListingAdmin);
   const runReportAi = useServerFn(runReportAiTriage);
   const runDisputeAi = useServerFn(runDisputeAiTriage);
+  const messageUser = useServerFn(sendAdminMessage);
 
   useEffect(() => {
     try {
@@ -262,6 +268,24 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
       toast.error(error instanceof Error ? error.message : "Antwort konnte nicht gesendet werden.");
     } finally {
       setReplyingToDispute(null);
+    }
+  }
+
+  async function sendUserMessage(event: React.FormEvent) {
+    event.preventDefault();
+    const target = messageUserTarget;
+    const body = messageDraft.trim();
+    if (!target || !body || messageSending) return;
+    setMessageSending(true);
+    try {
+      await messageUser({ data: { userId: target.id, body } });
+      toast.success("Nachricht gesendet.");
+      setMessageUserTarget(null);
+      setMessageDraft("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Nachricht konnte nicht gesendet werden.");
+    } finally {
+      setMessageSending(false);
     }
   }
 
@@ -637,7 +661,10 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                   {r.note && <p className="mt-1 text-xs text-muted-foreground">{r.note}</p>}
                   {r.evidence_url && /^https?:\/\//i.test(r.evidence_url) && <a href={r.evidence_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-brand underline">Nachweis / Original-Link ansehen</a>}
                   {r.admin_note && <p className="mt-1 rounded-xl bg-brand-soft/60 px-2 py-1 text-[11px] text-brand-ink">{r.admin_note}</p>}
-                  <p className="mt-1 text-[10px] text-muted-foreground">Status: {r.status}{r.ai_handled ? " · von KI erledigt" : ""}</p>
+                  {r.status === "open" && (
+                    <p className="mt-1 text-[10px] text-muted-foreground">Status: {r.status}{r.ai_handled ? " · von KI erledigt" : ""}</p>
+                  )}
+                  {r.status === "open" && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {r.target_type === "listing" && (
                       <>
@@ -700,6 +727,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                       </a>
                     )}
                   </div>
+                  )}
                   {r.status === "open" && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Action
@@ -761,6 +789,18 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                           void load();
                         }}
                       />
+                    </div>
+                  )}
+                  {r.status !== "open" && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                        <Check className="h-3 w-3" /> Erledigt von Admin
+                      </span>
+                      {r.resolved_at && (
+                        <time dateTime={r.resolved_at} className="text-[10px] text-muted-foreground">
+                          {new Date(r.resolved_at).toLocaleString("de-DE")}
+                        </time>
+                      )}
                     </div>
                   )}
                 </li>
@@ -1050,15 +1090,32 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               <ul className="space-y-2">
                 {users.map((u) => (
                   <li key={u.id} className="rounded-2xl border border-border p-3">
-                    <p className="flex items-center gap-2 text-sm font-bold text-brand-ink">
-                      {u.display_name ?? "Ohne Namen"}
-                      {u.is_pro && <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-black text-gold-foreground shadow-sm">PRO</span>}
-                      {u.is_verified && <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand"><BadgeCheck className="h-3 w-3" /> Verifiziert</span>}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      @                      {u.handle ?? "—"} · {u.roles.join(", ") || "buyer"}
-                      {u.banned ? " · dauerhaft gesperrt" : u.suspended_until && new Date(u.suspended_until) > new Date() ? ` · pausiert bis ${new Date(u.suspended_until).toLocaleDateString("de-DE")}` : ""}
-                    </p>
+                    <div className="flex items-start gap-3">
+                      <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-black text-brand-ink">
+                        {(u.display_name ?? u.handle ?? "?").slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-brand-ink">
+                          {u.display_name ?? "Ohne Namen"}
+                          {u.is_pro && <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-black text-gold-foreground shadow-sm">PRO</span>}
+                          {u.is_verified && <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand"><BadgeCheck className="h-3 w-3" /> Verifiziert</span>}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          @{u.handle ?? "—"} · {u.roles.join(", ") || "buyer"}
+                          {u.banned ? " · dauerhaft gesperrt" : u.suspended_until && new Date(u.suspended_until) > new Date() ? ` · pausiert bis ${new Date(u.suspended_until).toLocaleDateString("de-DE")}` : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMessageUserTarget(u);
+                          setMessageDraft("");
+                        }}
+                        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" /> Nachricht senden
+                      </button>
+                    </div>
                     <details className="mt-2">
                       <summary className="cursor-pointer text-xs font-bold text-brand">Aktionen anzeigen</summary>
                       <div className="mt-2 flex flex-wrap gap-2">
@@ -1151,6 +1208,45 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           </div>
         )}
       </div>
+
+      <Dialog
+        open={Boolean(messageUserTarget)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !messageSending) {
+            setMessageUserTarget(null);
+            setMessageDraft("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-md rounded-3xl border-border bg-card p-6">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl font-black text-brand-ink">
+              Nachricht an {messageUserTarget?.display_name ?? (messageUserTarget?.handle ? `@${messageUserTarget.handle}` : "Nutzer")}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={(event) => void sendUserMessage(event)} className="space-y-3">
+            <textarea
+              autoFocus
+              value={messageDraft}
+              onChange={(event) => setMessageDraft(event.target.value)}
+              maxLength={4000}
+              rows={4}
+              placeholder="Nachricht schreiben …"
+              className="w-full rounded-2xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-muted-foreground">{messageDraft.length}/4000</span>
+              <button
+                type="submit"
+                disabled={messageSending || !messageDraft.trim()}
+                className="inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" /> {messageSending ? "Sende …" : "Senden"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <button
         type="button"

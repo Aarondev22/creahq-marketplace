@@ -683,6 +683,9 @@ export type ListingDetail = ListingCard & {
   generates_license_key: boolean;
   is_public: boolean;
   preview_state: ListingPreviewState | null;
+  status: string;
+  moderation_status: string;
+  moderation_note: string | null;
   download_count: number;
   seller: {
     id: string;
@@ -699,12 +702,13 @@ export type ListingDetail = ListingCard & {
 };
 
 const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key";
-const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,${DETAIL_EXTRA_COLS}`;
-const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock`;
+const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note,${DETAIL_EXTRA_COLS}`;
+const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note`;
 
 type DetailRow = Omit<ListingDetail, "seller" | "is_public" | "preview_state" | "download_count"> & {
   status: string;
   moderation_status: string;
+  moderation_note: string | null;
 };
 
 function normalizeDetailRow(raw: unknown): DetailRow {
@@ -712,6 +716,9 @@ function normalizeDetailRow(raw: unknown): DetailRow {
   const surcharge = Number(row.commercial_price_cents);
   return {
     ...(row as unknown as DetailRow),
+    status: typeof row.status === "string" ? row.status : "draft",
+    moderation_status: typeof row.moderation_status === "string" ? row.moderation_status : "pending",
+    moderation_note: typeof row.moderation_note === "string" ? row.moderation_note : null,
     price_model: row.price_model === "pwyw" ? "pwyw" : "fixed",
     billing_interval: row.billing_interval === "monthly" ? "monthly" : "one_time",
     has_commercial_license: row.has_commercial_license === true,
@@ -791,7 +798,7 @@ async function fetchListingDownloadCount(listingId: string): Promise<number> {
 }
 
 function previewStateFor(row: DetailRow): ListingPreviewState | null {
-  if (row.moderation_status === "rejected") return "gesperrt";
+  if (row.moderation_status === "rejected" || row.status === "suspended") return "gesperrt";
   if (row.moderation_status === "pending") return "in_pruefung";
   if (row.status !== "published") return "pausiert";
   if (row.kind !== "digital") return "pausiert";

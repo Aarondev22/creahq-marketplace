@@ -75,7 +75,7 @@ type WizardData = {
 
 const SIGNED_URL_TTL = 60 * 60 * 24 * 365;
 const TOTAL_STEPS = 5;
-const STEP_LABELS = ["Art", "Basics", "Preismodell", "Preis & Datei", "Bilder & Check"];
+const STEP_LABELS = ["Art", "Basics", "Preismodell", "Preis & Dateien", "Bilder & Check"];
 
 function NewListingPage() {
   const { edit: editId } = Route.useSearch();
@@ -451,52 +451,6 @@ function NewListingPage() {
           )}
         </p>
       )}
-      {imprintSaved && !editingImprint ? (
-        <div className="mt-4 flex min-h-10 flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Check className="h-4 w-4 text-emerald-600" />
-          <span>Shop-Impressum hinterlegt</span>
-          <span aria-hidden="true">·</span>
-          <button type="button" onClick={() => setEditingImprint(true)} className="font-semibold text-brand underline underline-offset-2">Bearbeiten</button>
-        </div>
-      ) : (
-        <div className="mt-4 rounded-2xl border border-amber-300/80 bg-amber-50/80 p-4 text-amber-950">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="shop-imprint" className="block text-sm font-bold">
-              Rechtliche Angaben des Shops (Impressum gem. § 5 DDG)
-            </label>
-            {!shopImprint.trim() && (
-              <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                Pflichtfeld
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-amber-900/80">
-            Als gewerblicher Verkäufer bist du verpflichtet, Name, ladungsfähige Anschrift und E-Mail-Adresse anzugeben.
-          </p>
-          <textarea
-            id="shop-imprint"
-            value={shopImprint}
-            onChange={(event) => {
-              setShopImprint(event.target.value);
-              setImprintSaved(false);
-            }}
-            maxLength={2000}
-            rows={5}
-            placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
-            className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
-          />
-          <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
-          <button
-            type="button"
-            onClick={() => void saveShopImprint()}
-            disabled={savingImprint || !shopImprint.trim()}
-            className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
-          </button>
-        </div>
-      )}
-
       <div className="mt-6 flex items-center gap-2">
         {STEP_LABELS.map((label, i) => (
           <div key={label} className="flex-1">
@@ -513,14 +467,14 @@ function NewListingPage() {
         <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl border border-border bg-card p-6 sm:p-8">
           {step === 1 && !editId && (
             <div>
-              <h2 className="font-display text-2xl font-black text-brand-ink">Was verkaufst du?</h2>
+              <h2 className="font-display text-2xl font-black text-brand-ink">Art des Produkts</h2>
               <p className="mt-1 text-sm text-muted-foreground">CreaHQ ist auf digitale Produkte ausgerichtet.</p>
               <div className="mt-5 grid gap-4">
                 <KindCard
                   active={data.kind === "digital"}
                   onClick={() => { update("kind", "digital"); update("shippingMode", "digital"); }}
                   icon={<Download className="h-6 w-6" />}
-                  title="Digital"
+                  title="Digitales Produkt (Instant Download)"
                   desc="Downloads, Templates, Presets, 3D-Dateien, Fonts, Code. Käufer laden sofort nach der Zahlung herunter."
                 />
               </div>
@@ -529,59 +483,89 @@ function NewListingPage() {
 
           {step === 2 && (
             <div className="space-y-5">
-              <h2 className="font-display text-2xl font-black text-brand-ink">Basics</h2>
-              <Field label="Titel" required error={errors.title}>
+              <h2 className="font-display text-2xl font-black text-brand-ink">Basis-Informationen</h2>
+              <Field label="Produkttitel" required error={errors.title}>
                 <input
                   autoFocus
                   value={data.title}
                   onChange={(e) => update("title", e.target.value)}
+                  maxLength={120}
                   placeholder="z.B. Aquarell-Poster Set (5 Motive)"
                   className={inputCls(!!errors.title)}
                 />
               </Field>
-              <Field label="Beschreibung" hint="Was ist drin, für wen, welches Format?">
+              <Field label="Beschreibung" hint={`Was ist drin, für wen, welches Format? · ${data.description.length}/2000`}>
                 <textarea
                   value={data.description}
                   onChange={(e) => update("description", e.target.value)}
+                  maxLength={2000}
                   rows={5}
                   placeholder="Beschreib dein Produkt …"
                   className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
                 />
               </Field>
-              <Field label="Kategorie" hint="z.B. Prints, Templates, Verpackung">
-                <select value={data.category} onChange={(e) => update("category", e.target.value)} className={inputCls(false)}>
-                  <option value="">Kategorie wählen</option>
-                  {data.category && !PRODUCT_CATEGORIES.some((category) => category.label === data.category) && <option value={data.category}>{data.category}</option>}
-                  {PRODUCT_CATEGORIES.map((category) => <option key={category.slug} value={category.label}>{category.label}</option>)}
-                </select>
+              <Field label="Kategorie" hint="Wähle die passende Kategorie für dein Produkt.">
+                <div className="flex flex-wrap gap-2">
+                  {PRODUCT_CATEGORIES.map((category) => {
+                    const active = data.category === category.label;
+                    return (
+                      <button
+                        key={category.slug}
+                        type="button"
+                        onClick={() => update("category", active ? "" : category.label)}
+                        aria-pressed={active}
+                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors ${active ? "border-brand bg-brand text-primary-foreground" : "border-border bg-surface text-brand-ink hover:border-brand/50"}`}
+                      >
+                        {active && <Check className="h-3.5 w-3.5" />}
+                        {category.label}
+                      </button>
+                    );
+                  })}
+                  {data.category && !PRODUCT_CATEGORIES.some((category) => category.label === data.category) && (
+                    <button
+                      type="button"
+                      onClick={() => update("category", "")}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-brand bg-brand-soft px-3 text-xs font-bold text-brand-ink"
+                    >
+                      {data.category} <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </Field>
             </div>
           )}
 
           {step === 3 && (
             <div className="space-y-5">
-              <h2 className="font-display text-2xl font-black text-brand-ink">Abrechnung</h2>
-              <p className="text-sm text-muted-foreground">Wähle, ob dein Produkt einmalig oder monatlich verkauft wird. Den Festpreis legst du im nächsten Schritt fest.</p>
-              <Field label="Abrechnungsart">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <ChoiceChip active={data.billingInterval === "one_time"} onClick={() => update("billingInterval", "one_time")} label="Einmaliger Kauf" />
-                  {data.kind === "digital" && <ChoiceChip active={data.billingInterval === "monthly"} onClick={() => update("billingInterval", "monthly")} label="Monatliches Abo" />}
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {data.billingInterval === "monthly"
-                    ? "Monatliches Abo: gedacht für laufende Updates, neue Drops oder dauerhaften Zugang. Käufer können jederzeit im Dashboard kündigen."
-                    : "Einmaliger Kauf ist der Standard. Der Käufer zahlt einmal und behält den Zugriff auf den Download."}
-                </p>
-                <p className="mt-3 rounded-xl bg-brand-soft/60 px-3 py-2 text-xs font-semibold text-brand-ink">
-                  So sehen es Käufer: {data.billingInterval === "monthly" ? "Monatliches Abo · Festpreis" : "Festpreis · Einmalzahlung"}.
-                </p>
-              </Field>
+              <h2 className="font-display text-2xl font-black text-brand-ink">Preismodell</h2>
+              <p className="text-sm text-muted-foreground">Wähle, ob dein Produkt einmalig oder monatlich verkauft wird. Den Preis legst du im nächsten Schritt fest.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <PlanCard
+                  active={data.billingInterval === "one_time"}
+                  onClick={() => update("billingInterval", "one_time")}
+                  title="Einmaliger Kauf"
+                  badge="Standard"
+                  desc="Der Käufer zahlt einmal und behält den Zugriff auf den Download."
+                />
+                {data.kind === "digital" && (
+                  <PlanCard
+                    active={data.billingInterval === "monthly"}
+                    onClick={() => update("billingInterval", "monthly")}
+                    title="Monatliches Abo"
+                    desc="Nur für laufende Updates, neue Drops oder Mitgliedschaften. Käufer können jederzeit im Dashboard kündigen."
+                  />
+                )}
+              </div>
+              <p className="rounded-xl bg-brand-soft/60 px-3 py-2 text-xs font-semibold text-brand-ink">
+                So sehen es Käufer: {data.billingInterval === "monthly" ? "Monatliches Abo · Festpreis" : "Festpreis · Einmalzahlung"}.
+              </p>
             </div>
           )}
 
           {step === 4 && (
             <div className="space-y-5">
-              <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Datei</h2>
+              <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Konditionen</h2>
+              <p className="text-sm font-semibold text-brand-ink">4.1 Preis</p>
               <Field
                 label={data.billingInterval === "monthly" ? "Preis pro Monat in €" : "Preis in €"}
                 hint={data.billingInterval === "monthly" ? "Mindestens 1,00 € pro Monat" : "0,00 € für ein Freebie oder mindestens 1,00 € für Bezahlartikel"}
@@ -614,10 +598,11 @@ function NewListingPage() {
                 });
                 return (
                   <div className="space-y-2 rounded-2xl border border-border bg-card p-4 text-sm text-brand-ink">
-                    <p>
-                      CreaHQ-Gebühr ({rate} % + {isPro ? "0,30" : "0,40"} €): <b>{(platformFee / 100).toFixed(2)} €</b>
-                      <br />
-                      Dein Auszahlungsanteil: <b className="text-brand">{(sellerPayout / 100).toFixed(2)} €</b>
+                    <p className="font-semibold">
+                      CreaHQ-Gebühr: <b>{(platformFee / 100).toFixed(2)} €</b> · Dein geschätzter Netto-Anteil: <b className="text-brand">{(sellerPayout / 100).toFixed(2)} €</b>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Berechnet mit {rate} % + {isPro ? "0,30" : "0,40"} €.
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Deine {sellerStatus.salesThisMonth} bezahlten Verkäufe in diesem Monat sind in der Staffel berücksichtigt. Der angezeigte Auszahlungsbetrag wird erst nach Abschluss der 10-Tage-Treuhandfrist und Auszahlung verfügbar.
@@ -628,25 +613,54 @@ function NewListingPage() {
 
               <div className="space-y-4 rounded-2xl border border-border bg-surface/60 p-4">
                 <div>
-                  <h3 className="font-display text-lg font-black text-brand-ink">Lizenzen &amp; Zusatzoptionen</h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground">Optional: gewerbliche Lizenz, Lizenzschlüssel und eine Empfehlung für den Warenkorb.</p>
+                  <h3 className="font-display text-lg font-black text-brand-ink">4.2 Gewerbliche Lizenz (optional)</h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Entscheide, ob Käufer dein Produkt auch kommerziell nutzen dürfen.</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => update("hasCommercialLicense", false)}
+                    aria-pressed={!data.hasCommercialLicense}
+                    className={`rounded-2xl border-2 p-4 text-left transition-colors ${!data.hasCommercialLicense ? "border-brand bg-brand-soft/60" : "border-border bg-card hover:border-brand/50"}`}
+                  >
+                    <span className="flex items-start gap-2 text-sm font-bold text-brand-ink">
+                      <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${!data.hasCommercialLicense ? "border-brand bg-brand text-primary-foreground" : "border-border"}`}>
+                        {!data.hasCommercialLicense && <Check className="h-3 w-3" />}
+                      </span>
+                      Nein, nur Standard-Lizenz (Empfohlen)
+                    </span>
+                    <span className="mt-1 block text-xs text-muted-foreground">Reicht für 95 % aller Käufer. Kein zusätzlicher Aufwand für dich.</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => update("hasCommercialLicense", true)}
+                    aria-pressed={data.hasCommercialLicense}
+                    className={`rounded-2xl border-2 p-4 text-left transition-colors ${data.hasCommercialLicense ? "border-brand bg-brand-soft/60" : "border-border bg-card hover:border-brand/50"}`}
+                  >
+                    <span className="flex items-start gap-2 text-sm font-bold text-brand-ink">
+                      <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${data.hasCommercialLicense ? "border-brand bg-brand text-primary-foreground" : "border-border"}`}>
+                        {data.hasCommercialLicense && <Check className="h-3 w-3" />}
+                      </span>
+                      Ja, gewerbliche Lizenz für Firmen anbieten
+                    </span>
+                    <span className="mt-1 block text-xs text-muted-foreground">Firmen zahlen einen fairen Aufpreis für die kommerzielle Nutzung.</span>
+                  </button>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-3 text-xs leading-relaxed text-muted-foreground">
+                  <p className="font-bold text-brand-ink">Wann wird was gebraucht?</p>
+                  <ul className="mt-1.5 list-disc space-y-1.5 pl-4">
+                    <li>
+                      <strong className="text-brand-ink">Standard (Privat):</strong> Für Hobby, Lernen oder den privaten Bildschirm. Weiterverkauf und kommerzielle Nutzung sind untersagt. Reicht für 95 % aller Käufer!
+                    </li>
+                    <li>
+                      <strong className="text-brand-ink">Gewerblich (Umsatzhebel):</strong> Wenn der Käufer dein Werk für bezahlte Kundenaufträge, YouTube-Monetarisierung, Werbung, Firmen-Präsentationen oder Printmedien nutzen will. Firmen zahlen dafür gerne einen fairen Aufpreis (z. B. +15 € bis +50 €).
+                    </li>
+                  </ul>
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-border bg-card p-3">
-                  <label className="flex items-start gap-3 text-sm text-brand-ink">
-                    <input
-                      type="checkbox"
-                      checked={data.hasCommercialLicense}
-                      onChange={(e) => update("hasCommercialLicense", e.target.checked)}
-                      className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand,#7c3aed)]"
-                    />
-                    <span>
-                      <span className="block font-bold">Gewerbliche / Kommerzielle Lizenz anbieten</span>
-                      <span className="block text-xs text-muted-foreground">Käufer wählen zwischen privater Nutzung und gewerblicher Nutzung (z. B. für Kundenprojekte).</span>
-                    </span>
-                  </label>
-                  {data.hasCommercialLicense && (
-                    <Field label="Aufpreis in €" hint="Käufer zahlen Basispreis + Aufpreis. Beispiel: 9,00 € Basis + 15,00 € Aufpreis = 24,00 €." error={errors.commercialSurcharge}>
+                {data.hasCommercialLicense && (
+                  <div className="space-y-3 rounded-xl border border-border bg-card p-3">
+                    <Field label="4.3 Lizenz-Aufpreis in €" hint="Käufer zahlen Basispreis + Aufpreis. Beispiel: 9,00 € Basis + 15,00 € Aufpreis = 24,00 €." error={errors.commercialSurcharge}>
                       <input
                         type="number"
                         inputMode="decimal"
@@ -657,28 +671,7 @@ function NewListingPage() {
                         className={inputCls(!!errors.commercialSurcharge)}
                       />
                     </Field>
-                  )}
-                </div>
-
-                <div className="space-y-3 rounded-xl border border-border bg-card p-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-brand-ink">Lizenztexte (optional)</h3>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Beschreibe kurz, was Käufer mit dem Produkt tun dürfen. Der Text erscheint auf der Produktseite und im Lizenzbereich.
-                    </p>
-                  </div>
-                  <Field label="Standard-Lizenz (private Nutzung)" hint="Maximal 600 Zeichen.">
-                    <textarea
-                      value={data.licenseStandardText}
-                      onChange={(e) => update("licenseStandardText", e.target.value)}
-                      maxLength={600}
-                      rows={3}
-                      placeholder="z. B. Für private Projekte, eigene Nutzung und nicht-kommerzielle Veröffentlichungen."
-                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
-                    />
-                  </Field>
-                  {data.hasCommercialLicense && (
-                    <Field label="Gewerbliche Lizenz" hint="Maximal 600 Zeichen.">
+                    <Field label="Gewerbliche Lizenz" hint="Maximal 600 Zeichen. Beschreibe, was Firmen mit dem Produkt tun dürfen.">
                       <textarea
                         value={data.licenseCommercialText}
                         onChange={(e) => update("licenseCommercialText", e.target.value)}
@@ -688,8 +681,19 @@ function NewListingPage() {
                         className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
                       />
                     </Field>
-                  )}
-                </div>
+                  </div>
+                )}
+
+                <Field label="Standard-Lizenz (optional)" hint="Maximal 600 Zeichen. Der Text erscheint auf der Produktseite und im Lizenzbereich.">
+                  <textarea
+                    value={data.licenseStandardText}
+                    onChange={(e) => update("licenseStandardText", e.target.value)}
+                    maxLength={600}
+                    rows={3}
+                    placeholder="z. B. Für private Projekte, eigene Nutzung und nicht-kommerzielle Veröffentlichungen."
+                    className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
+                  />
+                </Field>
 
                 <div className="rounded-xl border border-border bg-card p-3">
                   <label className="flex items-start gap-3 text-sm text-brand-ink">
@@ -700,34 +704,17 @@ function NewListingPage() {
                       className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand,#7c3aed)]"
                     />
                     <span>
-                      <span className="flex items-center gap-1.5 font-bold"><KeyRound className="h-4 w-4 text-brand" /> Eindeutigen Lizenzschlüssel beim Kauf generieren</span>
-                      <span className="block text-xs text-muted-foreground">Für Software, Vorlagen &amp; Addons. Format: CREA-XXXX-XXXX-XXXX. Käufer finden den Schlüssel im Dashboard neben dem Download.</span>
+                      <span className="flex items-center gap-1.5 font-bold"><KeyRound className="h-4 w-4 text-brand" /> 4.4 Lizenzschlüssel generieren</span>
+                      <span className="block text-xs text-muted-foreground">Nur aktivieren, wenn du Software, Skripte oder Plugins (z. B. für Blender oder WordPress) anbietest, die beim Start einen Lizenzschlüssel abfragen. Für ZIP-Dateien, Bilder, PDFs oder Audio einfach deaktiviert lassen.</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">Format: CREA-XXXX-XXXX-XXXX. Käufer finden den Schlüssel im Dashboard neben dem Download.</span>
                     </span>
                   </label>
                 </div>
-
-                <Field label="Zusatz-Empfehlung verknüpfen" hint="Erscheint im Warenkorb als „Häufig dazu gekauft“ – nur für deine eigenen aktiven Produkte.">
-                  <select
-                    value={data.orderBumpListingId}
-                    onChange={(e) => update("orderBumpListingId", e.target.value)}
-                    disabled={bumpOptionsLoading}
-                    className={inputCls(false)}
-                  >
-                    <option value="">{bumpOptionsLoading ? "Eigene Produkte laden …" : "Keine Zusatz-Empfehlung"}</option>
-                    {data.orderBumpListingId && !bumpOptions.some((option) => option.id === data.orderBumpListingId) && (
-                      <option value={data.orderBumpListingId}>Aktuelle Empfehlung (nicht mehr aktiv)</option>
-                    )}
-                    {bumpOptions.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.title} · {(option.price_cents / 100).toFixed(2)} €
-                      </option>
-                    ))}
-                  </select>
-                </Field>
               </div>
 
               {data.kind === "digital" ? (
                 <div className="grid gap-3">
+                  <p className="text-sm font-semibold text-brand-ink">4.5 Dateien &amp; Order-Bump</p>
                   <p className="rounded-2xl bg-brand-soft/60 p-4 text-sm text-brand-ink">
                     Digitale Produkte brauchen keinen Versand — Käufer laden die Datei direkt nach dem Kauf herunter.
                   </p>
@@ -770,6 +757,24 @@ function NewListingPage() {
                       Gesamt: {(totalDownloadBytes / (1024 * 1024)).toFixed(1)} MB / {productFileLimitLabel}
                       {totalDownloadError ? ` – Limit überschritten. ${totalDownloadError}` : " (alle Dateien zusammen)"}
                     </p>
+                  </Field>
+                  <Field label="Order-Bump (optional) – Empfohlenes Zusatzprodukt an der Kasse" hint="Erscheint im Warenkorb als „Häufig dazu gekauft“ – nur für deine eigenen aktiven Produkte.">
+                    <select
+                      value={data.orderBumpListingId}
+                      onChange={(e) => update("orderBumpListingId", e.target.value)}
+                      disabled={bumpOptionsLoading}
+                      className={inputCls(false)}
+                    >
+                      <option value="">{bumpOptionsLoading ? "Eigene Produkte laden …" : "Keine Zusatz-Empfehlung"}</option>
+                      {data.orderBumpListingId && !bumpOptions.some((option) => option.id === data.orderBumpListingId) && (
+                        <option value={data.orderBumpListingId}>Aktuelle Empfehlung (nicht mehr aktiv)</option>
+                      )}
+                      {bumpOptions.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.title} · {(option.price_cents / 100).toFixed(2)} €
+                        </option>
+                      ))}
+                    </select>
                   </Field>
                 </div>
               ) : (
@@ -820,8 +825,8 @@ function NewListingPage() {
           {step === 5 && (
             <div className="space-y-6">
               <div>
-                <h2 className="font-display text-2xl font-black text-brand-ink">Fotos</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Erstes Bild ist das Titelbild. Maximal 8 Bilder insgesamt.</p>
+                <h2 className="font-display text-2xl font-black text-brand-ink">Bilder &amp; Veröffentlichung</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Cover-Bilder: 1 bis 8 Bilder. Das erste Bild ist das Titelbild.</p>
                 {existingImages.length > 0 && (
                   <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {existingImages.map((url, i) => (
@@ -886,6 +891,51 @@ function NewListingPage() {
                 </ul>
               </div>
 
+              {imprintSaved && !editingImprint ? (
+                <div className="flex min-h-10 flex-wrap items-center gap-2 rounded-3xl border border-border bg-surface px-5 py-3 text-sm text-muted-foreground">
+                  <Check className="h-4 w-4 text-emerald-600" />
+                  <span>Shop-Impressum hinterlegt</span>
+                  <button type="button" onClick={() => setEditingImprint(true)} className="font-semibold text-brand underline underline-offset-2">Bearbeiten</button>
+                </div>
+              ) : (
+                <div className="rounded-3xl border border-amber-300/80 bg-amber-50/80 p-5 text-amber-950">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="shop-imprint" className="block text-sm font-bold">
+                      Rechtliche Angaben des Shops (Impressum gem. § 5 DDG)
+                    </label>
+                    {!shopImprint.trim() && (
+                      <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                        Pflichtfeld
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-amber-900/80">
+                    Als gewerblicher Verkäufer bist du verpflichtet, Name, ladungsfähige Anschrift und E-Mail-Adresse anzugeben.
+                  </p>
+                  <textarea
+                    id="shop-imprint"
+                    value={shopImprint}
+                    onChange={(event) => {
+                      setShopImprint(event.target.value);
+                      setImprintSaved(false);
+                    }}
+                    maxLength={2000}
+                    rows={5}
+                    placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
+                    className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                  />
+                  <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
+                  <button
+                    type="button"
+                    onClick={() => void saveShopImprint()}
+                    disabled={savingImprint || !shopImprint.trim()}
+                    className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
+                  </button>
+                </div>
+              )}
+
               {sellerStatus && !sellerStatus.emailConfirmed && (
                 <div className="rounded-3xl border-2 border-amber-400/60 bg-amber-50/60 p-5 text-sm dark:bg-amber-500/10">
                   <p className="font-display text-lg font-black text-brand-ink">E-Mail bestätigen</p>
@@ -940,7 +990,7 @@ function NewListingPage() {
               </button>
             ) : (
               <button type="button" disabled={saving || !data.acceptedRules || !shopImprint.trim() || listingLimitReached || (!editId && !!sellerStatus && sellerStatus.todayCount >= sellerStatus.dailyLimit)} onClick={submit} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60">
-                <Check className="h-4 w-4" /> {saving ? "Speichere …" : editId ? "Änderungen speichern" : "Veröffentlichen"}
+                <Check className="h-4 w-4" /> {saving ? "Speichere …" : editId ? "Änderungen speichern" : "Produkt jetzt veröffentlichen"}
               </button>
             )}
           </div>
@@ -1106,6 +1156,26 @@ function ChoiceChip({ active, onClick, label }: { active: boolean; onClick: () =
       className={`rounded-2xl border-2 px-4 py-3 text-sm font-bold transition-colors ${active ? "border-brand bg-brand text-primary-foreground" : "border-border bg-surface text-brand-ink hover:border-brand/50"}`}
     >
       {label}
+    </button>
+  );
+}
+
+function PlanCard({ active, onClick, title, badge, desc }: { active: boolean; onClick: () => void; title: string; badge?: string; desc: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-2xl border-2 p-4 text-left transition-all ${active ? "border-brand bg-brand-soft/60 shadow-sm" : "border-border bg-surface hover:border-brand/50"}`}
+    >
+      <span className="flex flex-wrap items-center gap-2 text-sm font-bold text-brand-ink">
+        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border ${active ? "border-brand bg-brand text-primary-foreground" : "border-border"}`}>
+          {active && <Check className="h-3 w-3" />}
+        </span>
+        {title}
+        {badge && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand">{badge}</span>}
+      </span>
+      <span className="mt-1 block text-xs text-muted-foreground">{desc}</span>
     </button>
   );
 }

@@ -379,9 +379,7 @@ function ListingView({
           className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 lg:col-span-2 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"
         >
           <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-          <p>
-            <strong>Admin-Vorschau:</strong> Dieses Produkt ist aktuell {previewStateLabel(l.preview_state)} und für normale Besucher nicht sichtbar.
-          </p>
+          <p>{previewNotice(l)}</p>
         </div>
       )}
       <span className="paint-splash -right-24 top-16 rotate-[20deg] bg-paint-sun/15" aria-hidden="true" />
@@ -613,11 +611,19 @@ function parseTipInputToCents(value: string): number | null {
   return Number.isSafeInteger(cents) ? cents : null;
 }
 
-function previewStateLabel(state: ListingDetail["preview_state"]): string {
-  if (state === "gesperrt") return "Gesperrt";
-  if (state === "in_pruefung") return "In Prüfung";
-  if (state === "pausiert") return "Pausiert";
-  return "nicht öffentlich";
+function previewNotice(l: ListingDetail): string {
+  if (l.preview_state === "gesperrt" || l.moderation_status === "rejected" || l.status === "suspended") {
+    return "Admin-Vorschau: Dieses Produkt wurde vom Admin gesperrt.";
+  }
+  if (l.preview_state === "in_pruefung" || l.moderation_status === "pending") {
+    return "Admin-Vorschau: Dieses Produkt wird noch geprüft und ist für normale Besucher nicht sichtbar.";
+  }
+  if (l.status === "paused" || l.status === "draft") {
+    return l.moderation_note === "admin_paused"
+      ? "Admin-Vorschau: Dieses Produkt wurde vom Admin pausiert."
+      : "Admin-Vorschau: Dieses Produkt wurde vom Verkäufer pausiert.";
+  }
+  return "Admin-Vorschau: Dieses Produkt ist nicht öffentlich sichtbar.";
 }
 
 function Detail({
