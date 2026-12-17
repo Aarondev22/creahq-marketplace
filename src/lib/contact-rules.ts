@@ -1,3 +1,11 @@
+export type ContactStatus = "new" | "chat" | "closed";
+
+/** Status eines Kontakt-Anliegens; fällt auf "new" zurück, wenn die Spalte fehlt. */
+export function normalizeContactStatus(status: unknown, handled: boolean): ContactStatus {
+  if (status === "new" || status === "chat" || status === "closed") return status;
+  return handled ? "closed" : "new";
+}
+
 export type ContactInput = {
   name?: unknown;
   email?: unknown;

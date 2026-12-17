@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { sendMessage, startSupportConversation } from "@/lib/chat.functions";
 import { submitContactMessage } from "@/lib/contact.functions";
+import { runContactAiReply } from "@/lib/ai.functions";
 
 const SUPPORT_EMAIL = "supportcreahq@gmail.com";
 
@@ -101,12 +102,19 @@ function ContactPage() {
       saved = true;
       const savedConversationId = result.conversationId;
       if (savedConversationId) {
+        let chatMessageSent = false;
         try {
           await sendMessage(savedConversationId, payload.message);
+          chatMessageSent = true;
         } catch (error) {
           chatMessageFailed = true;
           console.warn("Contact message was saved, but its support chat message could not be sent.", error);
           toast.warning("Deine Nachricht ist angekommen. Du kannst im Support-Chat nachsehen.");
+        }
+        if (chatMessageSent && result.messageId) {
+          void runContactAiReply({ data: { contactMessageId: result.messageId } }).catch((error) =>
+            console.warn("AI contact reply skipped.", error),
+          );
         }
         setSent(true);
         await navigate({ to: "/nachrichten", search: { c: savedConversationId, offer: undefined } });

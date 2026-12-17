@@ -21,6 +21,7 @@ import { Route as HilfeRouteImport } from './routes/hilfe'
 import { Route as ImpressumRouteImport } from './routes/impressum'
 import { Route as KategorienRouteImport } from './routes/kategorien'
 import { Route as KontaktRouteImport } from './routes/kontakt'
+import { Route as PatchNotesRouteImport } from './routes/patch-notes'
 import { Route as ProRouteImport } from './routes/pro'
 import { Route as RedeemRouteImport } from './routes/redeem'
 import { Route as RegelnRouteImport } from './routes/regeln'
@@ -98,6 +99,11 @@ const KategorienRoute = KategorienRouteImport.update({
 const KontaktRoute = KontaktRouteImport.update({
   id: '/kontakt',
   path: '/kontakt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PatchNotesRoute = PatchNotesRouteImport.update({
+  id: '/patch-notes',
+  path: '/patch-notes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProRoute = ProRouteImport.update({
@@ -211,6 +217,7 @@ export interface FileRoutesByFullPath {
   '/impressum': typeof ImpressumRoute
   '/kategorien': typeof KategorienRoute
   '/kontakt': typeof KontaktRoute
+  '/patch-notes': typeof PatchNotesRoute
   '/pro': typeof ProRoute
   '/redeem': typeof RedeemRoute
   '/regeln': typeof RegelnRoute
@@ -243,6 +250,7 @@ export interface FileRoutesByTo {
   '/impressum': typeof ImpressumRoute
   '/kategorien': typeof KategorienRoute
   '/kontakt': typeof KontaktRoute
+  '/patch-notes': typeof PatchNotesRoute
   '/pro': typeof ProRoute
   '/redeem': typeof RedeemRoute
   '/regeln': typeof RegelnRoute
@@ -277,6 +285,7 @@ export interface FileRoutesById {
   '/impressum': typeof ImpressumRoute
   '/kategorien': typeof KategorienRoute
   '/kontakt': typeof KontaktRoute
+  '/patch-notes': typeof PatchNotesRoute
   '/pro': typeof ProRoute
   '/redeem': typeof RedeemRoute
   '/regeln': typeof RegelnRoute
@@ -311,6 +320,7 @@ export interface FileRouteTypes {
     | '/impressum'
     | '/kategorien'
     | '/kontakt'
+    | '/patch-notes'
     | '/pro'
     | '/redeem'
     | '/regeln'
@@ -343,6 +353,7 @@ export interface FileRouteTypes {
     | '/impressum'
     | '/kategorien'
     | '/kontakt'
+    | '/patch-notes'
     | '/pro'
     | '/redeem'
     | '/regeln'
@@ -376,6 +387,7 @@ export interface FileRouteTypes {
     | '/impressum'
     | '/kategorien'
     | '/kontakt'
+    | '/patch-notes'
     | '/pro'
     | '/redeem'
     | '/regeln'
@@ -410,6 +422,7 @@ export interface RootRouteChildren {
   ImpressumRoute: typeof ImpressumRoute
   KategorienRoute: typeof KategorienRoute
   KontaktRoute: typeof KontaktRoute
+  PatchNotesRoute: typeof PatchNotesRoute
   ProRoute: typeof ProRoute
   RedeemRoute: typeof RedeemRoute
   RegelnRoute: typeof RegelnRoute
@@ -510,6 +523,13 @@ declare module '@tanstack/react-router' {
       path: '/kontakt'
       fullPath: '/kontakt'
       preLoaderRoute: typeof KontaktRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/patch-notes': {
+      id: '/patch-notes'
+      path: '/patch-notes'
+      fullPath: '/patch-notes'
+      preLoaderRoute: typeof PatchNotesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pro': {
@@ -680,6 +700,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImpressumRoute: ImpressumRoute,
   KategorienRoute: KategorienRoute,
   KontaktRoute: KontaktRoute,
+  PatchNotesRoute: PatchNotesRoute,
   ProRoute: ProRoute,
   RedeemRoute: RedeemRoute,
   RegelnRoute: RegelnRoute,

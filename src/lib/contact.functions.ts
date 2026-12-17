@@ -1,10 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   contactRateLimitSubject,
+  normalizeContactStatus,
   validateContactInput,
+  type ContactStatus,
   type ContactInput,
 } from "@/lib/contact-rules";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isMissingContactColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
@@ -78,14 +83,103 @@ export const submitContactMessage = createServerFn({ method: "POST" })
       message: validation.value.message,
     };
     const extra = { sender_id: senderId, conversation_id: conversationId };
-    let insertError = (await supabaseAdmin.from("contact_messages").insert({ ...payload, ...extra })).error;
+    const first = await supabaseAdmin
+      .from("contact_messages")
+      .insert({ ...payload, ...extra })
+      .select("id")
+      .single();
+    let inserted = first.data as { id: string } | null;
+    let insertError = first.error;
     if (insertError && isMissingContactColumn(insertError)) {
-      insertError = (await supabaseAdmin.from("contact_messages").insert(payload)).error;
+      const second = await supabaseAdmin.from("contact_messages").insert(payload).select("id").single();
+      inserted = second.data as { id: string } | null;
+      insertError = second.error;
     }
-    if (insertError) {
+    if (insertError || !inserted) {
       console.error("[contact] unable to save message", insertError);
       throw new Error("Deine Nachricht konnte nicht gespeichert werden. Bitte versuche es per E-Mail.");
     }
 
-    return { ok: true, conversationId };
+    return { ok: true, conversationId, messageId: inserted.id };
+  });
+
+/** Für Kunden: prüfen, ob der aktuelle Chat zu einem Kontakt-Anliegen gehört. */
+export const getSupportResolution = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { conversationId: string }) => {
+    const conversationId = String(d?.conversationId ?? "");
+    if (!UUID_RE.test(conversationId)) throw new Error("Ungültiger Chat.");
+    return { conversationId };
+  })
+  .handler(async ({ data, context }): Promise<{ contactMessageId: string; status: ContactStatus } | null> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row, error } = await supabaseAdmin
+      .from("contact_messages")
+      .select("id,handled,status")
+      .eq("conversation_id", data.conversationId)
+      .eq("sender_id", context.userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) {
+      console.warn("[contact] resolution lookup failed", error.message);
+      return null;
+    }
+    if (!row) return null;
+    return { contactMessageId: row.id, status: normalizeContactStatus(row.status, row.handled) };
+  });
+
+/** Für Kunden: „Problem gelöst“ oder „Noch nicht gelöst“ setzen. */
+export const setSupportResolution = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { conversationId: string; solved: boolean }) => {
+    const conversationId = String(d?.conversationId ?? "");
+    if (!UUID_RE.test(conversationId)) throw new Error("Ungültiger Chat.");
+    return { conversationId, solved: d?.solved === true };
+  })
+  .handler(async ({ data, context }): Promise<{ status: ContactStatus }> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row, error } = await supabaseAdmin
+      .from("contact_messages")
+      .select("id")
+      .eq("conversation_id", data.conversationId)
+      .eq("sender_id", context.userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !row) throw new Error("Kein Support-Anliegen gefunden.");
+
+    const nextStatus: ContactStatus = data.solved ? "closed" : "new";
+    const { error: updateError } = await supabaseAdmin
+      .from("contact_messages")
+      .update({ handled: data.solved, status: nextStatus })
+      .eq("id", row.id);
+    if (updateError) throw new Error("Deine Antwort konnte nicht gespeichert werden.");
+
+    if (!data.solved) {
+      try {
+        const { data: roleRows } = await supabaseAdmin
+          .from("user_roles")
+          .select("user_id")
+          .in("role", ["founder", "admin"]);
+        const adminIds = [...new Set((roleRows ?? []).map((role) => role.user_id))].filter(
+          (userId) => userId !== context.userId,
+        );
+        if (adminIds.length) {
+          await supabaseAdmin.from("notifications").insert(
+            adminIds.map((userId) => ({
+              user_id: userId,
+              category: "message",
+              title: "Problem noch nicht gelöst",
+              body: "Ein Kontakt-Anliegen wurde als noch nicht gelöst gemeldet.",
+              link: `/nachrichten?c=${encodeURIComponent(data.conversationId)}`,
+            })),
+          );
+        }
+      } catch (notifyError) {
+        console.warn("[contact] admin notification failed", notifyError);
+      }
+    }
+
+    return { status: nextStatus };
   });

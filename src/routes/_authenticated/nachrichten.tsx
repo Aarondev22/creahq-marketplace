@@ -14,6 +14,8 @@ import {
   type Conversation,
   type ChatMessage,
 } from "@/lib/chat.functions";
+import { getSupportResolution, setSupportResolution } from "@/lib/contact.functions";
+import type { ContactStatus } from "@/lib/contact-rules";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/nachrichten")({
@@ -62,6 +64,8 @@ function MessagesPage() {
   const [selectedListingImage, setSelectedListingImage] = useState<string | null>(null);
   const [showTrash, setShowTrash] = useState(false);
   const [chatActionBusy, setChatActionBusy] = useState<string | null>(null);
+  const [supportResolution, setSupportResolutionState] = useState<{ contactMessageId: string; status: ContactStatus } | null>(null);
+  const [resolutionBusy, setResolutionBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   const active = useMemo(() => convs.find((x) => x.id === c) ?? null, [convs, c]);
@@ -162,6 +166,34 @@ function MessagesPage() {
       .then(setOffers)
       .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Angebote konnten nicht geladen werden."));
   }, [c]);
+
+  useEffect(() => {
+    setSupportResolutionState(null);
+    if (!c) return;
+    let cancelled = false;
+    getSupportResolution({ data: { conversationId: c } })
+      .then((result) => {
+        if (!cancelled) setSupportResolutionState(result);
+      })
+      .catch((error: unknown) => console.warn("Support-Status konnte nicht geladen werden.", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [c]);
+
+  async function answerSupportResolution(solved: boolean) {
+    if (!c || resolutionBusy) return;
+    setResolutionBusy(true);
+    try {
+      const result = await setSupportResolution({ data: { conversationId: c, solved } });
+      setSupportResolutionState((current) => (current ? { ...current, status: result.status } : current));
+      toast.success(solved ? "Danke! Als gelöst markiert." : "Danke, das Team meldet sich persönlich.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Antwort konnte nicht gespeichert werden.");
+    } finally {
+      setResolutionBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!c || !myId || convsLoading || !active?.has_unread) return;
@@ -513,6 +545,35 @@ function MessagesPage() {
                 })
               )}
             </div>
+
+            {supportResolution && supportResolution.status !== "closed" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-brand-soft/30 px-3 py-2.5 xl:px-4">
+                <p className="text-xs font-bold text-brand-ink sm:text-sm">Ist dein Problem gelöst?</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={resolutionBusy}
+                    onClick={() => void answerSupportResolution(true)}
+                    className="min-h-9 rounded-full bg-brand px-3 text-xs font-bold text-primary-foreground disabled:opacity-50"
+                  >
+                    Problem gelöst
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resolutionBusy}
+                    onClick={() => void answerSupportResolution(false)}
+                    className="min-h-9 rounded-full border border-border bg-card px-3 text-xs font-bold text-brand-ink disabled:opacity-50"
+                  >
+                    Noch nicht gelöst
+                  </button>
+                </div>
+              </div>
+            )}
+            {supportResolution?.status === "closed" && (
+              <p className="border-t border-border px-4 py-2 text-xs font-semibold text-emerald-700">
+                Problem als gelöst markiert.
+              </p>
+            )}
 
             {offerOpen && active?.listing_id && (
               <form onSubmit={submitOffer} className="space-y-2 border-t border-border bg-brand-soft/30 p-3">

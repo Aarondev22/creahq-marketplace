@@ -55,6 +55,7 @@ export type Database = {
           message: string
           name: string
           sender_id: string | null
+          status: string
         }
         ComputedFields: never
         Insert: {
@@ -66,6 +67,7 @@ export type Database = {
           message: string
           name: string
           sender_id?: string | null
+          status?: string
         }
         Update: {
           conversation_id?: string | null
@@ -76,6 +78,7 @@ export type Database = {
           message?: string
           name?: string
           sender_id?: string | null
+          status?: string
         }
         Relationships: []
       }
