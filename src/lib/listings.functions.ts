@@ -7,6 +7,7 @@ import { shippingTotalCents } from "@/lib/shipping";
 import { mixSpotlight } from "@/lib/spotlight";
 import { getProductCategory } from "@/lib/categories";
 import { paginateListings } from "@/lib/listing-pagination";
+import { buildFileBadge } from "@/lib/file-badge";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -92,6 +93,7 @@ export type ListingCard = {
   billing_interval?: "one_time" | "monthly";
   spotlight?: boolean;
   download_count?: number;
+  file_badge?: string | null;
 };
 
 const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at,price_model,billing_interval";
@@ -163,9 +165,35 @@ async function attachDownloadCounts(listings: ListingCard[]): Promise<ListingCar
     console.warn("Download counts unavailable.", error);
     return listings;
   }
+  const badges = new Map<string, string | null>();
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const grouped = new Map<string, { name: string; size: number | null }[]>();
+    for (let index = 0; index < ids.length; index += 200) {
+      const batch = ids.slice(index, index + 200);
+      const { data, error } = await supabaseAdmin
+        .from("listing_files")
+        .select("listing_id,file_name,size_bytes")
+        .in("listing_id", batch);
+      if (error) {
+        console.warn("Listing file badges unavailable.", error);
+        break;
+      }
+      for (const row of data ?? []) {
+        const files = grouped.get(row.listing_id) ?? [];
+        files.push({ name: row.file_name, size: row.size_bytes ?? null });
+        grouped.set(row.listing_id, files);
+      }
+    }
+    for (const [listingId, files] of grouped) badges.set(listingId, buildFileBadge(files));
+  } catch (error) {
+    console.warn("Listing file badges unavailable.", error);
+  }
+
   return listings.map((listing) => ({
     ...listing,
     download_count: counts.get(listing.id) ?? 0,
+    file_badge: badges.get(listing.id) ?? listing.file_badge ?? null,
   }));
 }
 
