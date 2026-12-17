@@ -31,8 +31,6 @@ import {
   DEFAULT_HERO_SLIDES,
   HERO_SLIDE_LIMITS,
   HERO_SLIDE_TYPES,
-  PRODUCT_SLIDE_TYPES,
-  SHOP_SLIDE_TYPES,
   type HeroSlide,
 } from "@/lib/hero-slides";
 import { HeroSlideDialog } from "@/components/landing/HeroSlideDialog";
@@ -522,13 +520,43 @@ function SlideForm({
   const set = <K extends keyof HeroSlide>(key: K, v: HeroSlide[K]) => onChange({ ...value, [key]: v });
   const isVideo = value.type === "video";
   const isPatchNote = value.type === "patch_note";
-  const showProductPicker = PRODUCT_SLIDE_TYPES.includes(value.type);
-  const showShopPicker = SHOP_SLIDE_TYPES.includes(value.type);
   const selectedProductId = /^\/listing\/([0-9a-f-]{36})/i.exec(value.href)?.[1] ?? "";
   const selectedShopHandle = /^\/shop\/([^/?#]+)/i.exec(value.href)?.[1]?.toLowerCase() ?? "";
   const selectedImageProductId =
     pickers?.products.find((product) => product.cover_url && product.cover_url === value.imageUrl)?.id ?? "";
   const [patchImageSource, setPatchImageSource] = useState<"creahq" | "url">("creahq");
+  const [mediaSource, setMediaSource] = useState<"creahq" | "url">("creahq");
+  const [mediaQuery, setMediaQuery] = useState("");
+
+  const mediaItems = useMemo(() => {
+    const needle = mediaQuery.trim().toLowerCase();
+    const matches = (text: string | null | undefined) => !needle || (text ?? "").toLowerCase().includes(needle);
+    const products = !isPatchNote
+      ? (pickers?.products ?? [])
+          .filter((p) => Boolean(p.cover_url) && (matches(p.title) || matches(p.seller_handle)))
+          .map((p) => ({
+            key: `product-${p.id}`,
+            kind: "product" as const,
+            id: p.id,
+            image: p.cover_url as string,
+            title: p.title,
+            handle: p.seller_handle,
+          }))
+      : [];
+    const shops = !isPatchNote
+      ? (pickers?.shops ?? [])
+          .filter((s) => Boolean(s.handle) && Boolean(s.image_url) && (matches(s.display_name) || matches(s.handle)))
+          .map((s) => ({
+            key: `shop-${s.id}`,
+            kind: "shop" as const,
+            id: s.handle as string,
+            image: s.image_url as string,
+            title: s.display_name || `@${s.handle}`,
+            handle: s.handle,
+          }))
+      : [];
+    return [...products, ...shops];
+  }, [mediaQuery, pickers, isPatchNote]);
 
   function changeType(next: HeroSlide["type"]) {
     const patchNext = next === "patch_note";
@@ -602,40 +630,139 @@ function SlideForm({
         </Field>
       </div>
 
-      {showProductPicker && (
-        <div className="flex flex-col gap-1">
+      {!isPatchNote && (
+        <div className="flex flex-col gap-1.5 rounded-xl border border-border p-2.5">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Produkt auswählen (füllt Titel, Bild & Link automatisch)
+            {isVideo ? "Vorschaubild / Video" : "Bild (Cover)"}
           </span>
-          {pickersLoading ? (
-            <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">Produkte laden …</p>
+          <div className="grid grid-cols-2 gap-1 rounded-full border border-border p-1">
+            {([
+              ["creahq", "Aus CreaHQ wählen"],
+              ["url", "Eigene URL (https://)"],
+            ] as ["creahq" | "url", string][]).map(([source, label]) => (
+              <button
+                key={source}
+                type="button"
+                onClick={() => setMediaSource(source)}
+                aria-pressed={mediaSource === source}
+                className={`min-h-9 rounded-full px-3 text-xs font-bold transition ${
+                  mediaSource === source
+                    ? "bg-brand text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {mediaSource === "creahq" ? (
+            <div className="flex flex-col gap-1.5">
+              <div className="relative">
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <input
+                  value={mediaQuery}
+                  onChange={(e) => setMediaQuery(e.target.value)}
+                  placeholder="Nach Produkt- oder Shop-Namen suchen ..."
+                  aria-label="Nach Produkt- oder Shop-Namen suchen"
+                  className={`${inputCls} pl-9`}
+                />
+              </div>
+              {pickersLoading ? (
+                <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">Medien laden …</p>
+              ) : mediaItems.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">
+                  Kein Produkt und kein Shop gefunden.
+                </p>
+              ) : (
+                <ul className="grid max-h-64 grid-cols-2 gap-1.5 overflow-y-auto rounded-xl border border-border p-1.5 sm:grid-cols-3">
+                  {mediaItems.slice(0, 60).map((item) => {
+                    const isSelected =
+                      item.kind === "product"
+                        ? selectedProductId === item.id || selectedImageProductId === item.id
+                        : selectedShopHandle === item.id.toLowerCase();
+                    const pick = () => {
+                      if (item.kind === "product") pickProduct(item.id);
+                      else pickShop(item.id);
+                    };
+                    return (
+                      <li key={item.key}>
+                        <button
+                          type="button"
+                          onClick={pick}
+                          aria-pressed={isSelected}
+                          className={`flex w-full flex-col gap-1 rounded-xl p-1.5 text-left transition ${
+                            isSelected ? "bg-brand-soft ring-1 ring-brand" : "hover:bg-brand-soft/50"
+                          }`}
+                        >
+                          <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-lg bg-brand-soft">
+                            <img src={item.image} alt="" className="h-full w-full object-cover" />
+                            <span className="absolute left-1 top-1 rounded bg-slate-950/65 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-50">
+                              {item.kind === "product" ? "Produkt" : "Shop"}
+                            </span>
+                          </span>
+                          <span className="block truncate text-xs font-bold text-foreground">{item.title}</span>
+                          {item.handle && (
+                            <span className="block truncate text-[10px] text-muted-foreground">@{item.handle}</span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="text-[10px] text-muted-foreground">
+                Ein Klick übernimmt Bild, Titel, Teaser und Ziellink automatisch.
+              </p>
+            </div>
           ) : (
-            <ProductPicker
-              products={pickers?.products ?? []}
-              selectedId={selectedProductId}
-              onPick={pickProduct}
-              emptyLabel="Kein Produkt gefunden."
-            />
+            <div className="flex flex-col gap-2">
+              <Field label={isVideo ? "Vorschaubild (Poster, optional)" : "Bild-URL (https://)"}>
+                <input
+                  className={inputCls}
+                  value={value.imageUrl}
+                  placeholder="https://…/bild.jpg"
+                  onChange={(e) => set("imageUrl", e.target.value)}
+                />
+              </Field>
+              {isVideo && (
+                <Field label="Video-URL (mp4 / webm)">
+                  <input
+                    className={inputCls}
+                    value={value.videoUrl}
+                    placeholder="https://…/video.mp4 oder .webm"
+                    onChange={(e) => set("videoUrl", e.target.value)}
+                  />
+                </Field>
+              )}
+              {value.imageUrl || (isVideo && value.videoUrl) ? (
+                <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-border bg-brand-soft">
+                  {isVideo && value.videoUrl ? (
+                    <video
+                      key={value.videoUrl}
+                      src={value.videoUrl}
+                      poster={value.imageUrl || undefined}
+                      className="h-full w-full object-cover"
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                    />
+                  ) : (
+                    <img src={value.imageUrl} alt="" className="h-full w-full object-cover" />
+                  )}
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">
+                  Live-Vorschau erscheint hier, sobald eine URL eingetragen ist.
+                </p>
+              )}
+            </div>
           )}
         </div>
-      )}
-
-      {showShopPicker && (
-        <Field label="Shop auswählen (füllt Titel, Bild & Link automatisch)">
-          <select
-            className={inputCls}
-            value={selectedShopHandle}
-            disabled={pickersLoading}
-            onChange={(e) => pickShop(e.target.value)}
-          >
-            <option value="">{pickersLoading ? "Shops laden …" : "Shop wählen …"}</option>
-            {(pickers?.shops ?? []).filter((shop) => !!shop.handle).map((shop) => (
-              <option key={shop.id} value={(shop.handle ?? "").toLowerCase()}>
-                {shop.display_name || `@${shop.handle}`} · @{shop.handle}
-              </option>
-            ))}
-          </select>
-        </Field>
       )}
 
       <Field label="Titel">
@@ -693,16 +820,8 @@ function SlideForm({
             <p className="text-[10px] text-muted-foreground">Aktuelles Bild ist gesetzt und erscheint in der Vorschau.</p>
           )}
         </div>
-      ) : (
-        <Field label={isVideo ? "Vorschaubild (Poster, optional)" : "Bild-URL (Cover)"}>
-          <input className={inputCls} value={value.imageUrl} placeholder="https://… oder /hero/bild.png" onChange={(e) => set("imageUrl", e.target.value)} />
-        </Field>
-      )}
-      {isVideo && (
-        <Field label="Video-URL (mp4 / webm)">
-          <input className={inputCls} value={value.videoUrl} placeholder="https://…/video.mp4 oder /hero/video.mp4" onChange={(e) => set("videoUrl", e.target.value)} />
-        </Field>
-      )}
+      ) : null}
+
       <div className="grid gap-2.5 sm:grid-cols-2">
         <Field label="Button-Text">
           <input className={inputCls} value={value.ctaLabel} maxLength={HERO_SLIDE_LIMITS.ctaLabel} onChange={(e) => set("ctaLabel", e.target.value)} />

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Check, Search, Send, UserRound, Users, X } from "lucide-react";
+import { Check, MessageSquare, Search, Send, UserRound, Users, X } from "lucide-react";
 import {
   listAdminBroadcasts,
   searchUsers,
@@ -46,6 +46,7 @@ export function BroadcastTab() {
   const [usersLoading, setUsersLoading] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sendingTo, setSendingTo] = useState<string | null>(null);
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
 
   const [audiences, setAudiences] = useState<Audience[]>([]);
   const [customOpen, setCustomOpen] = useState(false);
@@ -210,31 +211,49 @@ export function BroadcastTab() {
             <ul className="space-y-2">
               {users.map((u) => (
                 <li key={u.id} className="rounded-2xl border border-border p-3">
-                  <p className="text-sm font-bold text-brand-ink">{u.display_name ?? "Ohne Namen"}</p>
-                  <p className="text-xs text-muted-foreground">@{u.handle ?? "—"} · {u.roles.join(", ") || "buyer"}</p>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void sendSingle(u.id);
-                    }}
-                    className="mt-2 flex gap-2"
-                  >
-                    <input
-                      value={drafts[u.id] ?? ""}
-                      onChange={(e) => setDrafts((current) => ({ ...current, [u.id]: e.target.value }))}
-                      placeholder="Nachricht schreiben …"
-                      maxLength={4000}
-                      className="min-h-11 min-w-0 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none"
-                    />
+                  <div className="flex items-start gap-3">
+                    <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-black text-brand-ink">
+                      {(u.display_name ?? u.handle ?? "?").slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-brand-ink">{u.display_name ?? "Ohne Namen"}</p>
+                      <p className="truncate text-xs text-muted-foreground">@{u.handle ?? "—"} · {u.roles.join(", ") || "buyer"}</p>
+                    </div>
                     <button
-                      type="submit"
-                      disabled={sendingTo === u.id || !drafts[u.id]?.trim()}
-                      aria-label={`Nachricht an ${u.display_name ?? u.handle ?? "Nutzer"} senden`}
-                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground disabled:opacity-50"
+                      type="button"
+                      onClick={() => setExpandedUserId((current) => (current === u.id ? null : u.id))}
+                      aria-expanded={expandedUserId === u.id}
+                      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
                     >
-                      <Send className="h-4 w-4" />
+                      <MessageSquare className="h-3.5 w-3.5" /> Nachricht senden
                     </button>
-                  </form>
+                  </div>
+                  {expandedUserId === u.id && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void sendSingle(u.id);
+                      }}
+                      className="mt-2 flex gap-2"
+                    >
+                      <input
+                        autoFocus
+                        value={drafts[u.id] ?? ""}
+                        onChange={(e) => setDrafts((current) => ({ ...current, [u.id]: e.target.value }))}
+                        placeholder="Nachricht schreiben …"
+                        maxLength={4000}
+                        className="min-h-11 min-w-0 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={sendingTo === u.id || !drafts[u.id]?.trim()}
+                        aria-label={`Nachricht an ${u.display_name ?? u.handle ?? "Nutzer"} senden`}
+                        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground disabled:opacity-50"
+                      >
+                        <Send className="h-4 w-4" />
+                      </button>
+                    </form>
+                  )}
                 </li>
               ))}
             </ul>

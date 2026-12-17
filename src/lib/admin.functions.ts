@@ -39,6 +39,7 @@ export type AdminReport = {
   evidence_url: string | null;
   status: string;
   admin_note: string | null;
+  resolved_at: string | null;
   created_at: string;
   ai_handled: boolean;
   target_handle: string | null;
@@ -434,7 +435,7 @@ export const listReports = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let query = supabaseAdmin
       .from("reports")
-      .select("id,target_type,target_id,reason,note,evidence_url,status,admin_note,created_at,ai_handled")
+      .select("id,target_type,target_id,reason,note,evidence_url,status,admin_note,resolved_at,created_at,ai_handled")
       .order("created_at", { ascending: false })
       .limit(100);
     query = input.state === "open" ? query.eq("status", "open") : query.neq("status", "open");
