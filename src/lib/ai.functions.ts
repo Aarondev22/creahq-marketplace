@@ -32,6 +32,28 @@ export const runReportAiTriage = createServerFn({ method: "POST" })
     return triageReport(data.reportId);
   });
 
+/** Absender eines Kontaktformulars kann die KI-Antwort im Support-Chat anstoßen. */
+export const runContactAiReply = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { contactMessageId: string }) => {
+    const contactMessageId = String(input?.contactMessageId ?? "");
+    if (!UUID_RE.test(contactMessageId)) throw new Error("Ungültige Nachricht.");
+    return { contactMessageId };
+  })
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: contact, error } = await supabaseAdmin
+      .from("contact_messages")
+      .select("sender_id,conversation_id")
+      .eq("id", data.contactMessageId)
+      .maybeSingle();
+    if (error || !contact || contact.sender_id !== context.userId || !contact.conversation_id) {
+      throw new Error("Keine Berechtigung.");
+    }
+    const { replyToContactMessage } = await import("@/lib/ai-autopilot.server");
+    return replyToContactMessage(data.contactMessageId);
+  });
+
 /** Admin kann die KI-Prüfung eines eskalierten Bestellfalls manuell anstoßen. */
 export const runDisputeAiTriage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

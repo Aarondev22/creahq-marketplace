@@ -40,7 +40,7 @@ export const PRODUCT_SLIDE_TYPES: HeroSlideType[] = ["product", "pro_product", "
 /** Slide-Typen, die automatisch aus einem Shop befüllt werden können. */
 export const SHOP_SLIDE_TYPES: HeroSlideType[] = ["shop"];
 
-export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 500 } as const;
+export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 2048 } as const;
 
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   {

@@ -16,6 +16,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import {
   fetchAdminPlatformSettings,
   fetchShowcasePickers,
   saveHeroSlides,
+  type ShowcasePickerProduct,
   type ShowcasePickers,
 } from "@/lib/platform-settings.functions";
 import {
@@ -519,10 +521,24 @@ function SlideForm({
 }) {
   const set = <K extends keyof HeroSlide>(key: K, v: HeroSlide[K]) => onChange({ ...value, [key]: v });
   const isVideo = value.type === "video";
+  const isPatchNote = value.type === "patch_note";
   const showProductPicker = PRODUCT_SLIDE_TYPES.includes(value.type);
   const showShopPicker = SHOP_SLIDE_TYPES.includes(value.type);
   const selectedProductId = /^\/listing\/([0-9a-f-]{36})/i.exec(value.href)?.[1] ?? "";
   const selectedShopHandle = /^\/shop\/([^/?#]+)/i.exec(value.href)?.[1]?.toLowerCase() ?? "";
+  const selectedImageProductId =
+    pickers?.products.find((product) => product.cover_url && product.cover_url === value.imageUrl)?.id ?? "";
+  const [patchImageSource, setPatchImageSource] = useState<"creahq" | "url">("creahq");
+
+  function changeType(next: HeroSlide["type"]) {
+    const patchNext = next === "patch_note";
+    onChange({
+      ...value,
+      type: next,
+      href: patchNext && (!value.href.trim() || value.href === "/browse") ? "/patch-notes" : value.href,
+      ctaLabel: patchNext && (!value.ctaLabel.trim() || value.ctaLabel === "Ansehen") ? "Update lesen" : value.ctaLabel,
+    });
+  }
 
   function pickProduct(id: string) {
     const product = pickers?.products.find((item) => item.id === id);
@@ -535,6 +551,12 @@ function SlideForm({
       href: `/listing/${product.id}`,
       badge: value.badge.trim() || (value.type === "pro_product" ? "PRO" : value.type === "new" ? "NEU" : "PRODUKT"),
     });
+  }
+
+  function pickProductImage(id: string) {
+    const product = pickers?.products.find((item) => item.id === id);
+    if (!product?.cover_url) return;
+    onChange({ ...value, imageUrl: product.cover_url });
   }
 
   function pickShop(handle: string) {
@@ -569,7 +591,7 @@ function SlideForm({
       </div>
       <div className="grid gap-2.5 sm:grid-cols-2">
         <Field label="Typ">
-          <select className={inputCls} value={value.type} onChange={(e) => set("type", e.target.value as HeroSlide["type"])}>
+          <select className={inputCls} value={value.type} onChange={(e) => changeType(e.target.value as HeroSlide["type"])}>
             {HERO_SLIDE_TYPES.map((t) => (
               <option key={t.value} value={t.value}>{t.label}</option>
             ))}
@@ -581,21 +603,21 @@ function SlideForm({
       </div>
 
       {showProductPicker && (
-        <Field label="Produkt auswählen (füllt Titel, Bild & Link automatisch)">
-          <select
-            className={inputCls}
-            value={selectedProductId}
-            disabled={pickersLoading}
-            onChange={(e) => pickProduct(e.target.value)}
-          >
-            <option value="">{pickersLoading ? "Produkte laden …" : "Produkt wählen …"}</option>
-            {(pickers?.products ?? []).map((product) => (
-              <option key={product.id} value={product.id}>
-                {product.title}{product.seller_handle ? ` · @${product.seller_handle}` : ""}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            Produkt auswählen (füllt Titel, Bild & Link automatisch)
+          </span>
+          {pickersLoading ? (
+            <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">Produkte laden …</p>
+          ) : (
+            <ProductPicker
+              products={pickers?.products ?? []}
+              selectedId={selectedProductId}
+              onPick={pickProduct}
+              emptyLabel="Kein Produkt gefunden."
+            />
+          )}
+        </div>
       )}
 
       {showShopPicker && (
@@ -622,9 +644,60 @@ function SlideForm({
       <Field label={`Teaser (${value.teaser.length}/${HERO_SLIDE_LIMITS.teaser})`}>
         <textarea className={`${inputCls} min-h-16 resize-y`} value={value.teaser} maxLength={HERO_SLIDE_LIMITS.teaser} onChange={(e) => set("teaser", e.target.value)} />
       </Field>
-      <Field label={isVideo ? "Vorschaubild (Poster, optional)" : "Bild-URL (Cover)"}>
-        <input className={inputCls} value={value.imageUrl} placeholder="https://… oder /hero/bild.png" onChange={(e) => set("imageUrl", e.target.value)} />
-      </Field>
+      {isPatchNote ? (
+        <div className="flex flex-col gap-1.5 rounded-xl border border-border p-2.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            Bild für die Patch-Note
+          </span>
+          <div className="grid grid-cols-2 gap-1 rounded-full border border-border p-1">
+            {([
+              ["creahq", "Bild von CreaHQ"],
+              ["url", "https-Link"],
+            ] as ["creahq" | "url", string][]).map(([valueKey, label]) => (
+              <button
+                key={valueKey}
+                type="button"
+                onClick={() => setPatchImageSource(valueKey)}
+                aria-pressed={patchImageSource === valueKey}
+                className={`min-h-9 rounded-full px-3 text-xs font-bold transition ${
+                  patchImageSource === valueKey
+                    ? "bg-brand text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {patchImageSource === "creahq" ? (
+            pickersLoading ? (
+              <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">Produkte laden …</p>
+            ) : (
+              <ProductPicker
+                products={pickers?.products ?? []}
+                selectedId={selectedImageProductId}
+                onPick={pickProductImage}
+                imageOnly
+                emptyLabel="Kein Produkt mit Bild gefunden."
+              />
+            )
+          ) : (
+            <input
+              className={inputCls}
+              value={value.imageUrl}
+              placeholder="https://…/patch-note.jpg"
+              onChange={(e) => set("imageUrl", e.target.value)}
+            />
+          )}
+          {value.imageUrl && (
+            <p className="text-[10px] text-muted-foreground">Aktuelles Bild ist gesetzt und erscheint in der Vorschau.</p>
+          )}
+        </div>
+      ) : (
+        <Field label={isVideo ? "Vorschaubild (Poster, optional)" : "Bild-URL (Cover)"}>
+          <input className={inputCls} value={value.imageUrl} placeholder="https://… oder /hero/bild.png" onChange={(e) => set("imageUrl", e.target.value)} />
+        </Field>
+      )}
       {isVideo && (
         <Field label="Video-URL (mp4 / webm)">
           <input className={inputCls} value={value.videoUrl} placeholder="https://…/video.mp4 oder /hero/video.mp4" onChange={(e) => set("videoUrl", e.target.value)} />
@@ -638,6 +711,11 @@ function SlideForm({
           <input className={inputCls} required value={value.href} placeholder="/browse?cat=graphics" onChange={(e) => set("href", e.target.value)} />
         </Field>
       </div>
+      {isPatchNote && (
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Patch-Notes öffnen ihre eigene Seite <code>/patch-notes</code>. Der Link ist dafür schon eingetragen. Ein anderes Ziel kannst du jederzeit eintragen.
+        </p>
+      )}
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input type="checkbox" checked={value.active} onChange={(e) => set("active", e.target.checked)} className="h-4 w-4 accent-[var(--brand)]" />
         Aktiv auf Startseite
@@ -649,6 +727,92 @@ function SlideForm({
         „Übernehmen“ aktualisiert den Entwurf und die Vorschau. Erst „Änderungen veröffentlichen“ macht alle Slides auf der Startseite live.
       </p>
     </form>
+  );
+}
+
+function ProductPicker({
+  products,
+  selectedId,
+  onPick,
+  emptyLabel,
+  imageOnly = false,
+}: {
+  products: ShowcasePickerProduct[];
+  selectedId: string;
+  onPick: (id: string) => void;
+  emptyLabel: string;
+  imageOnly?: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const available = useMemo(
+    () => (imageOnly ? products.filter((product) => Boolean(product.cover_url)) : products),
+    [products, imageOnly],
+  );
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return available;
+    return available.filter(
+      (product) =>
+        product.title.toLowerCase().includes(needle) ||
+        (product.seller_handle ?? "").toLowerCase().includes(needle),
+    );
+  }, [available, query]);
+  const shown = filtered.slice(0, 60);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="relative">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Produkt suchen …"
+          aria-label="Produkt suchen"
+          className={`${inputCls} pl-9`}
+        />
+      </div>
+      {shown.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">{emptyLabel}</p>
+      ) : (
+        <ul className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-border p-1">
+          {shown.map((product) => {
+            const isSelected = selectedId === product.id;
+            return (
+              <li key={product.id}>
+                <button
+                  type="button"
+                  onClick={() => onPick(product.id)}
+                  aria-pressed={isSelected}
+                  className={`flex w-full items-center gap-2 rounded-lg p-1.5 text-left transition ${
+                    isSelected ? "bg-brand-soft ring-1 ring-brand" : "hover:bg-brand-soft/50"
+                  }`}
+                >
+                  <span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-brand-soft">
+                    {product.cover_url && (
+                      <img src={product.cover_url} alt="" className="h-full w-full object-cover" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-bold text-foreground">{product.title}</span>
+                    {product.seller_handle && (
+                      <span className="block truncate text-[10px] text-muted-foreground">@{product.seller_handle}</span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {filtered.length > shown.length && (
+        <p className="text-[10px] text-muted-foreground">
+          Zeige {shown.length} von {filtered.length} Treffern – tippe mehr, um genauer zu suchen.
+        </p>
+      )}
+    </div>
   );
 }
 

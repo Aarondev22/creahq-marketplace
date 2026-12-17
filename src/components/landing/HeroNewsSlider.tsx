@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowRight, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchHeroSlides } from "@/lib/platform-settings.functions";
 import { DEFAULT_HERO_SLIDES, type HeroSlide } from "@/lib/hero-slides";
 import { useI18n } from "@/lib/i18n";
@@ -142,16 +142,6 @@ export function HeroNewsSlider() {
                     {current.ctaLabel}
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                   </a>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setDetailSlide(current);
-                    }}
-                    className="inline-flex w-fit items-center gap-2 rounded-full border border-slate-50/50 bg-slate-950/35 px-5 py-3 text-sm font-bold text-slate-50 backdrop-blur transition hover:border-slate-50 hover:bg-slate-950/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-50"
-                  >
-                    <Maximize2 className="h-4 w-4" /> Details ansehen
-                  </button>
                 </div>
               </div>
             </div>

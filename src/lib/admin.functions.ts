@@ -5,6 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { isProActive } from "@/lib/shopTheme";
 import { canManageRole } from "@/lib/security-rules";
 import { PRODUCT_CATEGORIES, getProductCategory } from "@/lib/categories";
+import { normalizeContactStatus, type ContactStatus } from "@/lib/contact-rules";
 
 type Ctx = { supabase: SupabaseClient<Database>; userId: string };
 export type AdminCtx = Ctx;
@@ -53,6 +54,7 @@ export type AdminContactMessage = {
   created_at: string;
   sender_id: string | null;
   conversation_id: string | null;
+  status: ContactStatus;
 };
 
 export type AdminEscalatedDispute = {
@@ -193,12 +195,27 @@ export const listContactMessages = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("contact_messages")
-      .select("id,name,email,message,handled,created_at,sender_id,conversation_id")
+      .select("id,name,email,message,handled,created_at,sender_id,conversation_id,status")
       .order("handled", { ascending: true })
       .order("created_at", { ascending: false })
       .limit(200);
-    if (error) throw new Error("Kontakt-Nachrichten konnten nicht geladen werden.");
-    return (data ?? []) as AdminContactMessage[];
+    if (error) {
+      const fallback = await supabaseAdmin
+        .from("contact_messages")
+        .select("id,name,email,message,handled,created_at,sender_id,conversation_id")
+        .order("handled", { ascending: true })
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (fallback.error) throw new Error("Kontakt-Nachrichten konnten nicht geladen werden.");
+      return (fallback.data ?? []).map((row) => ({
+        ...row,
+        status: normalizeContactStatus(null, row.handled),
+      })) as AdminContactMessage[];
+    }
+    return (data ?? []).map((row) => ({
+      ...row,
+      status: normalizeContactStatus(row.status, row.handled),
+    })) as AdminContactMessage[];
   });
 
 export type AdminArchivedConversation = {
@@ -288,9 +305,15 @@ export const markContactMessageHandled = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("contact_messages")
-      .update({ handled: true })
+      .update({ handled: true, status: "closed" })
       .eq("id", data.id);
-    if (error) throw new Error("Nachricht konnte nicht als erledigt markiert werden.");
+    if (error) {
+      const fallback = await supabaseAdmin
+        .from("contact_messages")
+        .update({ handled: true })
+        .eq("id", data.id);
+      if (fallback.error) throw new Error("Nachricht konnte nicht als erledigt markiert werden.");
+    }
     return { ok: true };
   });
 
@@ -384,9 +407,20 @@ export const prepareContactReply = createServerFn({ method: "POST" })
     }
     const { error: linkError } = await supabaseAdmin
       .from("contact_messages")
-      .update({ conversation_id: conversationId })
+      .update({ conversation_id: conversationId, status: "chat" })
       .eq("id", contact.id);
-    if (linkError) throw new Error("Der Chat konnte nicht mit der Kontakt-Nachricht verknüpft werden.");
+    if (linkError) {
+      const fallback = await supabaseAdmin
+        .from("contact_messages")
+        .update({ conversation_id: conversationId })
+        .eq("id", contact.id);
+      if (fallback.error) throw new Error("Der Chat konnte nicht mit der Kontakt-Nachricht verknüpft werden.");
+    }
+    await supabaseAdmin
+      .from("contact_messages")
+      .update({ status: "chat" })
+      .eq("id", contact.id)
+      .eq("handled", false);
     return { conversationId };
   });
 

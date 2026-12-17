@@ -320,10 +320,15 @@ function Dashboard() {
         </div>
       </header>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard tone="brand" icon={<Wallet className="h-5 w-5" />} label="Umsatz gesamt" value={`${(revenueCents / 100).toFixed(2)} €`} />
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          tone="brand"
+          icon={<Wallet className="h-5 w-5" />}
+          label="Umsatz gesamt"
+          value={`${(revenueCents / 100).toFixed(2)} €`}
+          hint={`davon ${formatEuro(creatorTipRevenueCents)} Trinkgeld`}
+        />
         <StatCard tone="emerald" icon={<TrendingUp className="h-5 w-5" />} label="Verkäufe" value={String(salesCount)} />
-        <StatCard tone="rose" icon={<Heart className="h-5 w-5" />} label="Creator-Trinkgeld (80 %)" value={`${(creatorTipRevenueCents / 100).toFixed(2)} €`} />
         <StatCard tone="sky" icon={<Package className="h-5 w-5" />} label="Aktive Listings" value={`${publishedCount} / ${listings.length}`} />
         <StatCard
           tone="amber"
@@ -1469,7 +1474,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
 
 type StatTone = "brand" | "emerald" | "amber" | "sky" | "violet" | "rose";
 
-function StatCard({ icon, label, value, tone = "brand" }: { icon: React.ReactNode; label: string; value: string; tone?: StatTone }) {
+function StatCard({ icon, label, value, hint, tone = "brand" }: { icon: React.ReactNode; label: string; value: string; hint?: string; tone?: StatTone }) {
   const tones: Record<StatTone, string> = {
     brand: "bg-brand-soft text-brand",
     emerald: "bg-emerald-500/10 text-emerald-600",
@@ -1483,6 +1488,7 @@ function StatCard({ icon, label, value, tone = "brand" }: { icon: React.ReactNod
       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${tones[tone]}`}>{icon}</span>
       <div className="mt-4 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
       <div className="mt-1 font-display text-3xl font-black tracking-tight text-brand-ink">{value}</div>
+      {hint && <div className="mt-1 text-xs font-medium text-muted-foreground">{hint}</div>}
     </div>
   );
 }

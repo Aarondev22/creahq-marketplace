@@ -418,3 +418,97 @@ export async function triageDispute(disputeId: string): Promise<AiTriageResult> 
 
   return { handled: true, status: newStatus, note: noteText };
 }
+
+export type AiContactReplyResult = {
+  replied: boolean;
+  status?: string;
+  note?: string;
+};
+
+/**
+ * Beantwortet ein Kontakt-Anliegen per KI im Support-Chat, wenn der KI-Autopilot aktiv ist.
+ * Greift nur für den ersten Eingang: gibt es schon eine Antwort, bleibt der Chat beim Team.
+ */
+export async function replyToContactMessage(contactMessageId: string): Promise<AiContactReplyResult> {
+  const db = await adminDb();
+  const cfg = await loadAiConfig(db);
+  if (!cfg.enabled) return { replied: false, note: "KI-Autopilot ist nicht aktiv." };
+
+  const { data: contact, error: contactError } = await db
+    .from("contact_messages")
+    .select("id,sender_id,conversation_id,message,name,handled,status")
+    .eq("id", contactMessageId)
+    .maybeSingle();
+  if (contactError || !contact) return { replied: false, note: "Kontakt-Nachricht nicht gefunden." };
+  if (contact.handled || contact.status === "closed") {
+    return { replied: false, note: "Anliegen ist bereits abgeschlossen." };
+  }
+  if (!contact.sender_id || !contact.conversation_id) {
+    return { replied: false, note: "Kein Support-Chat vorhanden." };
+  }
+
+  const { data: existingReply, error: replyError } = await db
+    .from("messages")
+    .select("id")
+    .eq("conversation_id", contact.conversation_id)
+    .neq("sender_id", contact.sender_id)
+    .limit(1);
+  if (replyError) return { replied: false, note: "Chatverlauf konnte nicht geprüft werden." };
+  if (existingReply && existingReply.length > 0) {
+    return { replied: false, note: "Es gibt bereits eine Antwort." };
+  }
+
+  const supportId = await findSupportSenderId(db, [contact.sender_id]);
+  if (!supportId) return { replied: false, note: "Kein aktives Support-Konto gefunden." };
+
+  const { data: history } = await db
+    .from("messages")
+    .select("sender_id,body")
+    .eq("conversation_id", contact.conversation_id)
+    .order("created_at", { ascending: true })
+    .limit(20);
+  const transcript = (history ?? [])
+    .map((message) => `${message.sender_id === contact.sender_id ? "Nutzer" : "CreaHQ"}: ${message.body}`)
+    .join("\n")
+    .slice(-6000);
+
+  const system = [
+    "Du bist der Support-Assistent von CreaHQ, einem deutschen Marktplatz für digitale Produkte und Creator-Assets.",
+    "Antworte freundlich, kurz und auf Deutsch. Antworte NUR mit einem JSON-Objekt:",
+    '{"reply":"Antwort an den Nutzer, max. 700 Zeichen","needs_human":true|false}',
+    "Du darfst allgemeine Fragen zu Kauf, Downloads, Nachrichten, Shops, Gebühren und Konto beantworten.",
+    "Du darfst keine Erstattungen zusagen, keine Konten sperren, keine Zahlungen prüfen und keine rechtsverbindlichen Aussagen machen.",
+    "Wenn du das Problem nicht sicher lösen kannst, setze needs_human=true und schreibe, dass sich das CreaHQ-Team persönlich meldet. Erfinde keine Fakten.",
+  ].join("\n");
+  const user = [
+    `Name: ${contact.name}`,
+    `Anliegen: ${contact.message.slice(0, 2500)}`,
+    transcript ? `Bisheriger Chat:\n${transcript}` : "Noch kein weiterer Chatverlauf.",
+  ].join("\n");
+
+  const result = await callAiJson(cfg.apiKey, system, user);
+  if (!result) return { replied: false, note: "KI-Antwort fehlgeschlagen – manuelle Prüfung nötig." };
+  const reply = String(result.reply ?? "").trim().slice(0, 1500);
+  if (!reply) return { replied: false, note: "KI hat keine Antwort erstellt – manuelle Prüfung nötig." };
+
+  const { error: messageError } = await db.from("messages").insert({
+    conversation_id: contact.conversation_id,
+    sender_id: supportId,
+    body: reply,
+  });
+  if (messageError) {
+    console.warn("[ai-autopilot] contact reply insert failed", messageError.message);
+    return { replied: false, note: "KI-Antwort konnte nicht gesendet werden." };
+  }
+
+  await db
+    .from("conversations")
+    .update({ last_message_at: new Date().toISOString() })
+    .eq("id", contact.conversation_id);
+  await db
+    .from("contact_messages")
+    .update({ status: "chat", handled: false })
+    .eq("id", contact.id);
+
+  return { replied: true, status: "chat", note: result.needs_human === true ? "KI hat geantwortet und an das Team verwiesen." : "KI hat geantwortet." };
+}

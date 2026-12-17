@@ -21,6 +21,8 @@ import {
   LayoutList,
   Mail,
   Check,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import {
   listReports,
@@ -55,6 +57,7 @@ import {
   deleteListingAdmin,
 } from "@/lib/admin.functions";
 import { reportReasonLabel } from "@/lib/reports";
+import type { ContactStatus } from "@/lib/contact-rules";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { runReportAiTriage, runDisputeAiTriage } from "@/lib/ai.functions";
 import { ShowcaseTab } from "@/components/admin/ShowcaseTab";
@@ -79,6 +82,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [productTotal, setProductTotal] = useState(0);
   const [queueSelected, setQueueSelected] = useState<Set<string>>(() => new Set());
   const [contactMessages, setContactMessages] = useState<AdminContactMessage[]>([]);
+  const [contactState, setContactState] = useState<ContactStatus>("new");
   const [contactReplyConversations, setContactReplyConversations] = useState<Record<string, string>>({});
   const [escalatedDisputes, setEscalatedDisputes] = useState<AdminEscalatedDispute[]>([]);
   const [disputeDrafts, setDisputeDrafts] = useState<Record<string, string>>({});
@@ -101,15 +105,39 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const productTotalPages = Math.max(1, Math.ceil(productTotal / PRODUCT_PAGE_SIZE));
   const allVisibleQueueSelected =
     filteredQueue.length > 0 && filteredQueue.every((listing) => queueSelected.has(listing.id));
+  const contactCounts: Record<ContactStatus, number> = { new: 0, chat: 0, closed: 0 };
+  for (const message of contactMessages) contactCounts[message.status] += 1;
+  const visibleContactMessages = contactMessages.filter((message) => message.status === contactState);
   useEffect(() => { const t = setTimeout(() => setDpq(pq), 350); return () => clearTimeout(t); }, [pq]);
   useEffect(() => { const t = setTimeout(() => setSubmittedQ(q), 350); return () => clearTimeout(t); }, [q]);
   useEffect(() => {
     if (productPage > productTotalPages) setProductPage(productTotalPages);
   }, [productPage, productTotalPages]);
+  useEffect(() => {
+    const el = tabBarRef.current;
+    if (!open || !el) return;
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      if (el.scrollWidth <= el.clientWidth) return;
+      event.preventDefault();
+      el.scrollLeft += event.deltaY;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [open]);
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 24, y: 80 });
   const [size, setSize] = useState<{ w: number; h: number | null }>({ w: 512, h: null });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const resize = useRef<{ startX: number; startY: number; startW: number; startH: number } | null>(null);
+  const tabBarRef = useRef<HTMLDivElement | null>(null);
+  const tabDrag = useRef<{ startX: number; scrollLeft: number; moved: boolean } | null>(null);
+  const tabDragMoved = useRef(false);
+
+  function scrollTabs(direction: -1 | 1) {
+    const el = tabBarRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * Math.max(180, el.clientWidth * 0.6), behavior: "smooth" });
+  }
 
   function panelWidth() {
     return Math.min(size.w, window.innerWidth * 0.94);
@@ -209,6 +237,13 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
     try {
       const { conversationId } = await prepareReply({ data: { contactMessageId: message.id } });
       setContactReplyConversations((current) => ({ ...current, [message.id]: conversationId }));
+      setContactMessages((current) =>
+        current.map((item) =>
+          item.id === message.id
+            ? { ...item, conversation_id: conversationId, status: item.handled ? "closed" : "chat" }
+            : item,
+        ),
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Antwort-Chat konnte nicht geöffnet werden.");
     }
@@ -320,7 +355,50 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
         </button>
       </header>
 
-      <div className="flex snap-x snap-mandatory gap-1.5 overflow-x-auto border-b border-border px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex items-center gap-1 border-b border-border px-2 py-2">
+        <button
+          type="button"
+          onClick={() => scrollTabs(-1)}
+          aria-label="Tabs nach links"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-brand-soft hover:text-foreground"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+      <div
+        ref={tabBarRef}
+        className="flex min-w-0 flex-1 cursor-grab select-none gap-1.5 overflow-x-auto px-0.5 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent active:cursor-grabbing"
+        onMouseDown={(e) => {
+          if (e.button !== 0) return;
+          tabDrag.current = { startX: e.clientX, scrollLeft: e.currentTarget.scrollLeft, moved: false };
+          tabDragMoved.current = false;
+        }}
+        onMouseMove={(e) => {
+          const d = tabDrag.current;
+          if (!d) return;
+          const dx = e.clientX - d.startX;
+          if (Math.abs(dx) > 4) d.moved = true;
+          e.currentTarget.scrollLeft = d.scrollLeft - dx;
+        }}
+        onMouseUp={() => {
+          if (tabDrag.current) {
+            tabDragMoved.current = tabDrag.current.moved;
+            tabDrag.current = null;
+          }
+        }}
+        onMouseLeave={() => {
+          if (tabDrag.current) {
+            tabDragMoved.current = tabDrag.current.moved;
+            tabDrag.current = null;
+          }
+        }}
+        onClickCapture={(e) => {
+          if (tabDragMoved.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            tabDragMoved.current = false;
+          }
+        }}
+      >
         {([
           ["reports", "Meldungen", <Flag key="a" className="h-4 w-4" />],
           ["queue", "Moderation", <ShieldCheck key="b" className="h-4 w-4" />],
@@ -338,7 +416,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
             type="button"
             onClick={() => setTab(key)}
             aria-pressed={tab === key}
-            className={`flex min-h-10 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-bold transition ${
+            className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-bold transition ${
               tab === key
                 ? "border-brand bg-brand text-primary-foreground shadow-sm"
                 : "border-border bg-card/40 text-muted-foreground hover:border-brand/50 hover:text-foreground"
@@ -347,6 +425,15 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
             {icon} {label}
           </button>
         ))}
+      </div>
+        <button
+          type="button"
+          onClick={() => scrollTabs(1)}
+          aria-label="Tabs nach rechts"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-brand-soft hover:text-foreground"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -357,11 +444,39 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
             ))}
           </div>
         ) : tab === "contact" ? (
-          contactMessages.length === 0 ? (
-            <Empty text="Noch keine Kontakt-Nachrichten vorhanden." />
+          <>
+            <div className="mb-3 flex flex-wrap gap-2">
+              {([
+                ["new", "Neu"],
+                ["chat", "Bereits Chats"],
+                ["closed", "Abgeschlossen"],
+              ] as [ContactStatus, string][]).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setContactState(value)}
+                  aria-pressed={contactState === value}
+                  className={`min-h-10 rounded-full px-4 text-xs font-bold ${
+                    contactState === value ? "bg-brand text-primary-foreground" : "border border-border text-muted-foreground"
+                  }`}
+                >
+                  {label} ({contactCounts[value]})
+                </button>
+              ))}
+            </div>
+          {visibleContactMessages.length === 0 ? (
+            <Empty
+              text={
+                contactState === "new"
+                  ? "Keine neuen Kontakt-Nachrichten."
+                  : contactState === "chat"
+                    ? "Keine laufenden Kontakt-Chats."
+                    : "Noch keine abgeschlossenen Kontakt-Nachrichten."
+              }
+            />
           ) : (
             <ul className="space-y-2">
-              {contactMessages.map((message) => (
+              {visibleContactMessages.map((message) => (
                 <li key={message.id} className="rounded-2xl border border-border p-3">
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
@@ -400,7 +515,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                         onClick={async () => {
                           try {
                             await markContactHandled({ data: { id: message.id } });
-                            setContactMessages((current) => current.map((item) => item.id === message.id ? { ...item, handled: true } : item));
+                            setContactMessages((current) => current.map((item) => item.id === message.id ? { ...item, handled: true, status: "closed" } : item));
                             toast.success("Nachricht als erledigt markiert.");
                           } catch (error) {
                             toast.error(error instanceof Error ? error.message : "Nachricht konnte nicht aktualisiert werden.");
@@ -412,7 +527,8 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                 </li>
               ))}
             </ul>
-          )
+          )}
+          </>
         ) : tab === "disputes" ? (
           escalatedDisputes.length === 0 ? (
             <Empty text="Keine eskalierten Bestellfälle." />

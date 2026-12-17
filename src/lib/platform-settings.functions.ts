@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { assertAdmin, type AdminCtx } from "@/lib/admin.functions";
 import type { Json } from "@/integrations/supabase/types";
 import {
+  PRODUCT_SLIDE_TYPES,
   effectiveModerationMode,
   maskApiKey,
   sanitizeHeroSlides,
@@ -12,6 +13,36 @@ import {
 } from "@/lib/hero-slides";
 
 const SETTINGS_ID = 1;
+const LISTING_HREF_RE = /^\/listing\/([0-9a-f-]{36})/i;
+
+/** Signed storage URLs are long and expire. All public buckets work without the token. */
+function publicStorageUrl(url: string | null): string | null {
+  if (!url) return null;
+  const marker = "/storage/v1/object/sign/";
+  const index = url.indexOf(marker);
+  if (index === -1) return url;
+  return `${url.slice(0, index)}/storage/v1/object/public/${url.slice(index + marker.length).split("?")[0]}`;
+}
+
+/** Product slides always use the current public cover of the linked listing. */
+async function resolveProductSlideImages(slides: HeroSlide[]): Promise<HeroSlide[]> {
+  const ids = [...new Set(
+    slides
+      .map((slide) => (PRODUCT_SLIDE_TYPES.includes(slide.type) ? LISTING_HREF_RE.exec(slide.href)?.[1] : undefined))
+      .filter((id): id is string => Boolean(id)),
+  )];
+  if (ids.length === 0) return slides;
+  const db = await admin();
+  const { data, error } = await db.from("listings").select("id,cover_url").in("id", ids);
+  if (error) return slides;
+  const coverById = new Map((data ?? []).map((row) => [row.id, publicStorageUrl(row.cover_url)]));
+  return slides.map((slide) => {
+    if (!PRODUCT_SLIDE_TYPES.includes(slide.type)) return slide;
+    const id = LISTING_HREF_RE.exec(slide.href)?.[1];
+    const cover = id ? coverById.get(id) : null;
+    return cover ? { ...slide, imageUrl: cover } : slide;
+  });
+}
 
 async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -35,7 +66,7 @@ export const fetchHeroSlides = createServerFn({ method: "GET" }).handler(async (
     const db = await admin();
     const { data, error } = await db.from("platform_settings").select("hero_slides").eq("id", SETTINGS_ID).maybeSingle();
     if (error) return visibleHeroSlides(null);
-    return visibleHeroSlides((data as { hero_slides?: unknown } | null)?.hero_slides);
+    return await resolveProductSlideImages(visibleHeroSlides((data as { hero_slides?: unknown } | null)?.hero_slides));
   } catch {
     return visibleHeroSlides(null);
   }
@@ -65,7 +96,7 @@ export const fetchAdminPlatformSettings = createServerFn({ method: "GET" })
     const row = (data ?? {}) as { hero_slides?: unknown; moderation_mode?: string | null; ai_api_key?: string | null };
     const hasKey = !!row.ai_api_key;
     return {
-      heroSlides: sanitizeHeroSlides(row.hero_slides),
+      heroSlides: await resolveProductSlideImages(sanitizeHeroSlides(row.hero_slides)),
       moderationMode: effectiveModerationMode(row.moderation_mode, hasKey),
       storedModerationMode: row.moderation_mode === "ai_autopilot" ? "ai_autopilot" : "manual",
       apiKeyMasked: maskApiKey(row.ai_api_key),
@@ -114,7 +145,7 @@ export const fetchShowcasePickers = createServerFn({ method: "GET" })
       .eq("moderation_status", "approved")
       .eq("kind", "digital")
       .order("created_at", { ascending: false })
-      .limit(80);
+      .limit(200);
     if (listingsError) throw new Error("Produkte für die Auswahl konnten nicht geladen werden.");
 
     const sellerIds = [...new Set((listingRows ?? []).map((row) => row.seller_id))];
@@ -135,14 +166,14 @@ export const fetchShowcasePickers = createServerFn({ method: "GET" })
       products: (listingRows ?? []).map((row) => ({
         id: row.id,
         title: row.title,
-        cover_url: row.cover_url,
+        cover_url: publicStorageUrl(row.cover_url),
         seller_handle: handleById.get(row.seller_id) ?? null,
       })),
       shops: (shopRows ?? []).map((row) => ({
         id: row.id,
         handle: row.handle,
         display_name: row.display_name,
-        image_url: row.banner_url || row.avatar_url || null,
+        image_url: publicStorageUrl(row.banner_url || row.avatar_url || null),
       })),
     };
   });
