@@ -3,7 +3,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock, KeyRound, Tag } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock, KeyRound, Tag, Copy, Share2, Instagram, MessageCircle, Send } from "lucide-react";
+import { ListingGridCard } from "@/components/ListingGridCard";
+import { buildFileBadge } from "@/lib/file-badge";
+import type { ListingCard } from "@/lib/listings.functions";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
@@ -99,6 +103,7 @@ function NewListingPage() {
   const [existingImages, setExistingImages] = useState<string[]>([]);
   const [existingDownloadFiles, setExistingDownloadFiles] = useState<{ id: string; file_name: string; size_bytes: number | null }[]>([]);
   const [loadingEdit, setLoadingEdit] = useState(!!editId);
+  const [published, setPublished] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     fetchSellerStatus()
@@ -201,6 +206,20 @@ function NewListingPage() {
     ...data.downloadFiles.map((file) => file.size),
   ]);
   const totalDownloadError = getTotalFileSizeError(totalDownloadBytes, !!sellerStatus?.isPro);
+  const previewListing = useMemo<ListingCard>(() => ({
+    id: "preview",
+    title: data.title || "Dein Titel",
+    price_cents: Math.round((parseFloat(data.price.replace(",", ".")) || 0) * 100),
+    currency: "EUR",
+    cover_url: previews[0] ?? existingImages[0] ?? null,
+    category: data.category || null,
+    kind: "digital",
+    seller_id: "",
+    created_at: new Date().toISOString(),
+    price_model: "fixed",
+    billing_interval: data.billingInterval,
+    file_badge: buildFileBadge(data.downloadFiles.map((file) => ({ name: file.name, size: file.size }))),
+  }), [data.title, data.price, data.category, data.billingInterval, data.downloadFiles, previews, existingImages]);
 
   function update<K extends keyof WizardData>(key: K, value: WizardData[K]) {
     setData((d) => ({ ...d, [key]: value }));
@@ -380,10 +399,16 @@ function NewListingPage() {
       }
       if (result.moderation === "pending") {
         toast.warning("Dein Listing wird kurz von uns geprüft \u2014 danach ist es öffentlich sichtbar.");
-      } else {
-        toast.success(editId ? "Änderungen gespeichert." : "Dein Produkt ist jetzt live auf CreaHQ!");
+        navigate({ to: "/dashboard", search: { tab: "listings" } });
+        return;
       }
-      navigate({ to: "/dashboard", search: { tab: "listings" } });
+      if (editId) {
+        toast.success("Änderungen gespeichert.");
+        navigate({ to: "/dashboard", search: { tab: "listings" } });
+        return;
+      }
+      toast.success("Dein Produkt ist jetzt live auf CreaHQ!");
+      setPublished({ id: result.id, title: data.title });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Fehler");
     } finally { setSaving(false); }
@@ -899,7 +924,7 @@ function NewListingPage() {
             </div>
           )}
 
-          <div className="mt-8 flex items-center justify-between gap-3">
+          <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-8 flex items-center justify-between gap-3 border-t border-border bg-background/95 p-4 backdrop-blur sm:-mx-8 sm:-mb-8">
             {step === 1 ? (
               <Link to="/dashboard" search={{ tab: "listings" }} className="inline-flex items-center gap-1 rounded-full border border-border px-5 py-3 text-sm font-bold text-brand-ink">
                 Abbrechen
@@ -924,31 +949,121 @@ function NewListingPage() {
         {/* Live-Vorschau */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">So könnte es aussehen</div>
-          <div className="mt-2 overflow-hidden rounded-3xl border border-border bg-card">
-            <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
-              {previews[0] || existingImages[0] ? <img src={previews[0] ?? existingImages[0]} alt="Vorschau" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-brand/50"><Palette className="h-8 w-8" /></div>}
+          {step === 5 ? (
+            <div className="mt-2 pointer-events-none select-none">
+              <ListingGridCard listing={previewListing} />
             </div>
-            <div className="p-4">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-brand/70">{data.category || (data.kind === "digital" ? "Digital" : "Physisch")}</div>
-              <div className="mt-0.5 line-clamp-2 font-display text-base font-bold text-brand-ink">{data.title || "Dein Titel"}</div>
-              <div className="mt-1 flex items-center justify-between">
-                <span className="font-display text-lg font-black text-brand">{(parseFloat(data.price.replace(",", ".")) || 0).toFixed(2)} €{data.billingInterval === "monthly" ? " / Monat" : ""}</span>
-                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Star className="h-3 w-3" /> neu</span>
+          ) : (
+            <div className="mt-2 overflow-hidden rounded-3xl border border-border bg-card">
+              <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
+                {previews[0] || existingImages[0] ? <img src={previews[0] ?? existingImages[0]} alt="Vorschau" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-brand/50"><Palette className="h-8 w-8" /></div>}
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <span className="rounded-md bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand">{data.billingInterval === "monthly" ? "Monatliches Abo" : "Festpreis · Einmalzahlung"}</span>
-                {data.hasCommercialLicense && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] font-bold text-brand-ink"><Tag className="h-3 w-3" /> Gewerbliche Lizenz</span>
-                )}
-                {data.generatesLicenseKey && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] font-bold text-brand-ink"><KeyRound className="h-3 w-3" /> Lizenzschlüssel</span>
-                )}
+              <div className="p-4">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-brand/70">{data.category || (data.kind === "digital" ? "Digital" : "Physisch")}</div>
+                <div className="mt-0.5 line-clamp-2 font-display text-base font-bold text-brand-ink">{data.title || "Dein Titel"}</div>
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="font-display text-lg font-black text-brand">{(parseFloat(data.price.replace(",", ".")) || 0).toFixed(2)} €{data.billingInterval === "monthly" ? " / Monat" : ""}</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Star className="h-3 w-3" /> neu</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="rounded-md bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand">{data.billingInterval === "monthly" ? "Monatliches Abo" : "Festpreis · Einmalzahlung"}</span>
+                  {data.hasCommercialLicense && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] font-bold text-brand-ink"><Tag className="h-3 w-3" /> Gewerbliche Lizenz</span>
+                  )}
+                  {data.generatesLicenseKey && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] font-bold text-brand-ink"><KeyRound className="h-3 w-3" /> Lizenzschlüssel</span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </aside>
       </div>}
+      {published && (
+        <PublishSuccessDialog
+          listing={published}
+          onClose={() => navigate({ to: "/dashboard", search: { tab: "listings" } })}
+        />
+      )}
     </div>
+  );
+}
+
+function PublishSuccessDialog({ listing, onClose }: { listing: { id: string; title: string }; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const link = typeof window !== "undefined" ? `${window.location.origin}/listing/${listing.id}` : "";
+  const shareText = `Schau dir mein neues Produkt auf CreaHQ an: ${listing.title}`;
+
+  async function copyLink(message = "Link kopiert.") {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      toast.success(message);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Link konnte nicht kopiert werden.");
+    }
+  }
+
+  function share(url: string) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-md rounded-3xl border-border bg-card p-6">
+        <DialogHeader>
+          <DialogTitle className="font-display text-2xl font-black text-brand-ink">Dein Produkt ist live!</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">Jetzt teilen – so finden Käufer dein Produkt sofort.</p>
+        <div className="break-all rounded-2xl border border-border bg-surface px-3 py-2 font-mono text-xs text-brand-ink">{link}</div>
+        <button
+          type="button"
+          onClick={() => void copyLink()}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground"
+        >
+          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          {copied ? "Link kopiert" : "Link kopieren"}
+        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => share(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(link)}`)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-bold text-brand-ink hover:border-brand"
+          >
+            <Share2 className="h-4 w-4" /> X (Twitter)
+          </button>
+          <button
+            type="button"
+            onClick={() => void copyLink("Link kopiert – füge ihn in deine Bio ein.")}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-bold text-brand-ink hover:border-brand"
+          >
+            <Instagram className="h-4 w-4" /> Instagram / TikTok Bio
+          </button>
+          <button
+            type="button"
+            onClick={() => share(`https://wa.me/?text=${encodeURIComponent(`${shareText} ${link}`)}`)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-bold text-brand-ink hover:border-brand"
+          >
+            <MessageCircle className="h-4 w-4" /> WhatsApp
+          </button>
+          <button
+            type="button"
+            onClick={() => share(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText)}`)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-bold text-brand-ink hover:border-brand"
+          >
+            <Send className="h-4 w-4" /> Telegram
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-1 inline-flex min-h-11 items-center justify-center rounded-full border border-border px-5 text-sm font-bold text-brand-ink hover:border-brand"
+        >
+          Zum Dashboard
+        </button>
+      </DialogContent>
+    </Dialog>
   );
 }
 

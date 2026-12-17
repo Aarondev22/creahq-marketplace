@@ -15,7 +15,7 @@ import { createOrderDownloadUrl } from "@/lib/order-downloads.functions";
 import { downloadFileInBrowser } from "@/lib/browser-download";
 import { fetchMyOrders, ORDER_STATUS_LABEL, type MyOrderDetail, type MyOrderItem, type MyOrderItemFile } from "@/lib/orders.functions";
 import { licenseTypeLabel } from "@/lib/license-pricing";
-import { escrowState } from "@/lib/escrow";
+import { ESCROW_DAYS, escrowState } from "@/lib/escrow";
 import { calculateOrderBumpSplit, feeForSale, sellerPayoutCents } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
 import { OrderReceiptDialog } from "@/components/OrderReceiptDialog";
@@ -222,6 +222,23 @@ function Dashboard() {
   }
 
 
+  const trustSums = { held: 0, frozen: 0, released: 0 };
+  let nextTrustReleaseAt: number | null = null;
+  for (const sale of sales) {
+    const state = escrowState(sale.created_at, sale.report?.status === "open").state;
+    const fallbackPayout = sale.order_bump_source_listing_id
+      ? calculateOrderBumpSplit(sale.unit_price_cents * sale.qty).creatorShareCents
+      : sellerPayoutCents(sale.unit_price_cents, sale.seller_is_pro, "digital") * sale.qty;
+    const amount = (sale.payout_cents != null ? sale.payout_cents : fallbackPayout) + sale.shipping_cents + sale.creator_tip_cents;
+    trustSums[state] += amount;
+    if (state === "held") {
+      const releaseAt = new Date(sale.created_at).getTime() + ESCROW_DAYS * 86_400_000;
+      if (nextTrustReleaseAt === null || releaseAt < nextTrustReleaseAt) nextTrustReleaseAt = releaseAt;
+    }
+  }
+  const nextTrustReleaseLabel = nextTrustReleaseAt === null
+    ? null
+    : new Date(nextTrustReleaseAt).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
   const publishedCount = listings.filter((l) => l.status === "published" && l.moderation_status === "approved" && l.kind === "digital").length;
   const bumpSales = sales.filter((sale) => sale.order_bump_source_listing_id);
   const bumpGrossCents = bumpSales.reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty, 0);
@@ -343,6 +360,28 @@ function Dashboard() {
           value={listingQuota ? `${listingQuota.activeListings} / ${listingQuota.listingLimit}` : "–"}
         />
       </div>
+
+      {sales.length > 0 && (
+        <section className="mt-4 rounded-3xl border border-border bg-card p-5">
+          <h2 className="font-display text-lg font-black text-brand-ink">Einnahmen &amp; 10-Tage-Treuhand</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+              <div className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">Verfügbar zur Auszahlung</div>
+              <strong className="mt-1 block font-display text-2xl font-black text-brand-ink">{formatEuro(trustSums.released)}</strong>
+            </div>
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+              <div className="text-[11px] font-bold uppercase tracking-widest text-amber-700">In 10-Tage-Treuhand</div>
+              <strong className="mt-1 block font-display text-2xl font-black text-brand-ink">{formatEuro(trustSums.held)}</strong>
+              {nextTrustReleaseLabel && <div className="mt-1 text-xs text-amber-800">nächste Freigabe am {nextTrustReleaseLabel}</div>}
+            </div>
+          </div>
+          {trustSums.frozen > 0 && (
+            <p className="mt-3 rounded-2xl border border-red-200 bg-red-50/60 px-4 py-3 text-sm text-destructive">
+              Offene Meldung: {formatEuro(trustSums.frozen)} — Treuhand pausiert bis zur Klärung.
+            </p>
+          )}
+        </section>
+      )}
 
       {bumpSales.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-brand/25 bg-brand-soft/30 px-5 py-4">

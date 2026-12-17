@@ -46,6 +46,11 @@ export function ListingGridCard({ listing, showKind = true }: { listing: Listing
           <span className="inline-block rounded-lg bg-brand/10 px-3 py-1 text-xs font-extrabold text-brand transition-colors group-hover:bg-brand group-hover:text-primary-foreground">
             {(listing.price_cents / 100).toFixed(2)} €{clarity.priceSuffix}
           </span>
+          {listing.file_badge && (
+            <span className="inline-block rounded-lg border border-border bg-surface px-2 py-1 text-[10px] font-bold text-muted-foreground">
+              {listing.file_badge}
+            </span>
+          )}
           <span className="inline-block rounded-lg border border-border bg-surface px-2 py-1 text-[10px] font-bold text-muted-foreground">
             {clarity.badge}
           </span>
