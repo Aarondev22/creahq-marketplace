@@ -74,13 +74,25 @@ type WizardData = {
 };
 
 const SIGNED_URL_TTL = 60 * 60 * 24 * 365;
-const TOTAL_STEPS = 5;
-const STEP_LABELS = ["Art", "Basics", "Preismodell", "Preis & Dateien", "Bilder & Check"];
+type WizardStepId = "kind" | "basics" | "pricing" | "price" | "commercial" | "commercialSurcharge" | "licenseKey" | "files" | "images";
+type WizardStep = { id: WizardStepId; label: string; group: number };
+const WIZARD_STEP_META: WizardStep[] = [
+  { id: "kind", label: "Art", group: 0 },
+  { id: "basics", label: "Basics", group: 1 },
+  { id: "pricing", label: "Preismodell", group: 2 },
+  { id: "price", label: "4.1 Preis", group: 3 },
+  { id: "commercial", label: "4.2 Gewerbliche Lizenz", group: 3 },
+  { id: "commercialSurcharge", label: "4.3 Lizenz-Aufpreis", group: 3 },
+  { id: "licenseKey", label: "4.4 Lizenzschlüssel", group: 3 },
+  { id: "files", label: "4.5 Dateien & Order-Bump", group: 3 },
+  { id: "images", label: "Bilder & Check", group: 4 },
+];
+const STEP_GROUP_LABELS = ["Art", "Basics", "Preismodell", "Preis & Konditionen", "Bilder & Check"];
 
 function NewListingPage() {
   const { edit: editId } = Route.useSearch();
   const navigate = useNavigate();
-  const [step, setStep] = useState(editId ? 2 : 1);
+  const [step, setStep] = useState<WizardStepId>(editId ? "basics" : "kind");
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [data, setData] = useState<WizardData>({
@@ -90,6 +102,17 @@ function NewListingPage() {
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
   });
+  const steps = useMemo(
+    () =>
+      WIZARD_STEP_META.filter((item) => {
+        if (item.id === "kind") return !editId;
+        if (item.id === "commercialSurcharge") return data.hasCommercialLicense;
+        return true;
+      }),
+    [editId, data.hasCommercialLicense],
+  );
+  const stepIndex = Math.max(0, steps.findIndex((item) => item.id === step));
+  const currentStep = steps[stepIndex];
   const [bumpOptions, setBumpOptions] = useState<{ id: string; title: string; price_cents: number }[]>([]);
   const [bumpOptionsLoading, setBumpOptionsLoading] = useState(true);
   const [sellerStatus, setSellerStatus] = useState<Awaited<ReturnType<typeof fetchSellerStatus>> | null>(null);
@@ -226,38 +249,80 @@ function NewListingPage() {
     setErrors((e) => ({ ...e, [key]: "" }));
   }
 
-  function validate(target: number) {
+  function validateBasics() {
     const e: Record<string, string> = {};
-    if (target > 2 && !data.title.trim()) e.title = "Titel ist ein Pflichtfeld.";
-    if (target > 4) {
-      const p = parseFloat(data.price.replace(",", "."));
-      if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
-      else {
-        const priceError = data.billingInterval === "monthly"
-          ? validateMonthlyPriceCents(Math.round(p * 100))
-          : validatePaidPriceCents(Math.round(p * 100));
-        if (priceError) e.price = priceError;
-      }
-      if (data.hasCommercialLicense) {
-        const surcharge = parseFloat(data.commercialSurcharge.replace(",", "."));
-        const surchargeCents = Math.round(surcharge * 100);
-        if (!(surcharge >= 1) || !Number.isInteger(surchargeCents)) {
-          e.commercialSurcharge = "Bitte einen Aufpreis von mindestens 1,00 € angeben.";
-        } else if (surchargeCents > 1_000_000) {
-          e.commercialSurcharge = "Der Aufpreis ist zu hoch.";
-        }
-      }
-      if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) e.file = "Bitte mindestens eine Datei hochladen, die Käufer herunterladen.";
-      else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
-      else if (data.kind === "digital" && totalDownloadError) e.file = totalDownloadError;
+    if (!data.title.trim()) e.title = "Titel ist ein Pflichtfeld.";
+    return e;
+  }
+
+  function validatePrice() {
+    const e: Record<string, string> = {};
+    const p = parseFloat(data.price.replace(",", "."));
+    if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
+    else {
+      const priceError = data.billingInterval === "monthly"
+        ? validateMonthlyPriceCents(Math.round(p * 100))
+        : validatePaidPriceCents(Math.round(p * 100));
+      if (priceError) e.price = priceError;
     }
+    return e;
+  }
+
+  function validateCommercialSurcharge() {
+    const e: Record<string, string> = {};
+    if (data.hasCommercialLicense) {
+      const surcharge = parseFloat(data.commercialSurcharge.replace(",", "."));
+      const surchargeCents = Math.round(surcharge * 100);
+      if (!(surcharge >= 1) || !Number.isInteger(surchargeCents)) {
+        e.commercialSurcharge = "Bitte einen Aufpreis von mindestens 1,00 € angeben.";
+      } else if (surchargeCents > 1_000_000) {
+        e.commercialSurcharge = "Der Aufpreis ist zu hoch.";
+      }
+    }
+    return e;
+  }
+
+  function validateFiles() {
+    const e: Record<string, string> = {};
+    if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) e.file = "Bitte mindestens eine Datei hochladen, die Käufer herunterladen.";
+    else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
+    else if (data.kind === "digital" && totalDownloadError) e.file = totalDownloadError;
+    return e;
+  }
+
+  function validateStep(id: WizardStepId) {
+    const e = id === "basics"
+      ? validateBasics()
+      : id === "price"
+        ? validatePrice()
+        : id === "commercialSurcharge"
+          ? validateCommercialSurcharge()
+          : id === "files"
+            ? validateFiles()
+            : {};
     setErrors(e);
     return e;
   }
 
+  function validateAll() {
+    const e = {
+      ...validateBasics(),
+      ...validatePrice(),
+      ...validateCommercialSurcharge(),
+      ...validateFiles(),
+    };
+    setErrors(e);
+    return e;
+  }
+
+  function goToStep(index: number) {
+    const target = steps[Math.min(Math.max(index, 0), steps.length - 1)];
+    if (target) setStep(target.id);
+  }
+
   function next() {
-    if (Object.keys(validate(step + 1)).length > 0) return;
-    setStep((s) => Math.min(TOTAL_STEPS, s + 1));
+    if (Object.keys(validateStep(currentStep.id)).length > 0) return;
+    goToStep(stepIndex + 1);
   }
 
   function moveImage(i: number, dir: -1 | 1) {
@@ -293,19 +358,20 @@ function NewListingPage() {
   }
 
   async function submit() {
-    const validationErrors = validate(TOTAL_STEPS + 1);
-    if (Object.keys(validationErrors).length > 0) {
-      setStep(
-        validationErrors.price || validationErrors.file || validationErrors.commercialSurcharge
-          ? 4
-          : validationErrors.title
-            ? 2
-            : editId
-              ? 2
-              : 1,
-      );
-      return;
-    }
+          const validationErrors = validateAll();
+      if (Object.keys(validationErrors).length > 0) {
+        const target: WizardStepId = validationErrors.price
+          ? "price"
+          : validationErrors.commercialSurcharge
+            ? (data.hasCommercialLicense ? "commercialSurcharge" : "commercial")
+            : validationErrors.title
+              ? "basics"
+              : validationErrors.file
+                ? "files"
+                : editId ? "basics" : "kind";
+        if (steps.some((item) => item.id === target)) setStep(target);
+        return;
+      }
     for (const file of data.downloadFiles) {
       const extension = file.name.toLowerCase().split(".").pop() ?? "";
       if (BLOCKED_DANGEROUS_EXTENSIONS.has(extension)) {
@@ -425,7 +491,7 @@ function NewListingPage() {
       </Link>
 
       <h1 className="mt-5 font-display text-4xl font-black text-brand-ink sm:text-5xl">{editId ? "Listing bearbeiten" : "Neues Listing"}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{editId ? "Aktualisiere die Angaben zu deinem Angebot." : "In fünf klaren Schritten online — du kannst später alles ändern."}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{editId ? "Aktualisiere die Angaben zu deinem Angebot." : "In klaren Schritten online — du kannst später alles ändern."}</p>
       {sellerStatus && !editId && (
         <p className="mt-3 inline-flex rounded-full border border-brand/20 bg-brand-soft/50 px-4 py-2 text-xs font-bold text-brand-ink">
           Heute noch {Math.max(0, sellerStatus.dailyLimit - sellerStatus.todayCount)} von {sellerStatus.dailyLimit} Uploads übrig{sellerStatus.isPro ? " · Pro" : " · Free"}
@@ -452,20 +518,20 @@ function NewListingPage() {
         </p>
       )}
       <div className="mt-6 flex items-center gap-2">
-        {STEP_LABELS.map((label, i) => (
+        {STEP_GROUP_LABELS.map((label, i) => (
           <div key={label} className="flex-1">
-            <div className={`h-2 rounded-full transition-colors ${i + 1 <= step ? "bg-brand" : "bg-border"}`} />
-            <div className={`mt-1.5 hidden text-[11px] font-bold uppercase tracking-widest sm:block ${i + 1 <= step ? "text-brand" : "text-muted-foreground"}`}>{label}</div>
+            <div className={`h-2 rounded-full transition-colors ${currentStep.group >= i ? "bg-brand" : "bg-border"}`} />
+            <div className={`mt-1.5 hidden text-[11px] font-bold uppercase tracking-widest sm:block ${currentStep.group >= i ? "text-brand" : "text-muted-foreground"}`}>{label}</div>
           </div>
         ))}
       </div>
       <div className="mt-2 text-xs font-bold uppercase tracking-widest text-brand sm:hidden">
-        Schritt {step} von {TOTAL_STEPS} · {STEP_LABELS[step - 1]}
+        Schritt {stepIndex + 1} von {steps.length} · {currentStep.label}
       </div>
 
       {loadingEdit ? <div className="mt-6 h-96 animate-pulse rounded-3xl bg-brand-soft/50" /> : <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
         <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl border border-border bg-card p-6 sm:p-8">
-          {step === 1 && !editId && (
+          {step === "kind" && (
             <div>
               <h2 className="font-display text-2xl font-black text-brand-ink">Art des Produkts</h2>
               <p className="mt-1 text-sm text-muted-foreground">CreaHQ ist auf digitale Produkte ausgerichtet.</p>
@@ -481,7 +547,7 @@ function NewListingPage() {
             </div>
           )}
 
-          {step === 2 && (
+          {step === "basics" && (
             <div className="space-y-5">
               <h2 className="font-display text-2xl font-black text-brand-ink">Basis-Informationen</h2>
               <Field label="Produkttitel" required error={errors.title}>
@@ -535,7 +601,7 @@ function NewListingPage() {
             </div>
           )}
 
-          {step === 3 && (
+          {step === "pricing" && (
             <div className="space-y-5">
               <h2 className="font-display text-2xl font-black text-brand-ink">Preismodell</h2>
               <p className="text-sm text-muted-foreground">Wähle, ob dein Produkt einmalig oder monatlich verkauft wird. Den Preis legst du im nächsten Schritt fest.</p>
@@ -562,10 +628,12 @@ function NewListingPage() {
             </div>
           )}
 
-          {step === 4 && (
+          {step === "price" && (
             <div className="space-y-5">
-              <h2 className="font-display text-2xl font-black text-brand-ink">Preis &amp; Konditionen</h2>
-              <p className="text-sm font-semibold text-brand-ink">4.1 Preis</p>
+              <div>
+                <h2 className="font-display text-2xl font-black text-brand-ink">4.1 Preis</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Lege deinen Preis fest. Die Gebühren zeigen wir dir direkt darunter.</p>
+              </div>
               <Field
                 label={data.billingInterval === "monthly" ? "Preis pro Monat in €" : "Preis in €"}
                 hint={data.billingInterval === "monthly" ? "Mindestens 1,00 € pro Monat" : "0,00 € für ein Freebie oder mindestens 1,00 € für Bezahlartikel"}
@@ -610,12 +678,16 @@ function NewListingPage() {
                   </div>
                 );
               })()}
+            </div>
+          )}
 
+          {step === "commercial" && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="font-display text-2xl font-black text-brand-ink">4.2 Gewerbliche Lizenz (optional)</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Entscheide, ob Käufer dein Produkt auch kommerziell nutzen dürfen.</p>
+              </div>
               <div className="space-y-4 rounded-2xl border border-border bg-surface/60 p-4">
-                <div>
-                  <h3 className="font-display text-lg font-black text-brand-ink">4.2 Gewerbliche Lizenz (optional)</h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground">Entscheide, ob Käufer dein Produkt auch kommerziell nutzen dürfen.</p>
-                </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <button
                     type="button"
@@ -658,32 +730,6 @@ function NewListingPage() {
                   </ul>
                 </div>
 
-                {data.hasCommercialLicense && (
-                  <div className="space-y-3 rounded-xl border border-border bg-card p-3">
-                    <Field label="4.3 Lizenz-Aufpreis in €" hint="Käufer zahlen Basispreis + Aufpreis. Beispiel: 9,00 € Basis + 15,00 € Aufpreis = 24,00 €." error={errors.commercialSurcharge}>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="0.01"
-                        min="1"
-                        value={data.commercialSurcharge}
-                        onChange={(e) => update("commercialSurcharge", e.target.value)}
-                        className={inputCls(!!errors.commercialSurcharge)}
-                      />
-                    </Field>
-                    <Field label="Gewerbliche Lizenz" hint="Maximal 600 Zeichen. Beschreibe, was Firmen mit dem Produkt tun dürfen.">
-                      <textarea
-                        value={data.licenseCommercialText}
-                        onChange={(e) => update("licenseCommercialText", e.target.value)}
-                        maxLength={600}
-                        rows={3}
-                        placeholder="z. B. Für Kundenprojekte, kommerzielle Nutzung und unbegrenzte Endprodukte."
-                        className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
-                      />
-                    </Field>
-                  </div>
-                )}
-
                 <Field label="Standard-Lizenz (optional)" hint="Maximal 600 Zeichen. Der Text erscheint auf der Produktseite und im Lizenzbereich.">
                   <textarea
                     value={data.licenseStandardText}
@@ -694,27 +740,74 @@ function NewListingPage() {
                     className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
                   />
                 </Field>
-
-                <div className="rounded-xl border border-border bg-card p-3">
-                  <label className="flex items-start gap-3 text-sm text-brand-ink">
-                    <input
-                      type="checkbox"
-                      checked={data.generatesLicenseKey}
-                      onChange={(e) => update("generatesLicenseKey", e.target.checked)}
-                      className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand,#7c3aed)]"
-                    />
-                    <span>
-                      <span className="flex items-center gap-1.5 font-bold"><KeyRound className="h-4 w-4 text-brand" /> 4.4 Lizenzschlüssel generieren</span>
-                      <span className="block text-xs text-muted-foreground">Nur aktivieren, wenn du Software, Skripte oder Plugins (z. B. für Blender oder WordPress) anbietest, die beim Start einen Lizenzschlüssel abfragen. Für ZIP-Dateien, Bilder, PDFs oder Audio einfach deaktiviert lassen.</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">Format: CREA-XXXX-XXXX-XXXX. Käufer finden den Schlüssel im Dashboard neben dem Download.</span>
-                    </span>
-                  </label>
-                </div>
               </div>
+            </div>
+          )}
 
+          {step === "commercialSurcharge" && data.hasCommercialLicense && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="font-display text-2xl font-black text-brand-ink">4.3 Lizenz-Aufpreis</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Lege fest, was Firmen zusätzlich zur Standard-Lizenz zahlen.</p>
+              </div>
+              <div className="space-y-4 rounded-2xl border border-border bg-surface/60 p-4">
+                <Field label="Lizenz-Aufpreis in €" required hint="Käufer zahlen Basispreis + Aufpreis. Beispiel: 9,00 € Basis + 15,00 € Aufpreis = 24,00 €." error={errors.commercialSurcharge}>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="1"
+                    value={data.commercialSurcharge}
+                    onChange={(e) => update("commercialSurcharge", e.target.value)}
+                    className={inputCls(!!errors.commercialSurcharge)}
+                  />
+                </Field>
+                <Field label="Gewerbliche Lizenz" hint="Maximal 600 Zeichen. Beschreibe, was Firmen mit dem Produkt tun dürfen.">
+                  <textarea
+                    value={data.licenseCommercialText}
+                    onChange={(e) => update("licenseCommercialText", e.target.value)}
+                    maxLength={600}
+                    rows={3}
+                    placeholder="z. B. Für Kundenprojekte, kommerzielle Nutzung und unbegrenzte Endprodukte."
+                    className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-brand focus:outline-none"
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
+
+          {step === "licenseKey" && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="font-display text-2xl font-black text-brand-ink">4.4 Lizenzschlüssel</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Nur für Software, Skripte und Plugins mit Schlüsselprüfung.</p>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface/60 p-4">
+                <label className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-sm text-brand-ink">
+                  <input
+                    type="checkbox"
+                    checked={data.generatesLicenseKey}
+                    onChange={(e) => update("generatesLicenseKey", e.target.checked)}
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand,#7c3aed)]"
+                  />
+                  <span>
+                    <span className="flex items-center gap-1.5 font-bold"><KeyRound className="h-4 w-4 text-brand" /> Lizenzschlüssel generieren</span>
+                    <span className="block text-xs text-muted-foreground">Nur aktivieren, wenn du Software, Skripte oder Plugins (z. B. für Blender oder WordPress) anbietest, die beim Start einen Lizenzschlüssel abfragen. Für ZIP-Dateien, Bilder, PDFs oder Audio einfach deaktiviert lassen.</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">Format: CREA-XXXX-XXXX-XXXX. Käufer finden den Schlüssel im Dashboard neben dem Download.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {step === "files" && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="font-display text-2xl font-black text-brand-ink">4.5 Dateien &amp; Order-Bump</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{data.kind === "digital" ? "Lade die Datei hoch, die Käufer nach dem Kauf erhalten." : "Lege Versand und Konditionen fest."}</p>
+              </div>
               {data.kind === "digital" ? (
                 <div className="grid gap-3">
-                  <p className="text-sm font-semibold text-brand-ink">4.5 Dateien &amp; Order-Bump</p>
                   <p className="rounded-2xl bg-brand-soft/60 p-4 text-sm text-brand-ink">
                     Digitale Produkte brauchen keinen Versand — Käufer laden die Datei direkt nach dem Kauf herunter.
                   </p>
@@ -822,7 +915,7 @@ function NewListingPage() {
             </div>
           )}
 
-          {step === 5 && (
+          {step === "images" && (
             <div className="space-y-6">
               <div>
                 <h2 className="font-display text-2xl font-black text-brand-ink">Bilder &amp; Veröffentlichung</h2>
@@ -975,16 +1068,16 @@ function NewListingPage() {
           )}
 
           <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-8 flex items-center justify-between gap-3 border-t border-border bg-background/95 p-4 backdrop-blur sm:-mx-8 sm:-mb-8">
-            {step === 1 ? (
+            {stepIndex === 0 ? (
               <Link to="/dashboard" search={{ tab: "listings" }} className="inline-flex items-center gap-1 rounded-full border border-border px-5 py-3 text-sm font-bold text-brand-ink">
                 Abbrechen
               </Link>
             ) : (
-              <button type="button" onClick={() => setStep((s) => Math.max(editId ? 2 : 1, s - 1))} className="inline-flex items-center gap-1 rounded-full border border-border px-5 py-3 text-sm font-bold text-brand-ink">
+              <button type="button" onClick={() => goToStep(stepIndex - 1)} className="inline-flex items-center gap-1 rounded-full border border-border px-5 py-3 text-sm font-bold text-brand-ink">
                 <ChevronLeft className="h-4 w-4" /> Zurück
               </button>
             )}
-            {step < TOTAL_STEPS ? (
+            {stepIndex < steps.length - 1 ? (
               <button type="button" onClick={next} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow">
                 Weiter <ChevronRight className="h-4 w-4" />
               </button>
@@ -999,7 +1092,7 @@ function NewListingPage() {
         {/* Live-Vorschau */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">So könnte es aussehen</div>
-          {step === 5 ? (
+          {step === "images" ? (
             <div className="mt-2 pointer-events-none select-none">
               <ListingGridCard listing={previewListing} />
             </div>
