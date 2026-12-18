@@ -4,6 +4,7 @@ import { Hero } from "@/components/landing/Hero";
 import { DiscoverRail } from "@/components/landing/DiscoverRail";
 import { SellerInvite } from "@/components/landing/SellerInvite";
 import { FaqStickerBoard } from "@/components/landing/FaqStickerBoard";
+import { ThemeHintBanner } from "@/components/ThemeHintBanner";
 import { fetchTopWeek, fetchFresh, fetchProSpotlight, fetchHiddenGems } from "@/lib/listings.functions";
 
 const topQuery = queryOptions({ queryKey: ["top-week"], queryFn: () => fetchTopWeek() });
@@ -53,6 +54,7 @@ function Index() {
   const { data: gems } = useSuspenseQuery(gemsQuery);
   return (
     <div className="relative">
+      <ThemeHintBanner />
       <Hero />
       <div id="entdecken" className="scroll-mt-24">
         <DiscoverRail slug="top-10" title="Top 10 gerade beliebt" subtitle="Die meistverkauften Produkte der letzten 7 Tage." items={top?.slice(0, 10)} />

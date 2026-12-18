@@ -25,6 +25,17 @@ export function ProfileMenu() {
   const qc = useQueryClient();
   const { totalCount } = useCart();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<string | null>(null);
+
+  useEffect(() => {
+    function onOpenSettings(e: Event) {
+      const detail = (e as CustomEvent<{ section?: string }>).detail;
+      setSettingsSection(detail?.section ?? null);
+      setSettingsOpen(true);
+    }
+    window.addEventListener("creahq:open-settings", onOpenSettings);
+    return () => window.removeEventListener("creahq:open-settings", onOpenSettings);
+  }, []);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [shopHandle, setShopHandle] = useState<string | null>(null);
 
@@ -79,7 +90,11 @@ export function ProfileMenu() {
 
   return (
     <>
-    <SettingsDrawer open={settingsOpen} onOpenChange={setSettingsOpen} />
+    <SettingsDrawer
+      open={settingsOpen}
+      onOpenChange={(value) => { setSettingsOpen(value); if (!value) setSettingsSection(null); }}
+      initialSection={settingsSection}
+    />
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
@@ -108,7 +123,7 @@ export function ProfileMenu() {
                 <Store className="mr-2 h-4 w-4" /> {t("Mein Shop")}
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" /> {t("Einstellungen")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { setSettingsSection(null); setSettingsOpen(true); }}><Settings className="mr-2 h-4 w-4" /> {t("Einstellungen")}</DropdownMenuItem>
 
             <DropdownMenuItem asChild>
               <Link to="/warenkorb">
@@ -129,7 +144,7 @@ export function ProfileMenu() {
         ) : (
           <>
             <DropdownMenuLabel>{t("Willkommen bei CreaHQ")}</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" /> {t("Einstellungen")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { setSettingsSection(null); setSettingsOpen(true); }}><Settings className="mr-2 h-4 w-4" /> {t("Einstellungen")}</DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to="/auth" search={{ mode: "signin" }}><LogIn className="mr-2 h-4 w-4" /> {t("Anmelden")}</Link>
             </DropdownMenuItem>
