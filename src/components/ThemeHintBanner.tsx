@@ -31,16 +31,16 @@ export function ThemeHintBanner() {
     <AnimatePresence>
       {visible && (
         <motion.div
-          initial={{ y: -32, opacity: 0 }}
+          initial={{ y: -8, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -32, opacity: 0 }}
-          transition={{ duration: 0.35, ease: "easeOut" }}
-          className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex justify-center px-3"
+          exit={{ y: -8, opacity: 0 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+          className="mx-auto w-full max-w-[1920px] px-4 pt-4 sm:px-6 lg:px-10 xl:px-12"
         >
           <div
             role="dialog"
             aria-label="Hinweis zu Hintergrund und Farben"
-            className="pointer-events-auto w-full max-w-xl rounded-2xl border border-brand/30 bg-card p-4 shadow-2xl shadow-brand/15 sm:p-5"
+            className="w-full rounded-2xl border border-brand/30 bg-card p-4 shadow-xl shadow-brand/10 sm:p-5"
           >
             <div className="flex items-start gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand">
