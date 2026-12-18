@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Settings, Store, Sun, Moon, Languages, ShoppingBag, ShieldCheck, ArrowLeft, ChevronRight, ExternalLink, Check, RotateCcw } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -15,9 +15,12 @@ const sections = [
   { id: "language", label: "Sprache", icon: Languages }, { id: "orders", label: "Meine Bestellungen", icon: ShoppingBag },
   { id: "security", label: "Konto & Sicherheit", icon: ShieldCheck },
 ] as const;
-export function SettingsDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function SettingsDrawer({ open, onOpenChange, initialSection }: { open: boolean; onOpenChange: (open: boolean) => void; initialSection?: string | null }) {
   const { t } = useI18n();
-  const [section, setSection] = useState<string | null>(null);
+  const [section, setSection] = useState<string | null>(initialSection ?? null);
+  useEffect(() => {
+    if (open) setSection(initialSection ?? null);
+  }, [open, initialSection]);
   const { mode, setMode, themeId, setTheme, resetTheme, backgroundsEnabled, toggleBackgrounds } = useTheme(); const { user } = useAuth();
   const { data: profile } = useQuery({ queryKey: ["profile", "settings", user?.id], enabled: !!user && open, queryFn: async () => {
     if (!user) return null;

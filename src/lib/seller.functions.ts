@@ -315,7 +315,8 @@ export const updateListing = createServerFn({ method: "POST" })
     }
 
     const images = (data.images ?? []).filter((url) => /^https:\/\//i.test(url)).slice(0, 8);
-    const { data: row, error } = await context.supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row, error } = await supabaseAdmin
       .from("listings")
       .update({
         title,
@@ -405,8 +406,9 @@ export const createListing = createServerFn({ method: "POST" })
     }
 
     const moderation_status = "approved";
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: row, error } = await supabase
+    const { data: row, error } = await supabaseAdmin
       .from("listings")
       .insert({
         seller_id: userId,
@@ -443,7 +445,6 @@ export const createListing = createServerFn({ method: "POST" })
       throw new Error(error.message);
     }
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error: roleError } = await supabaseAdmin
       .from("user_roles")
       .upsert({ user_id: userId, role: "seller" }, { onConflict: "user_id,role", ignoreDuplicates: true });

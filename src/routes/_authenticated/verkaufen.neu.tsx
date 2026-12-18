@@ -1015,7 +1015,7 @@ function NewListingPage() {
                     maxLength={2000}
                     rows={5}
                     placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
-                    className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                    className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-amber-950 placeholder:text-amber-900/45 focus:outline-none focus:ring-2 focus:ring-brand"
                   />
                   <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
                   <button
