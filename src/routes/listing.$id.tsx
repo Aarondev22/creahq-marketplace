@@ -24,7 +24,7 @@ import { ReportButton } from "@/components/ReportButton";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 import { createListingSubscriptionCheckout } from "@/lib/subscriptions.functions";
 import { validateBuyerPriceCents } from "@/lib/launch-rules";
-import { buyerProtectionFeeCents, validateTipCents } from "@/lib/fees";
+import { buyerProtectionFeeCents, parseTipInputCents, validateTipCents } from "@/lib/fees";
 import { paymentClarity } from "@/lib/payment-clarity";
 import {
   normalizeLicenseType,
@@ -229,7 +229,7 @@ function ListingView({
   }
 
   function continueWithTip() {
-    const tipCents = tipChoice === "custom" ? parseTipInputToCents(customTip) : tipChoice;
+    const tipCents = tipChoice === "custom" ? parseTipInputCents(customTip) : tipChoice;
     if (tipCents === null) {
       setTipError("Bitte einen gültigen Betrag mit höchstens zwei Nachkommastellen angeben.");
       return;
@@ -239,13 +239,17 @@ function ListingView({
       setTipError(tipValidation);
       return;
     }
+    void recordCreatorAnalytics("cart_add", l.id).catch((error: unknown) => {
+      console.warn("Warenkorb-Aktion konnte nicht erfasst werden.", error);
+    });
     addItem({
       id: l.id,
       title: l.title,
       price_cents: 0,
+      ...(l.price_model === "pwyw" ? { base_price_cents: 0 } : {}),
       cover_url: l.cover_url,
       kind: l.kind,
-      price_model: "fixed",
+      price_model: l.price_model,
       billing_interval: "one_time",
       license_type: "standard",
       tip_cents: tipCents,
@@ -476,7 +480,7 @@ function ListingView({
               if (l.billing_interval === "monthly") {
                 void handleSubscribe();
               } else if (isFreeOffer) {
-                void openFreeTip();
+                openFreeTip();
               } else {
                 handleAddToCart(selectedPriceCents, licenseType);
               }
@@ -558,13 +562,6 @@ function ListingView({
       />
     </div>
   );
-}
-
-function parseTipInputToCents(value: string): number | null {
-  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim());
-  if (!match) return null;
-  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 function previewNotice(l: ListingDetail): string {

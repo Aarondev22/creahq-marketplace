@@ -497,6 +497,7 @@ export type AdminListing = {
   seller_name: string | null;
   moderation_status: string;
   moderation_note: string | null;
+  moderation_at: string | null;
   status: string;
   cover_url: string | null;
   created_at: string;
@@ -511,7 +512,7 @@ export const listModerationQueue = createServerFn({ method: "GET" })
     for (let from = 0; ; from += 1000) {
       const { data, error } = await supabaseAdmin
         .from("listings")
-        .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at")
+        .select("id,title,seller_id,moderation_status,moderation_note,moderation_at,status,cover_url,created_at")
         .or("moderation_status.eq.pending,moderation_status.eq.rejected,status.neq.published")
         .order("created_at", { ascending: false })
         .range(from, from + 999);
@@ -564,8 +565,8 @@ export const moderateListing = createServerFn({ method: "POST" })
       .from("listings")
       .update(
         data.moderation_status === "approved"
-          ? { moderation_status: "approved", status: "published", moderation_note: data.moderation_note }
-          : { moderation_status: "rejected", status: "draft", moderation_note: data.moderation_note },
+          ? { moderation_status: "approved", status: "published", moderation_note: data.moderation_note, moderation_at: new Date().toISOString() }
+          : { moderation_status: "rejected", status: "draft", moderation_note: data.moderation_note, moderation_at: new Date().toISOString() },
       )
       .eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -752,7 +753,7 @@ export const listAllListings = createServerFn({ method: "GET" })
       : [];
     let query = supabaseAdmin
       .from("listings")
-      .select("id,title,seller_id,moderation_status,moderation_note,status,cover_url,created_at,price_cents,currency,category", { count: "exact" })
+      .select("id,title,seller_id,moderation_status,moderation_note,moderation_at,status,cover_url,created_at,price_cents,currency,category", { count: "exact" })
       .order("created_at", { ascending: false });
     if (needle) query = query.or(`title.ilike.%${needle}%,category.ilike.%${needle}%`);
     if (categoryValues.length > 0) query = query.in("category", categoryValues);
@@ -813,15 +814,17 @@ export const bulkModerateListings = createServerFn({ method: "POST" })
     if (data.action === "approve" && listings.some((listing) => listing.kind !== "digital")) {
       throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
     }
+    const moderationAt = new Date().toISOString();
     const update: {
       moderation_status?: "approved" | "rejected";
       status?: "draft" | "published";
       moderation_note?: string | null;
+      moderation_at?: string | null;
     } = data.action === "approve"
-      ? { moderation_status: "approved", status: "published", moderation_note: data.moderation_note }
+      ? { moderation_status: "approved", status: "published", moderation_note: data.moderation_note, moderation_at: moderationAt }
       : data.action === "reject"
-        ? { moderation_status: "rejected", status: "draft", moderation_note: data.moderation_note }
-        : { status: "draft", moderation_note: data.moderation_note ?? "admin_paused" };
+        ? { moderation_status: "rejected", status: "draft", moderation_note: data.moderation_note, moderation_at: moderationAt }
+        : { status: "draft", moderation_note: data.moderation_note ?? "admin_paused", moderation_at: moderationAt };
     const { error } = await supabaseAdmin
       .from("listings")
       .update(update)
@@ -854,6 +857,7 @@ export const setListingStatus = createServerFn({ method: "POST" })
       .update({
         status: data.status,
         moderation_note: data.status === "draft" ? "admin_paused" : null,
+        moderation_at: new Date().toISOString(),
       })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -874,7 +878,7 @@ export const deleteListingAdmin = createServerFn({ method: "POST" })
     if (usage && usage.length > 0) {
       const { error } = await supabaseAdmin
         .from("listings")
-        .update({ status: "archived", moderation_status: "rejected", moderation_note: "Vom Admin archiviert" })
+        .update({ status: "archived", moderation_status: "rejected", moderation_note: "Vom Admin archiviert", moderation_at: new Date().toISOString() })
         .eq("id", data.id);
       if (error) throw new Error(error.message);
       return { ok: true, archived: true };

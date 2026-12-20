@@ -250,20 +250,55 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
 
       <main data-shop-canvas="true" className="shop-custom-canvas">
         {editingContent ?? <ShopCustomContent code={parseShopCode(profile.shop_theme, isPro)} />}
-        {parseShopModules(profile.shop_theme).filter((module) => !module.hidden && (module.type === "highlight" || module.type === "products") === false).map((module) => (
-          <section key={module.id} data-shop-module={module.type} className={`shop-module shop-module-${module.type} mt-6 rounded-3xl border border-border bg-card p-5`}>
-            {module.title && <h3 className="font-display text-xl font-black text-brand-ink">{module.title}</h3>}
-            {module.text && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-foreground/80">{module.text}</p>}
-            {module.type === "image" && module.imageUrl && (
-              <img src={module.imageUrl} alt={module.title || "Shop-Bild"} className="mt-3 w-full rounded-2xl object-cover" />
-            )}
-            {module.type === "cta" && (
-              <Link to="/browse" search={{ q: "", kind: "" as const, cat: "", min: "", max: "", sort: "new" as const }} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
-                {module.title || "Jetzt entdecken"}
-              </Link>
-            )}
-          </section>
-        ))}
+        {parseShopModules(profile.shop_theme).filter((module) => !module.hidden).map((module) => {
+          const selected = module.type === "highlight"
+            ? listings.filter((l) => (module.listingId ? l.id === module.listingId : l.id === highlight?.id))
+            : [];
+          const moduleListings = module.type === "highlight"
+            ? (selected.length > 0 ? selected : listings).slice(0, 1)
+            : module.type === "products"
+              ? listings.slice(0, 4)
+              : [];
+          const linkLabel = module.type === "cta"
+            ? (module.title || "Jetzt entdecken")
+            : module.type === "social"
+              ? (module.title || "Profil besuchen")
+              : "Mehr ansehen";
+          return (
+            <section key={module.id} data-shop-module={module.type} className={`shop-module shop-module-${module.type} mt-6 rounded-3xl border border-border bg-card p-5`}>
+              {module.title && module.type !== "cta" && <h3 className="font-display text-xl font-black text-brand-ink">{module.title}</h3>}
+              {module.text && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-foreground/80">{module.text}</p>}
+              {module.type === "image" && module.imageUrl && (
+                <img src={module.imageUrl} alt={module.title || "Shop-Bild"} className="mt-3 w-full rounded-2xl object-cover" />
+              )}
+              {moduleListings.length > 0 && (
+                <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                  {moduleListings.map((l, i) => (
+                    <FxCard key={l.id} theme={theme} index={i}>
+                      <ListingGridCard listing={l} />
+                    </FxCard>
+                  ))}
+                </div>
+              )}
+              {(module.type === "cta" || module.type === "social" || (module.type === "image" && Boolean(module.linkUrl))) && (
+                module.linkUrl ? (
+                  <a
+                    href={module.linkUrl}
+                    target={module.linkUrl.startsWith("/") ? undefined : "_blank"}
+                    rel={module.linkUrl.startsWith("/") ? undefined : "noreferrer"}
+                    className="mt-3 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground"
+                  >
+                    {linkLabel}
+                  </a>
+                ) : module.type === "cta" ? (
+                  <Link to="/browse" search={{ q: "", kind: "" as const, cat: "", min: "", max: "", sort: "new" as const }} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
+                    {linkLabel}
+                  </Link>
+                ) : null
+              )}
+            </section>
+          );
+        })}
       </main>
 
       {sections.map((s) => (s === "highlight" ? highlightBlock : s === "listings" ? listingsBlock : null))}

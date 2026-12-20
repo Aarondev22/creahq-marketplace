@@ -11,6 +11,7 @@ import {
   saveRecentSearches,
   searchDropdownState,
   SEARCH_POPULAR_FALLBACK,
+  SEARCH_RESULT_LIMIT,
 } from "@/lib/search-rules";
 
 type Row =
@@ -72,7 +73,7 @@ export function SearchBar() {
             name: shop.display_name,
             image_url: shop.image_url,
           })),
-        ].slice(0, 10);
+        ].slice(0, SEARCH_RESULT_LIMIT);
         setRows(combined);
         setError(false);
       } catch {

@@ -218,6 +218,7 @@ export async function triageReport(reportId: string): Promise<AiTriageResult> {
         moderation_status: "rejected",
         status: "draft",
         moderation_note: `KI: ${note}`.slice(0, 500),
+        moderation_at: now,
       })
       .eq("id", report.target_id);
     if (!listingError) {

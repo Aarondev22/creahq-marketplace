@@ -471,6 +471,7 @@ export type Database = {
           license_commercial_text: string | null
           license_standard_text: string | null
           location: string | null
+          moderation_at: string | null
           moderation_note: string | null
           moderation_status: string
           order_bump_listing_id: string | null
@@ -510,6 +511,7 @@ export type Database = {
           license_commercial_text?: string | null
           license_standard_text?: string | null
           location?: string | null
+          moderation_at?: string | null
           moderation_note?: string | null
           moderation_status?: string
           order_bump_listing_id?: string | null
@@ -548,6 +550,7 @@ export type Database = {
           license_commercial_text?: string | null
           license_standard_text?: string | null
           location?: string | null
+          moderation_at?: string | null
           moderation_note?: string | null
           moderation_status?: string
           order_bump_listing_id?: string | null

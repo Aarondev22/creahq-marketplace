@@ -10,7 +10,8 @@ import { selectRelated } from "./related-rules";
 import { buildSandboxDoc, sanitizeShopCss } from "./shopCode";
 import { directPublishState, isPublicListing } from "./visibility-rules";
 import { sanitizeHeroSlide, slideTemplateBackground } from "./hero-slides";
-import { validateTipCents } from "./fees";
+import { parseTipInputCents, validateTipCents } from "./fees";
+import { parseShopModules } from "./shopModules";
 
 describe("Suche", () => {
   const products = [
@@ -123,6 +124,34 @@ describe("Sofort-Veröffentlichung und Gratis-Produkte", () => {
     expect(validateTipCents(100)).not.toBeNull();
     expect(validateTipCents(200)).toBeNull();
     expect(validateTipCents(-1)).not.toBeNull();
+  });
+
+  it("liest Trinkgeld-Eingaben in Cent und lehnt ungültige Werte ab", () => {
+    expect(parseTipInputCents("5")).toBe(500);
+    expect(parseTipInputCents("5,5")).toBe(550);
+    expect(parseTipInputCents("2.00")).toBe(200);
+    expect(parseTipInputCents("2,555")).toBeNull();
+    expect(parseTipInputCents("abc")).toBeNull();
+    expect(parseTipInputCents("")).toBeNull();
+  });
+});
+
+describe("Shop-Module", () => {
+  it("parst bearbeitbare Felder und filtert unsichere Links", () => {
+    const modules = parseShopModules({
+      shopModules: [
+        { id: "m1", type: "highlight", title: "Top", listingId: "123e4567-e89b-12d3-a456-426614174000", linkUrl: "javascript:alert(1)" },
+        { id: "m2", type: "cta", title: "Los", linkUrl: "https://example.com", text: "Mehr" },
+        { id: "m3", type: "image", imageUrl: "/bild.png", linkUrl: "/browse" },
+        { id: "m4", type: "unbekannt" },
+      ],
+    });
+    expect(modules.map((m) => m.id)).toEqual(["m1", "m2", "m3"]);
+    expect(modules[0]!.listingId).toBe("123e4567-e89b-12d3-a456-426614174000");
+    expect(modules[0]!.linkUrl).toBe("");
+    expect(modules[1]!.linkUrl).toBe("https://example.com");
+    expect(modules[2]!.imageUrl).toBe("");
+    expect(modules[2]!.linkUrl).toBe("/browse");
   });
 });
 

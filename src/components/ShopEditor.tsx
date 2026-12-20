@@ -104,7 +104,7 @@ export function ShopEditor({ userId }: { userId: string }) {
           banner_url: bannerUrl,
           shop_sections: sections,
           highlight_listing_id: highlight || null,
-          shop_theme: { ...rawTheme, shopModules: modules },
+          shop_theme: { ...rawTheme, shopModules: parseShopModules({ shopModules: modules }) },
         })
         .eq("id", userId);
       if (error) throw error;
@@ -267,11 +267,13 @@ export function ShopEditor({ userId }: { userId: string }) {
               key={entry.type}
               type="button"
               onClick={() => setModules((current) => [...current, {
-                id: `modul-${Date.now().toString(36)}`,
+                id: `modul-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
                 type: entry.type as ShopModuleType,
                 title: entry.label,
                 text: "",
                 imageUrl: "",
+                linkUrl: "",
+                listingId: "",
                 hidden: false,
               }])}
               className="inline-flex min-h-9 items-center rounded-full border border-brand/40 bg-card px-3 text-xs font-bold text-brand-ink hover:border-brand"
@@ -283,35 +285,56 @@ export function ShopEditor({ userId }: { userId: string }) {
         {modules.length === 0 ? (
           <p className="text-xs text-muted-foreground">Noch keine Module angelegt.</p>
         ) : (
-          <ul className="space-y-2">
-            {modules.map((module, index) => (
-              <li key={module.id} className="space-y-2 rounded-2xl border border-border bg-card p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-brand-ink">{SHOP_MODULE_TYPES.find((entry) => entry.type === module.type)?.label ?? module.type}</span>
-                  <div className="flex gap-1">
-                    <button type="button" aria-label="Modul nach oben" disabled={index === 0} onClick={() => setModules((current) => { const next = [...current]; [next[index - 1], next[index]] = [next[index]!, next[index - 1]!]; return next; })} className="grid h-9 w-9 place-items-center rounded-lg border border-border disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
-                    <button type="button" aria-label="Modul nach unten" disabled={index === modules.length - 1} onClick={() => setModules((current) => { const next = [...current]; [next[index + 1], next[index]] = [next[index]!, next[index + 1]!]; return next; })} className="grid h-9 w-9 place-items-center rounded-lg border border-border disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
-                    <button type="button" aria-pressed={module.hidden} onClick={() => setModules((current) => current.map((item) => item.id === module.id ? { ...item, hidden: !item.hidden } : item))} className="inline-flex min-h-9 items-center rounded-lg border border-border px-2 text-[11px] font-bold text-brand-ink">{module.hidden ? "Einblenden" : "Ausblenden"}</button>
-                    <button type="button" aria-label="Modul löschen" onClick={() => setModules((current) => current.filter((item) => item.id !== module.id))} className="grid h-9 w-9 place-items-center rounded-lg border border-border text-red-600"><Trash2 className="h-4 w-4" /></button>
+          <ul className="space-y-3">
+            {modules.map((module, index) => {
+              const meta = SHOP_MODULE_TYPES.find((entry) => entry.type === module.type);
+              const update = (patch: Partial<ShopModule>) => setModules((current) =>
+                current.map((item) => (item.id === module.id ? { ...item, ...patch } : item)),
+              );
+              return (
+                <li key={module.id} className="space-y-3 rounded-2xl border border-border bg-card p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-brand-ink">{meta?.label ?? module.type}</span>
+                    <div className="flex gap-1">
+                      <button type="button" aria-label="Modul nach oben" disabled={index === 0} onClick={() => setModules((current) => { const next = [...current]; [next[index - 1], next[index]] = [next[index]!, next[index - 1]!]; return next; })} className="grid h-9 w-9 place-items-center rounded-lg border border-border disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+                      <button type="button" aria-label="Modul nach unten" disabled={index === modules.length - 1} onClick={() => setModules((current) => { const next = [...current]; [next[index + 1], next[index]] = [next[index]!, next[index + 1]!]; return next; })} className="grid h-9 w-9 place-items-center rounded-lg border border-border disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+                      <button type="button" aria-pressed={module.hidden} onClick={() => update({ hidden: !module.hidden })} className="inline-flex min-h-9 items-center rounded-lg border border-border px-2 text-[11px] font-bold text-brand-ink">{module.hidden ? "Einblenden" : "Ausblenden"}</button>
+                      <button type="button" aria-label="Modul löschen" onClick={() => setModules((current) => current.filter((item) => item.id !== module.id))} className="grid h-9 w-9 place-items-center rounded-lg border border-border text-red-600"><Trash2 className="h-4 w-4" /></button>
+                    </div>
                   </div>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="text-[11px] font-bold text-muted-foreground">Titel
-                    <input value={module.title} maxLength={120} onChange={(e) => setModules((current) => current.map((item) => item.id === module.id ? { ...item, title: e.target.value } : item))} className="mt-1 min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-brand-ink" />
-                  </label>
-                  {module.type === "image" && (
-                    <label className="text-[11px] font-bold text-muted-foreground">Bild-URL (https://)
-                      <input value={module.imageUrl} onChange={(e) => setModules((current) => current.map((item) => item.id === module.id ? { ...item, imageUrl: e.target.value } : item))} className="mt-1 min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-brand-ink" />
+                  {meta && <p className="text-[11px] text-muted-foreground">{meta.hint}</p>}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="text-[11px] font-bold text-muted-foreground">{module.type === "cta" ? "Button-Text" : "Titel / Überschrift"}
+                      <input value={module.title} maxLength={120} onChange={(e) => update({ title: e.target.value })} className="mt-1 min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-brand-ink" />
                     </label>
-                  )}
-                </div>
-                {!["highlight", "products", "image"].includes(module.type) && (
-                  <label className="block text-[11px] font-bold text-muted-foreground">Text
-                    <textarea value={module.text} rows={3} maxLength={1200} onChange={(e) => setModules((current) => current.map((item) => item.id === module.id ? { ...item, text: e.target.value } : item))} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-brand-ink" />
+                    {module.type === "highlight" && (
+                      <label className="text-[11px] font-bold text-muted-foreground">Produkt
+                        <select value={module.listingId} onChange={(e) => update({ listingId: e.target.value })} className="mt-1 min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm font-semibold text-brand-ink">
+                          <option value="">— Shop-Highlight verwenden —</option>
+                          {listings.map((l) => (
+                            <option key={l.id} value={l.id}>{l.title}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {module.type === "image" && (
+                      <label className="text-[11px] font-bold text-muted-foreground">Bild-URL (https://)
+                        <input value={module.imageUrl} maxLength={2048} onChange={(e) => update({ imageUrl: e.target.value })} className="mt-1 min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-brand-ink" />
+                      </label>
+                    )}
+                    {(module.type === "cta" || module.type === "social" || module.type === "image") && (
+                      <label className="text-[11px] font-bold text-muted-foreground">Link (https://… oder /pfad)
+                        <input value={module.linkUrl} maxLength={2048} onChange={(e) => update({ linkUrl: e.target.value })} placeholder={module.type === "social" ? "https://…" : "/browse oder https://…"} className="mt-1 min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-brand-ink" />
+                      </label>
+                    )}
+                  </div>
+                  <label className="block text-[11px] font-bold text-muted-foreground">
+                    Text
+                    <textarea value={module.text} rows={3} maxLength={1200} onChange={(e) => update({ text: e.target.value })} placeholder={module.type === "faq" ? "Frage 1: Antwort …" : "Optionaler Text"} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-brand-ink" />
                   </label>
-                )}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

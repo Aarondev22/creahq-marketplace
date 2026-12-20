@@ -7,17 +7,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { createCheckoutSession } from "@/lib/checkout.functions";
 import { fetchCartOrderBumps, fetchCartRecommendations, fetchShippingEstimate, type CartOrderBump, type ListingCard } from "@/lib/listings.functions";
 import { DOWNLOAD_CONSENT_TEXT } from "@/lib/checkout-rules";
-import { buyerProtectionFeeCents, validateTipCents } from "@/lib/fees";
+import { buyerProtectionFeeCents, parseTipInputCents, validateTipCents } from "@/lib/fees";
 import { licenseTypeLabel } from "@/lib/license-pricing";
 
 const QUICK_TIPS = [0, 200, 500, 1000] as const;
-
-function parseTipCents(value: string): number | null {
-  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim());
-  if (!match) return null;
-  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-  return Number.isSafeInteger(cents) ? cents : null;
-}
 
 function formatTipCents(cents: number) {
   return (cents / 100).toFixed(2).replace(".", ",");
@@ -69,7 +62,7 @@ function CartPage() {
   const getCustomTipError = (id: string, tipCents: number) => {
     const draft = getCustomTipDraft(id, tipCents);
     if (!draft.trim()) return null;
-    const parsed = parseTipCents(draft);
+    const parsed = parseTipInputCents(draft);
     if (parsed === null) return "Bitte einen Betrag mit höchstens zwei Nachkommastellen angeben.";
     return validateTipCents(parsed);
   };
@@ -144,7 +137,7 @@ function CartPage() {
 
   function updateCustomTip(id: string, value: string) {
     setCustomTipDrafts((current) => ({ ...current, [id]: value }));
-    const parsed = parseTipCents(value);
+    const parsed = parseTipInputCents(value);
     setItemTip(id, parsed !== null && validateTipCents(parsed) === null ? parsed : 0);
   }
 

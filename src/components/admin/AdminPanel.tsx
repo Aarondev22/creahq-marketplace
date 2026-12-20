@@ -71,6 +71,13 @@ const POS_KEY = "creahq.adminPanel.pos";
 const SIZE_KEY = "creahq.adminPanel.size";
 const PRODUCT_PAGE_SIZE = 25;
 
+function formatModerationTime(value: string | null | undefined) {
+  if (!value) return "Nicht moderiert";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Nicht moderiert";
+  return `Moderiert: ${date.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}`;
+}
+
 export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("reports");
   const [reports, setReports] = useState<AdminReport[]>([]);
@@ -921,6 +928,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                         {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700">KI</span>}
                       </div>
                       {l.moderation_note && <p className="mt-1 truncate text-[11px] text-muted-foreground">{l.moderation_note}</p>}
+                      <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
                     </div>
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -1033,6 +1041,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
                           {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700">KI</span>}
                         </div>
                         {l.moderation_note && <p className="mt-1 truncate text-[11px] text-muted-foreground">{l.moderation_note}</p>}
+                        <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
                       </div>
                     </div>
                   </li>
