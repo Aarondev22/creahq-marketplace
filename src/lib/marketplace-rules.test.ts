@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import {
+  addRecentSearch,
+  rankSearchItems,
+  searchDropdownState,
+  SEARCH_POPULAR_FALLBACK,
+  stemToken,
+} from "./search-rules";
+import { selectRelated } from "./related-rules";
+import { buildSandboxDoc, sanitizeShopCss } from "./shopCode";
+import { directPublishState, isPublicListing } from "./visibility-rules";
+import { sanitizeHeroSlide, slideTemplateBackground } from "./hero-slides";
+import { parseTipInputCents, validateTipCents } from "./fees";
+import { parseShopModules } from "./shopModules";
+
+describe("Suche", () => {
+  const products = [
+    { id: "1", title: "Blender Asset Pack", description: "Szenen für Blender", category: "Blender Assets", tags: ["3d"], sellerHandle: "mara" },
+    { id: "2", title: "Notion Template", description: null, category: "Vorlagen", tags: ["notion"], sellerHandle: "jonas" },
+    { id: "3", title: "3D-Modell Drache", description: null, category: "3D-Modelle", tags: ["3d"], sellerHandle: "mara" },
+  ];
+
+  it("zeigt bei leerem Feld letzte Suchen (max 5) und beliebte Begriffe (max 5)", () => {
+    const state = searchDropdownState("", ["a", "b", "c", "d", "e", "f"], [...SEARCH_POPULAR_FALLBACK, "extra"], [{ id: "x" }]);
+    expect(state.mode).toBe("empty");
+    expect(state.recent).toHaveLength(5);
+    expect(state.popular).toHaveLength(5);
+    expect(state.results).toEqual([]);
+  });
+
+  it("blendet bei aktiver Suche die Startbereiche aus und liefert höchstens 10 Treffer", () => {
+    const many = Array.from({ length: 15 }, (_, i) => ({ id: String(i), title: `Blender Asset ${i}` }));
+    const state = searchDropdownState("blender", ["alt"], ["pop"], many);
+    expect(state.mode).toBe("active");
+    expect(state.recent).toEqual([]);
+    expect(state.popular).toEqual([]);
+    expect(state.results).toHaveLength(10);
+  });
+
+  it("findet Treffer über Titel, Beschreibung, Tags, Kategorie, Creator und Singular/Plural", () => {
+    expect(rankSearchItems(products, "templates").map((p) => p.id)).toEqual(["2"]);
+    expect(rankSearchItems(products, "drache").map((p) => p.id)).toEqual(["3"]);
+    expect(rankSearchItems(products, "mara").map((p) => p.id)).toEqual(["1", "3"]);
+    expect(rankSearchItems(products, "szenen").map((p) => p.id)).toEqual(["1"]);
+    expect(stemToken("Wallpaper")).toBe("wallpap");
+    expect(stemToken("Assets")).toBe("asset");
+  });
+
+  it("speichert echte letzte Suchen ohne Duplikate auf maximal 5", () => {
+    let list = addRecentSearch([], "Blender");
+    list = addRecentSearch(list, "Notion");
+    list = addRecentSearch(list, "blender");
+    expect(list).toEqual(["blender", "Notion"]);
+    for (let i = 0; i < 10; i++) list = addRecentSearch(list, `begriff ${i}`);
+    expect(list).toHaveLength(5);
+  });
+});
+
+describe("Ähnliche Produkte", () => {
+  it("schließt aktuelles Listing und Produkte aus dem Shop aus", () => {
+    const fromShop: { id: string; seller_id: string; title: string; category: string; tags: string[] }[] = [
+      { id: "shop1", seller_id: "s1", title: "Shop Produkt", category: "c", tags: [] },
+      { id: "current", seller_id: "s1", title: "Current", category: "c", tags: [] },
+    ];
+    const pool: { id: string; seller_id: string; title: string; category: string; tags: string[]; created_at?: string }[] = [
+      { id: "current", seller_id: "s1", title: "Current", category: "c", tags: [] },
+      { id: "shop1", seller_id: "s1", title: "Shop Produkt", category: "c", tags: [] },
+      { id: "cat", seller_id: "s2", title: "Anderes", category: "c", tags: [], created_at: "2026-01-01" },
+      { id: "tag", seller_id: "s3", title: "Tag Treffer", category: "x", tags: ["fantasy"], created_at: "2026-01-02" },
+      { id: "title", seller_id: "s4", title: "Drache Blender", category: "x", tags: [], created_at: "2026-01-03" },
+    ];
+    const result = selectRelated({
+      currentId: "current",
+      sellerId: "s1",
+      currentTitle: "Drache Blender",
+      currentCategory: "c",
+      currentTags: ["fantasy"],
+      fromShop,
+      pool,
+      limit: 4,
+    });
+    expect(result.fromShop.map((x) => x.id)).toEqual(["shop1"]);
+    expect(result.similar.map((x) => x.id)).toEqual(["cat", "title", "tag"]);
+    expect(result.similar.some((x) => x.id === "current" || x.id === "shop1")).toBe(false);
+  });
+});
+
+describe("Shop-CSS-Schutz", () => {
+  it("scopet Regeln auf die Shop-Inhaltsfläche", () => {
+    const css = sanitizeShopCss("h2 { color: red; } .card { padding: 4px; }");
+    expect(css).toContain(".shop-custom-canvas h2");
+    expect(css).toContain(".shop-custom-canvas .card");
+  });
+
+  it("entfernt body-, html- und *-Regeln sowie fixed, sticky und hohe z-index-Werte", () => {
+    const css = sanitizeShopCss("body { background: red; } html { color: blue; } * { margin: 0; } .box { position: fixed; top: 0; z-index: 9999; color: green; }");
+    expect(css).not.toContain("body");
+    expect(css).not.toContain("html");
+    expect(css).not.toContain("*");
+    expect(css).not.toMatch(/position\s*:\s*fixed/);
+    expect(css).not.toContain("z-index");
+    expect(css).toContain(".shop-custom-canvas .box");
+    expect(css).toContain("color: green");
+  });
+
+  it("baut ein Dokument mit sicherer Canvas-Struktur und reduziert Animationen", () => {
+    const doc = buildSandboxDoc('<section class="hero">Hallo</section>', ".hero{animation:x 1s}");
+    expect(doc).toContain('<main data-shop-canvas="true" class="shop-custom-canvas">');
+    expect(doc).toContain("prefers-reduced-motion");
+    expect(doc).toContain(".shop-custom-canvas .hero");
+    expect(doc).not.toMatch(/<script/i);
+  });
+});
+
+describe("Sofort-Veröffentlichung und Gratis-Produkte", () => {
+  it("erstellt gültige digitale Produkte direkt veröffentlicht und freigegeben", () => {
+    expect(directPublishState()).toEqual({ status: "published", moderation_status: "approved", moderation_note: null });
+    expect(isPublicListing({ status: "published", moderation_status: "approved", kind: "digital" })).toBe(true);
+    expect(isPublicListing({ status: "published", moderation_status: "pending", kind: "digital" })).toBe(false);
+  });
+
+  it("lehnt Trinkgeld unter 2 € ab und erlaubt 0 €", () => {
+    expect(validateTipCents(0)).toBeNull();
+    expect(validateTipCents(100)).not.toBeNull();
+    expect(validateTipCents(200)).toBeNull();
+    expect(validateTipCents(-1)).not.toBeNull();
+  });
+
+  it("liest Trinkgeld-Eingaben in Cent und lehnt ungültige Werte ab", () => {
+    expect(parseTipInputCents("5")).toBe(500);
+    expect(parseTipInputCents("5,5")).toBe(550);
+    expect(parseTipInputCents("2.00")).toBe(200);
+    expect(parseTipInputCents("2,555")).toBeNull();
+    expect(parseTipInputCents("abc")).toBeNull();
+    expect(parseTipInputCents("")).toBeNull();
+  });
+});
+
+describe("Shop-Module", () => {
+  it("parst bearbeitbare Felder und filtert unsichere Links", () => {
+    const modules = parseShopModules({
+      shopModules: [
+        { id: "m1", type: "highlight", title: "Top", listingId: "123e4567-e89b-12d3-a456-426614174000", linkUrl: "javascript:alert(1)" },
+        { id: "m2", type: "cta", title: "Los", linkUrl: "https://example.com", text: "Mehr" },
+        { id: "m3", type: "image", imageUrl: "/bild.png", linkUrl: "/browse" },
+        { id: "m4", type: "unbekannt" },
+      ],
+    });
+    expect(modules.map((m) => m.id)).toEqual(["m1", "m2", "m3"]);
+    expect(modules[0]!.listingId).toBe("123e4567-e89b-12d3-a456-426614174000");
+    expect(modules[0]!.linkUrl).toBe("");
+    expect(modules[1]!.linkUrl).toBe("https://example.com");
+    expect(modules[2]!.imageUrl).toBe("");
+    expect(modules[2]!.linkUrl).toBe("/browse");
+  });
+});
+
+describe("Schaufenster-Slides", () => {
+  it("übernimmt Patch-Note-Daten und Vorlage sauber", () => {
+    const slide = sanitizeHeroSlide({
+      id: "patch-1",
+      type: "patch_note",
+      title: "Update",
+      badge: "v0.9.4",
+      href: "/patch-notes#patch-1",
+      template: "blueprint",
+      patchVersion: "v0.9.4",
+      patchDate: "2026-12-20",
+      patchChanges: ["Neue Suche", "Sofort online"],
+    }, 0);
+    expect(slide?.patchVersion).toBe("v0.9.4");
+    expect(slide?.patchDate).toBe("2026-12-20");
+    expect(slide?.patchChanges).toEqual(["Neue Suche", "Sofort online"]);
+    expect(slide?.template).toBe("blueprint");
+    expect(slideTemplateBackground("pro_gold")).toContain("linear-gradient");
+  });
+});

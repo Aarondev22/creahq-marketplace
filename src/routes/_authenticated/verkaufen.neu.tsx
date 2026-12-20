@@ -2,12 +2,13 @@ import { feeForSale } from "@/lib/fees";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock, KeyRound, Tag, Copy, Share2, Instagram, MessageCircle, Send } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock, KeyRound, Tag, Share2 } from "lucide-react";
 import { ListingGridCard } from "@/components/ListingGridCard";
 import { buildFileBadge } from "@/lib/file-badge";
 import type { ListingCard } from "@/lib/listings.functions";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ShareDialog } from "@/components/ShareDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
@@ -127,6 +128,7 @@ function NewListingPage() {
   const [existingDownloadFiles, setExistingDownloadFiles] = useState<{ id: string; file_name: string; size_bytes: number | null }[]>([]);
   const [loadingEdit, setLoadingEdit] = useState(!!editId);
   const [published, setPublished] = useState<{ id: string; title: string } | null>(null);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     fetchSellerStatus()
@@ -252,6 +254,7 @@ function NewListingPage() {
   function validateBasics() {
     const e: Record<string, string> = {};
     if (!data.title.trim()) e.title = "Titel ist ein Pflichtfeld.";
+    if (!data.category.trim()) e.category = "Bitte wähle eine Kategorie. Sie wird für die Auffindbarkeit deines Produkts benötigt.";
     return e;
   }
 
@@ -474,6 +477,13 @@ function NewListingPage() {
         return;
       }
       toast.success("Dein Produkt ist jetzt live auf CreaHQ!");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["top-week"] }),
+        queryClient.invalidateQueries({ queryKey: ["fresh"] }),
+        queryClient.invalidateQueries({ queryKey: ["pro-spotlight"] }),
+        queryClient.invalidateQueries({ queryKey: ["hidden-gems"] }),
+        queryClient.invalidateQueries({ queryKey: ["search"] }),
+      ]);
       setPublished({ id: result.id, title: data.title });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Fehler");
@@ -1133,80 +1143,19 @@ function NewListingPage() {
 }
 
 function PublishSuccessDialog({ listing, onClose }: { listing: { id: string; title: string }; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const link = typeof window !== "undefined" ? `${window.location.origin}/listing/${listing.id}` : "";
-  const shareText = `Schau dir mein neues Produkt auf CreaHQ an: ${listing.title}`;
-
-  async function copyLink(message = "Link kopiert.") {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      toast.success(message);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Link konnte nicht kopiert werden.");
-    }
-  }
-
-  function share(url: string) {
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
-
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-md rounded-3xl border-border bg-card p-6">
-        <DialogHeader>
-          <DialogTitle className="font-display text-2xl font-black text-brand-ink">Dein Produkt ist live!</DialogTitle>
-        </DialogHeader>
-        <p className="text-sm text-muted-foreground">Jetzt teilen – so finden Käufer dein Produkt sofort.</p>
-        <div className="break-all rounded-2xl border border-border bg-surface px-3 py-2 font-mono text-xs text-brand-ink">{link}</div>
-        <button
-          type="button"
-          onClick={() => void copyLink()}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground"
-        >
-          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          {copied ? "Link kopiert" : "Link kopieren"}
-        </button>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => share(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(link)}`)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-bold text-brand-ink hover:border-brand"
-          >
-            <Share2 className="h-4 w-4" /> X (Twitter)
-          </button>
-          <button
-            type="button"
-            onClick={() => void copyLink("Link kopiert – füge ihn in deine Bio ein.")}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-bold text-brand-ink hover:border-brand"
-          >
-            <Instagram className="h-4 w-4" /> Instagram / TikTok Bio
-          </button>
-          <button
-            type="button"
-            onClick={() => share(`https://wa.me/?text=${encodeURIComponent(`${shareText} ${link}`)}`)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-bold text-brand-ink hover:border-brand"
-          >
-            <MessageCircle className="h-4 w-4" /> WhatsApp
-          </button>
-          <button
-            type="button"
-            onClick={() => share(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText)}`)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-sm font-bold text-brand-ink hover:border-brand"
-          >
-            <Send className="h-4 w-4" /> Telegram
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-1 inline-flex min-h-11 items-center justify-center rounded-full border border-border px-5 text-sm font-bold text-brand-ink hover:border-brand"
-        >
-          Zum Dashboard
-        </button>
-      </DialogContent>
-    </Dialog>
+    <>
+      <ShareDialog
+        open
+        target={{
+          kind: "product",
+          title: listing.title,
+          path: `/listing/${listing.id}`,
+          shareText: `Schau dir mein neues Produkt auf CreaHQ an:`,
+        }}
+        onOpenChange={(open) => { if (!open) onClose(); }}
+      />
+    </>
   );
 }
 

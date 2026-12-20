@@ -8,6 +8,8 @@ import { mixSpotlight } from "@/lib/spotlight";
 import { getProductCategory } from "@/lib/categories";
 import { paginateListings } from "@/lib/listing-pagination";
 import { buildFileBadge } from "@/lib/file-badge";
+import { selectRelated } from "@/lib/related-rules";
+import { rankSearchItems, SEARCH_POPULAR_FALLBACK, SEARCH_POPULAR_LIMIT, SEARCH_RESULT_LIMIT } from "@/lib/search-rules";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -904,7 +906,7 @@ export const fetchRelatedListings = createServerFn({ method: "GET" })
   }))
   .handler(async ({ data }): Promise<{ fromShop: ListingCard[]; similar: ListingCard[] }> => {
     const supa = serverPublic();
-    const { data: fromShop } = await supa
+    const { data: fromShopRows } = await supa
       .from("listings")
       .select(SAFE_COLS)
       .eq("seller_id", data.sellerId)
@@ -912,7 +914,7 @@ export const fetchRelatedListings = createServerFn({ method: "GET" })
       .eq("kind", "digital")
       .neq("id", data.id)
       .order("created_at", { ascending: false })
-      .limit(5);
+      .limit(4);
 
     const { data: me } = await supa.from("listings").select("title,category,tags").eq("id", data.id).maybeSingle();
     const { data: pool } = await supa
@@ -923,29 +925,199 @@ export const fetchRelatedListings = createServerFn({ method: "GET" })
       .neq("id", data.id)
       .order("created_at", { ascending: false })
       .limit(300);
-    const myCat = norm(me?.category ?? data.category ?? "");
-    const myTags = new Set(((me?.tags ?? []) as string[]).map(norm));
-    const myTokens = new Set(tokens(me?.title ?? ""));
-    const scored = ((pool ?? []) as unknown as (ListingCard & { tags: string[] | null })[])
-      .map((l) => {
-        let s = 0;
-        if (myCat && norm(l.category ?? "") === myCat) s += 5;
-        for (const t of l.tags ?? []) if (myTags.has(norm(t))) s += 3;
-        for (const t of tokens(l.title)) if (myTokens.has(t)) s += 4;
-        if (l.seller_id === data.sellerId) s -= 1;
-        return { l, s };
-      })
-      .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s)
-      .map(({ l: { tags: _t, ...c } }) => c as ListingCard);
-
+    const poolRows = ((pool ?? []) as unknown as (ListingCard & { tags: string[] | null })[]).map((row) => ({
+      ...row,
+      tags: row.tags ?? [],
+    }));
+    const selected = selectRelated({
+      currentId: data.id,
+      sellerId: data.sellerId,
+      currentTitle: me?.title ?? "",
+      currentCategory: me?.category ?? data.category ?? null,
+      currentTags: (me?.tags ?? []) as string[],
+      fromShop: (fromShopRows ?? []) as ListingCard[],
+      pool: poolRows as (ListingCard & { tags: string[] | null })[],
+      limit: 4,
+    });
+    const strip = (row: ListingCard & { tags?: string[] | null }): ListingCard => {
+      const { tags: _tags, ...card } = row;
+      return card as ListingCard;
+    };
     const [fromShopWithCounts, similarWithCounts] = await Promise.all([
-      attachDownloadCounts((fromShop ?? []) as ListingCard[]),
-      attachDownloadCounts(scored),
+      attachDownloadCounts(selected.fromShop.map(strip)),
+      attachDownloadCounts(selected.similar.map(strip)),
     ]);
     return { fromShop: fromShopWithCounts, similar: similarWithCounts };
   });
 
+/** Bis zu 4 Empfehlungen für den Warenkorb: zuerst gleiche Shops, dann Kategorie/Tags. */
+export const fetchCartRecommendations = createServerFn({ method: "GET" })
+  .inputValidator((d: { listingIds?: unknown; excludeSellerId?: string | null }) => ({
+    listingIds: [...new Set((Array.isArray(d?.listingIds) ? d.listingIds : []).map((value) => String(value)).filter(Boolean))].slice(0, 50),
+    excludeSellerId: d?.excludeSellerId ? String(d.excludeSellerId) : null,
+  }))
+  .handler(async ({ data }): Promise<(ListingCard & { seller_handle?: string | null })[]> => {
+    if (!data.listingIds.length) return [];
+    const supa = serverPublic();
+    const { data: cartRows, error } = await supa
+      .from("listings")
+      .select(SAFE_COLS + ",tags")
+      .in("id", data.listingIds);
+    if (error || !cartRows?.length) return [];
+    const cart = cartRows as unknown as (ListingCard & { tags: string[] | null })[];
+    const cartIds = new Set(cart.map((row) => row.id));
+    const sellerIds = [...new Set(cart.map((row) => row.seller_id))];
+    const categories = [...new Set(cart.map((row) => row.category).filter((value): value is string => Boolean(value)))];
+    const tags = [...new Set(cart.flatMap((row) => row.tags ?? []))];
+    const { data: poolRows, error: poolError } = await supa
+      .from("listings")
+      .select(SAFE_COLS + ",tags")
+      .eq("status", "published")
+      .eq("moderation_status", "approved")
+      .eq("kind", "digital")
+      .eq("billing_interval", "one_time")
+      .order("created_at", { ascending: false })
+      .limit(300);
+    if (poolError || !poolRows?.length) return [];
+    const pool = (poolRows as unknown as (ListingCard & { tags: string[] | null })[]).filter(
+      (row) => !cartIds.has(row.id) && (!data.excludeSellerId || row.seller_id !== data.excludeSellerId),
+    );
+    const picked: typeof pool = [];
+    const seen = new Set<string>();
+    const take = (row: typeof pool[number]) => {
+      if (picked.length >= 4 || seen.has(row.id) || cartIds.has(row.id)) return;
+      seen.add(row.id);
+      picked.push(row);
+    };
+    for (const sellerId of sellerIds) {
+      for (const row of pool.filter((item) => item.seller_id === sellerId)) take(row);
+    }
+    if (picked.length < 4) {
+      const byCategory = pool.filter((row) => categories.includes(row.category ?? ""));
+      const byTags = pool.filter((row) => (row.tags ?? []).some((tag) => tags.includes(tag)));
+      for (const row of [...byCategory, ...byTags]) take(row);
+    }
+    const pickedSellerIds = [...new Set(picked.map((row) => row.seller_id))];
+    const { data: sellerRows } = pickedSellerIds.length
+      ? await supa.from("profiles").select("id,handle").in("id", pickedSellerIds)
+      : { data: [] as { id: string; handle: string | null }[] };
+    const handleBySeller = new Map((sellerRows ?? []).map((row) => [row.id, row.handle]));
+    const result = picked.slice(0, 4).map(({ tags: _tags, ...card }) => ({
+      ...(card as ListingCard),
+      seller_handle: handleBySeller.get(card.seller_id) ?? null,
+    }));
+    return attachDownloadCounts(result);
+  });
+
+/** "Momentan beliebt": echte Kategorien/Tags aus öffentlichen Produkten, sonst seriöser Übergang. */
+export const fetchPopularSearches = createServerFn({ method: "GET" }).handler(async (): Promise<string[]> => {
+  try {
+    const supa = serverPublic();
+    const { data } = await supa
+      .from("listings")
+      .select("category,tags")
+      .eq("status", "published")
+      .eq("moderation_status", "approved")
+      .eq("kind", "digital")
+      .order("created_at", { ascending: false })
+      .limit(120);
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const row of data ?? []) {
+      const values = [row.category, ...(row.tags ?? [])].filter((value): value is string => Boolean(value?.trim()));
+      for (const value of values) {
+        const label = value.trim().replace(/\s+/g, " ").slice(0, 40);
+        const key = label.toLowerCase();
+        const prev = counts.get(key);
+        counts.set(key, { label: prev?.label ?? label, count: (prev?.count ?? 0) + 1 });
+      }
+    }
+    const ranked = [...counts.values()]
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "de"))
+      .map((entry) => entry.label)
+      .slice(0, SEARCH_POPULAR_LIMIT);
+    if (ranked.length >= 3) return ranked;
+    return [...new Set([...ranked, ...SEARCH_POPULAR_FALLBACK])].slice(0, SEARCH_POPULAR_LIMIT);
+  } catch {
+    return [...SEARCH_POPULAR_FALLBACK].slice(0, SEARCH_POPULAR_LIMIT);
+  }
+});
+
+export type QuickSearchProduct = {
+  id: string;
+  title: string;
+  cover_url: string | null;
+  price_cents: number;
+  seller_handle: string | null;
+};
+
+export type QuickSearchShop = {
+  id: string;
+  handle: string;
+  display_name: string | null;
+  image_url: string | null;
+};
+
+export type QuickSearchResult = {
+  products: QuickSearchProduct[];
+  shops: QuickSearchShop[];
+};
+
+/** Live-Suche für das Suchfeld: maximal 10 öffentliche, aktive Treffer. */
+export const fetchQuickSearch = createServerFn({ method: "GET" })
+  .inputValidator((d: { q?: string }) => ({ q: String(d?.q ?? "").trim().slice(0, 80) }))
+  .handler(async ({ data }): Promise<QuickSearchResult> => {
+    if (!data.q) return { products: [], shops: [] };
+    const supa = serverPublic();
+    const [{ data: listingRows, error: listingError }, { data: profileRows, error: profileError }] = await Promise.all([
+      supa
+        .from("listings")
+        .select(SAFE_COLS + ",description,tags")
+        .eq("status", "published")
+        .eq("moderation_status", "approved")
+        .eq("kind", "digital")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supa
+        .from("profiles")
+        .select("id,handle,display_name,avatar_url,banner_url")
+        .not("handle", "is", null)
+        .limit(300),
+    ]);
+    if (listingError) throw new Error("Suchergebnisse konnten nicht geladen werden.");
+    const handleRows = profileError ? [] : (profileRows ?? []);
+    const handleById = new Map(handleRows.map((profile) => [profile.id, profile.handle]));
+    const products = rankSearchItems(
+      ((listingRows ?? []) as unknown as (ListingCard & { description: string | null; tags: string[] | null })[]).map((row) => ({
+        ...row,
+        sellerHandle: handleById.get(row.seller_id) ?? null,
+      })),
+      data.q,
+      SEARCH_RESULT_LIMIT,
+    ).map((row) => ({
+      id: row.id,
+      title: row.title,
+      cover_url: row.cover_url,
+      price_cents: row.price_cents,
+      seller_handle: row.sellerHandle ?? null,
+    }));
+    const shops = profileError
+      ? []
+      : rankSearchItems(
+          handleRows.map((profile) => ({
+            ...profile,
+            title: profile.display_name ?? profile.handle ?? "",
+            sellerHandle: profile.handle,
+          })),
+          data.q,
+          Math.max(0, SEARCH_RESULT_LIMIT - products.length),
+        ).map((profile) => ({
+          id: profile.id,
+          handle: profile.handle ?? "",
+          display_name: profile.display_name,
+          image_url: profile.banner_url || profile.avatar_url || null,
+        })).filter((shop) => Boolean(shop.handle));
+    return { products, shops: shops.slice(0, Math.max(0, SEARCH_RESULT_LIMIT - products.length)) };
+  });
 
 export const fetchShopByHandle = createServerFn({ method: "GET" })
   .inputValidator((d: { handle: string }) => ({ handle: String(d.handle) }))

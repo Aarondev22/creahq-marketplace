@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { requiresPayment, sellerBlocksBuyer } from "@/lib/checkout-rules";
+import { DOWNLOAD_CONSENT_TEXT, DOWNLOAD_CONSENT_VERSION, hasDownloadConsent, requiresPayment, sellerBlocksBuyer } from "@/lib/checkout-rules";
 import { applyDiscountToLines, calculateCheckoutTotals } from "@/lib/checkout-pricing";
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { buyerProtectionFeeCents, calculateTipSplit, validateTipCents } from "@/lib/fees";
@@ -55,10 +55,8 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<CheckoutResult> => {
     const secret = process.env["STRIPE_SECRET_KEY"];
     if (data.items.length === 0) return { error: "Dein Warenkorb ist leer." };
-    if (!data.waiverAccepted)
-      return {
-        error: "Bitte bestätige den sofortigen Download und das Erlöschen des Widerrufsrechts.",
-      };
+    if (!hasDownloadConsent(data.waiverAccepted))
+      return { error: DOWNLOAD_CONSENT_TEXT };
 
     const { supabase, userId } = context;
     const { data: profile, error: profileError } = await supabase
@@ -296,7 +294,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         discount_code_id: discountCode?.id ?? null,
         discount_cents: discountCents,
         download_consent_at: new Date().toISOString(),
-        download_consent_version: "2026-12-v1",
+        download_consent_version: DOWNLOAD_CONSENT_VERSION,
       })
       .select("id")
       .single();

@@ -60,6 +60,14 @@ export function feeForSale(input: {
   return { feeRate: rate, feeCents: fee, payoutCents: input.priceCents - fee };
 }
 
+/** Liest einen Trinkgeldbetrag in Euro (z. B. "5,50") als ganze Cent. */
+export function parseTipInputCents(value: string): number | null {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(String(value ?? "").trim());
+  if (!match) return null;
+  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
 export function validateTipCents(tipCents: number): string | null {
   if (!Number.isSafeInteger(tipCents) || tipCents < 0) {
     return "Bitte einen Trinkgeldbetrag in ganzen Cent angeben.";

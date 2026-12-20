@@ -20,13 +20,11 @@ import {
 import { startConversation } from "@/lib/chat.functions";
 import { useCart } from "@/lib/cart";
 import { toast } from "sonner";
-import { createFreeOrder, fetchOrderDownloads, createOrderDownloadUrl } from "@/lib/order-downloads.functions";
 import { ReportButton } from "@/components/ReportButton";
-import { downloadFileInBrowser } from "@/lib/browser-download";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 import { createListingSubscriptionCheckout } from "@/lib/subscriptions.functions";
 import { validateBuyerPriceCents } from "@/lib/launch-rules";
-import { buyerProtectionFeeCents, validateTipCents } from "@/lib/fees";
+import { buyerProtectionFeeCents, parseTipInputCents, validateTipCents } from "@/lib/fees";
 import { paymentClarity } from "@/lib/payment-clarity";
 import {
   normalizeLicenseType,
@@ -40,6 +38,7 @@ import { SellerBox } from "@/components/listing/SellerBox";
 import { RelatedRails } from "@/components/listing/RelatedRails";
 import { LicenseSelector } from "@/components/listing/LicenseSelector";
 import { FreeTipDialog, type TipChoice } from "@/components/listing/FreeTipDialog";
+import { ShareDialog } from "@/components/ShareDialog";
 
 const listingQuery = (id: string) =>
   queryOptions({
@@ -110,8 +109,7 @@ function ListingView({
   const { addItem } = useCart();
   const [isFav, setIsFav] = useState(false);
   const [favId, setFavId] = useState<string | null>(null);
-  const [freeBusy, setFreeBusy] = useState(false);
-  const [freeDownloadSuccess, setFreeDownloadSuccess] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [fileInfo, setFileInfo] = useState<{ name: string; size?: number }[]>([]);
   const [buyerPrice, setBuyerPrice] = useState((l.price_cents / 100).toFixed(2));
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
@@ -223,30 +221,6 @@ function ListingView({
     }
   }
 
-  async function handleFreeDownload() {
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) {
-      toast.error("Melde dich an, um kostenlos herunterzuladen.");
-      navigate({ to: "/auth", search: { mode: "signin" as const } });
-      return;
-    }
-    setFreeBusy(true);
-    try {
-      const { orderId } = await createFreeOrder({ data: { listingId: l.id } });
-      const downloads = await fetchOrderDownloads({ data: { orderId } });
-      if (downloads.length === 0) throw new Error("Für dieses Produkt wurde keine Datei hinterlegt.");
-      for (const download of downloads) {
-        const result = await createOrderDownloadUrl({ data: { orderId, fileId: download.id } });
-        await downloadFileInBrowser(result.url, download.file_name);
-      }
-      setFreeDownloadSuccess(true);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Download konnte nicht gestartet werden.");
-    } finally {
-      setFreeBusy(false);
-    }
-  }
-
   function openFreeTip() {
     setTipChoice(0);
     setCustomTip("");
@@ -254,8 +228,8 @@ function ListingView({
     setFreeTipOpen(true);
   }
 
-  async function continueWithTip() {
-    const tipCents = tipChoice === "custom" ? parseTipInputToCents(customTip) : tipChoice;
+  function continueWithTip() {
+    const tipCents = tipChoice === "custom" ? parseTipInputCents(customTip) : tipChoice;
     if (tipCents === null) {
       setTipError("Bitte einen gültigen Betrag mit höchstens zwei Nachkommastellen angeben.");
       return;
@@ -265,30 +239,23 @@ function ListingView({
       setTipError(tipValidation);
       return;
     }
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) {
-      toast.error("Melde dich an, um dieses Produkt zu erhalten.");
-      navigate({ to: "/auth", search: { mode: "signin" as const } });
-      return;
-    }
-    if (tipCents === 0) {
-      setFreeTipOpen(false);
-      await handleFreeDownload();
-      return;
-    }
+    void recordCreatorAnalytics("cart_add", l.id).catch((error: unknown) => {
+      console.warn("Warenkorb-Aktion konnte nicht erfasst werden.", error);
+    });
     addItem({
       id: l.id,
       title: l.title,
       price_cents: 0,
+      ...(l.price_model === "pwyw" ? { base_price_cents: 0 } : {}),
       cover_url: l.cover_url,
       kind: l.kind,
-      price_model: "fixed",
+      price_model: l.price_model,
       billing_interval: "one_time",
       license_type: "standard",
       tip_cents: tipCents,
     });
     setFreeTipOpen(false);
-    toast.success("Trinkgeld hinzugefügt – schließe den Checkout ab.");
+    toast.success(tipCents > 0 ? "Trinkgeld hinzugefügt – schließe den Checkout ab." : "Kostenlos in den Warenkorb gelegt.");
     navigate({ to: "/warenkorb" });
   }
 
@@ -354,14 +321,7 @@ function ListingView({
   }
 
   function handleShare() {
-    if (navigator.share) {
-      navigator
-        .share({ title: l.title, text: l.description ?? "", url: window.location.href })
-        .catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      toast.success("Link kopiert!");
-    }
+    setShareOpen(true);
   }
 
   const isDigital = l.kind === "digital";
@@ -476,7 +436,7 @@ function ListingView({
         )}
         {l.billing_interval === "monthly" && (
           <p className="mt-2 text-xs text-muted-foreground">
-            Monatlich: Produkt {(subscriptionPriceCents / 100).toFixed(2)} € + CreaHQ Käuferschutz {(subscriptionProtectionCents / 100).toFixed(2)} € = {((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € gesamt.
+            Monatlich: {((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € gesamt inkl. Käuferschutz. Jederzeit kündbar.
           </p>
         )}
         {isDigital && (
@@ -520,25 +480,23 @@ function ListingView({
               if (l.billing_interval === "monthly") {
                 void handleSubscribe();
               } else if (isFreeOffer) {
-                void openFreeTip();
+                openFreeTip();
               } else {
                 handleAddToCart(selectedPriceCents, licenseType);
               }
             }}
-            disabled={!l.is_public || freeBusy || subscriptionBusy || Boolean(buyerPriceError)}
+            disabled={!l.is_public || subscriptionBusy || Boolean(buyerPriceError)}
              className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {!l.is_public
               ? "Vorschau – nicht käuflich"
-              : freeBusy
-                ? "Wird vorbereitet …"
-                : subscriptionBusy
-                  ? "Abo wird vorbereitet …"
-                  : l.billing_interval === "monthly"
-                    ? `Jetzt abonnieren für ${((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € / Monat`
-                    : isFreeOffer
-                      ? "Kostenlos herunterladen"
-                      : l.price_model === "pwyw"
+              : subscriptionBusy
+                ? "Abo wird vorbereitet …"
+                : l.billing_interval === "monthly"
+                  ? `Jetzt abonnieren für ${((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € / Monat`
+                  : isFreeOffer
+                    ? "In den Warenkorb · Kostenlos"
+                    : l.price_model === "pwyw"
                         ? `Wunschpreis · ${((buyerPriceCents || 0) / 100).toFixed(2)} € · in den Warenkorb`
                         : `In den Warenkorb · ${(selectedPriceCents / 100).toFixed(2)} €`}
           </button>
@@ -579,36 +537,31 @@ function ListingView({
         sellerName={l.seller?.display_name ?? "diesem Shop"}
         sellerHandle={l.seller?.handle}
       />
-      {freeDownloadSuccess && (
-        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="free-download-success-title">
-          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-2xl">
-            <h2 id="free-download-success-title" className="font-display text-2xl font-black text-brand-ink">Download erfolgreich gestartet!</h2>
-            <p className="mt-3 text-sm text-muted-foreground">Du findest dein Produkt auch jederzeit in deinem Dashboard unter „Meine Bestellungen“.</p>
-            <button type="button" onClick={() => setFreeDownloadSuccess(false)} className="mt-5 min-h-11 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground">Schließen</button>
-          </div>
-        </div>
-      )}
       <FreeTipDialog
         open={freeTipOpen}
         onOpenChange={setFreeTipOpen}
-        freeBusy={freeBusy}
+        freeBusy={false}
         tipChoice={tipChoice}
         onTipChoiceChange={setTipChoice}
         customTip={customTip}
         onCustomTipChange={setCustomTip}
         tipError={tipError}
         onTipErrorClear={() => setTipError(null)}
-        onContinue={() => void continueWithTip()}
+        onContinue={continueWithTip}
+      />
+      <ShareDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        target={{
+          kind: "product",
+          title: l.title,
+          imageUrl: l.cover_url,
+          path: `/listing/${l.id}`,
+          shareText: `Schau dir ${l.title} auf CreaHQ an:`,
+        }}
       />
     </div>
   );
-}
-
-function parseTipInputToCents(value: string): number | null {
-  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim());
-  if (!match) return null;
-  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 function previewNotice(l: ListingDetail): string {

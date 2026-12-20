@@ -29,7 +29,9 @@ import {
 } from "@/lib/platform-settings.functions";
 import {
   DEFAULT_HERO_SLIDES,
+  DEFAULT_SLIDE_TEMPLATE,
   HERO_SLIDE_LIMITS,
+  HERO_SLIDE_TEMPLATES,
   HERO_SLIDE_TYPES,
   type HeroSlide,
 } from "@/lib/hero-slides";
@@ -46,6 +48,10 @@ const EMPTY_SLIDE: HeroSlide = {
   ctaLabel: "Ansehen",
   href: "/browse",
   active: true,
+  template: DEFAULT_SLIDE_TEMPLATE,
+  patchVersion: "",
+  patchDate: "",
+  patchChanges: [],
 };
 
 const inputCls =
@@ -156,6 +162,10 @@ export function ShowcaseTab() {
     if (slide.videoUrl && !/^\/(?!\/)|^https:\/\//.test(slide.videoUrl.trim()))
       return toast.error("Video-URL muss mit / oder https:// beginnen.");
     const withId = { ...slide, id: slide.id || `slide-${Date.now().toString(36)}` };
+    if (withId.type === "patch_note") {
+      if (!withId.href.trim().startsWith("/patch-notes")) withId.href = "/patch-notes";
+      if (!withId.href.includes("#")) withId.href = `/patch-notes#${withId.id}`;
+    }
     const nextSlides = index === null ? [...slides, withId] : slides.map((s, i) => (i === index ? withId : s));
     update(nextSlides);
     setEditing(null);
@@ -184,7 +194,10 @@ export function ShowcaseTab() {
       setSlides(saved);
       setSavedSlides(saved);
       setDirty(false);
-      await queryClient.invalidateQueries({ queryKey: ["hero-slides"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["hero-slides"] }),
+        queryClient.invalidateQueries({ queryKey: ["patch-notes"] }),
+      ]);
       toast.success(
         saved.some((s) => s.active)
           ? "Änderungen veröffentlicht."
@@ -525,7 +538,7 @@ function SlideForm({
   const selectedImageProductId =
     pickers?.products.find((product) => product.cover_url && product.cover_url === value.imageUrl)?.id ?? "";
   const [patchImageSource, setPatchImageSource] = useState<"creahq" | "url">("creahq");
-  const [mediaSource, setMediaSource] = useState<"creahq" | "url">("creahq");
+  const [mediaSource, setMediaSource] = useState<"creahq" | "library" | "url">("creahq");
   const [mediaQuery, setMediaQuery] = useState("");
 
   const mediaItems = useMemo(() => {
@@ -630,6 +643,36 @@ function SlideForm({
         </Field>
       </div>
 
+      <Field label="Design-Vorlage">
+        <select className={inputCls} value={value.template} onChange={(e) => set("template", e.target.value)}>
+          {HERO_SLIDE_TEMPLATES.map((template) => (
+            <option key={template.key} value={template.key}>{template.label} — {template.description}</option>
+          ))}
+        </select>
+      </Field>
+
+      {isPatchNote && (
+        <div className="flex flex-col gap-2 rounded-xl border border-border p-2.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Patch-Note-Details</span>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Field label="Versionsname">
+              <input className={inputCls} value={value.patchVersion} maxLength={HERO_SLIDE_LIMITS.patchVersion} placeholder="v0.9.4" onChange={(e) => set("patchVersion", e.target.value)} />
+            </Field>
+            <Field label="Veröffentlichungsdatum">
+              <input type="date" className={inputCls} value={value.patchDate} onChange={(e) => set("patchDate", e.target.value)} />
+            </Field>
+          </div>
+          <Field label="Änderungen (eine Zeile pro Punkt)">
+            <textarea
+              className={`${inputCls} min-h-24 resize-y`}
+              value={value.patchChanges.join("\n")}
+              onChange={(e) => set("patchChanges", e.target.value.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, HERO_SLIDE_LIMITS.patchChanges))}
+              placeholder={"Neue Suche mit letzten Suchen\nSofort-Veröffentlichung für alle Produkte"}
+            />
+          </Field>
+        </div>
+      )}
+
       {!isPatchNote && (
         <div className="flex flex-col gap-1.5 rounded-xl border border-border p-2.5">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -638,8 +681,9 @@ function SlideForm({
           <div className="grid grid-cols-2 gap-1 rounded-full border border-border p-1">
             {([
               ["creahq", "Aus CreaHQ wählen"],
-              ["url", "Eigene URL (https://)"],
-            ] as ["creahq" | "url", string][]).map(([source, label]) => (
+              ["library", "Medienbibliothek"],
+              ["url", "Eigene URL"],
+            ] as ["creahq" | "library" | "url", string][]).map(([source, label]) => (
               <button
                 key={source}
                 type="button"
@@ -717,6 +761,26 @@ function SlideForm({
               <p className="text-[10px] text-muted-foreground">
                 Ein Klick übernimmt Bild, Titel, Teaser und Ziellink automatisch.
               </p>
+            </div>
+          ) : mediaSource === "library" ? (
+            <div className="flex flex-col gap-1.5">
+              <p className="text-[10px] text-muted-foreground">Bereits verwendete Schaufensterbilder. Ein Klick übernimmt die Bild-URL.</p>
+              <ul className="grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto rounded-xl border border-border p-1.5 sm:grid-cols-3">
+                {[...new Set([
+                  ...DEFAULT_HERO_SLIDES.map((slide) => slide.imageUrl),
+                  ...(pickers?.products ?? []).map((product) => product.cover_url ?? ""),
+                ].filter(Boolean))].slice(0, 60).map((image) => (
+                  <li key={image}>
+                    <button
+                      type="button"
+                      onClick={() => set("imageUrl", image)}
+                      className={`block w-full overflow-hidden rounded-lg border ${value.imageUrl === image ? "border-brand ring-1 ring-brand" : "border-border"}`}
+                    >
+                      <img src={image} alt="" className="aspect-[4/3] w-full object-cover" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : (
             <div className="flex flex-col gap-2">

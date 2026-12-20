@@ -5,18 +5,12 @@ import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/hooks/useAuth";
 import { createCheckoutSession } from "@/lib/checkout.functions";
-import { fetchCartOrderBumps, fetchShippingEstimate, type CartOrderBump } from "@/lib/listings.functions";
-import { buyerProtectionFeeCents, validateTipCents } from "@/lib/fees";
+import { fetchCartOrderBumps, fetchCartRecommendations, fetchShippingEstimate, type CartOrderBump, type ListingCard } from "@/lib/listings.functions";
+import { DOWNLOAD_CONSENT_TEXT } from "@/lib/checkout-rules";
+import { buyerProtectionFeeCents, parseTipInputCents, validateTipCents } from "@/lib/fees";
 import { licenseTypeLabel } from "@/lib/license-pricing";
 
 const QUICK_TIPS = [0, 200, 500, 1000] as const;
-
-function parseTipCents(value: string): number | null {
-  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim());
-  if (!match) return null;
-  const cents = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-  return Number.isSafeInteger(cents) ? cents : null;
-}
 
 function formatTipCents(cents: number) {
   return (cents / 100).toFixed(2).replace(".", ",");
@@ -48,6 +42,7 @@ function CartPage() {
   const { items, addItem, removeItem, setQty, setItemTip, totalCents } = useCart();
   const { user, loading: authLoading } = useAuth();
   const [bumps, setBumps] = useState<CartOrderBump[]>([]);
+  const [recommendations, setRecommendations] = useState<(ListingCard & { seller_handle?: string | null })[]>([]);
   const cartIdsKey = items.map((item) => item.id).join(",");
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -67,7 +62,7 @@ function CartPage() {
   const getCustomTipError = (id: string, tipCents: number) => {
     const draft = getCustomTipDraft(id, tipCents);
     if (!draft.trim()) return null;
-    const parsed = parseTipCents(draft);
+    const parsed = parseTipInputCents(draft);
     if (parsed === null) return "Bitte einen Betrag mit höchstens zwei Nachkommastellen angeben.";
     return validateTipCents(parsed);
   };
@@ -83,6 +78,22 @@ function CartPage() {
       .filter((bump) => cartIds.has(bump.source_listing_id) && !cartIds.has(bump.listing.id))
       .map((bump) => [bump.listing.id, bump] as const),
   ).values()];
+
+  useEffect(() => {
+    let active = true;
+    if (!cartIdsKey) {
+      setRecommendations([]);
+      return () => { active = false; };
+    }
+    fetchCartRecommendations({ data: { listingIds: cartIdsKey.split(","), excludeSellerId: user?.id ?? null } })
+      .then((result) => {
+        if (active) setRecommendations(result);
+      })
+      .catch(() => {
+        if (active) setRecommendations([]);
+      });
+    return () => { active = false; };
+  }, [cartIdsKey, user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -126,7 +137,7 @@ function CartPage() {
 
   function updateCustomTip(id: string, value: string) {
     setCustomTipDrafts((current) => ({ ...current, [id]: value }));
-    const parsed = parseTipCents(value);
+    const parsed = parseTipInputCents(value);
     setItemTip(id, parsed !== null && validateTipCents(parsed) === null ? parsed : 0);
   }
 
@@ -340,7 +351,7 @@ function CartPage() {
                       <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
                     </summary>
                     <p className="mb-2 mt-1 pl-6 text-[11px] leading-4 text-muted-foreground">
-                      80 % erhält der Creator. Auf Trinkgeld fällt kein Käuferschutz an.
+                      Freiwillig und unabhängig vom Produktpreis.
                     </p>
                     <div className="flex flex-wrap gap-1.5 pl-6">
                       {[
@@ -449,6 +460,55 @@ function CartPage() {
               ))}
             </div>
           )}
+
+          {recommendations.length > 0 && (
+            <div className="mt-8">
+              <h2 className="font-display text-xl font-black text-brand-ink">Das könnte dir auch gefallen</h2>
+              <div className="-mx-1 mt-3 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
+                {recommendations.map((rec) => (
+                  <div key={rec.id} className="flex w-44 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border bg-card">
+                    <Link to="/listing/$id" params={{ id: rec.id }} className="block aspect-square overflow-hidden bg-brand-soft">
+                      {rec.cover_url ? (
+                        <img src={rec.cover_url} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="grid h-full w-full place-items-center"><ShoppingBag className="h-5 w-5 text-brand/70" /></span>
+                      )}
+                    </Link>
+                    <div className="flex flex-1 flex-col gap-1 p-3">
+                      <Link to="/listing/$id" params={{ id: rec.id }} className="line-clamp-2 text-xs font-bold text-brand-ink hover:text-brand">
+                        {rec.title}
+                      </Link>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {rec.seller_handle ? `@${rec.seller_handle}` : "Creator"}
+                      </p>
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                        <span className="text-xs font-black text-brand">{formatEuro(rec.price_cents)}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            addItem({
+                              id: rec.id,
+                              title: rec.title,
+                              price_cents: rec.price_cents,
+                              cover_url: rec.cover_url,
+                              kind: rec.kind,
+                              price_model: rec.price_model,
+                              billing_interval: rec.billing_interval,
+                              license_type: "standard",
+                            });
+                            toast.success("Zum Warenkorb hinzugefügt.");
+                          }}
+                          className="rounded-full bg-brand px-2.5 py-1 text-[10px] font-bold text-primary-foreground hover:opacity-90"
+                        >
+                          In den Warenkorb
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         <aside className="lg:sticky lg:top-5">
@@ -517,9 +577,7 @@ function CartPage() {
                 onChange={(event) => setWaiver(event.target.checked)}
                 className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand,#7c3aed)]"
               />
-              <span>
-                Ich stimme dem Beginn der digitalen Bereitstellung vor Ablauf der Widerrufsfrist zu und bestätige, dass ich dadurch mein Widerrufsrecht verliere.
-              </span>
+              <span>{DOWNLOAD_CONSENT_TEXT}</span>
             </label>
 
             <button

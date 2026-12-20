@@ -33,19 +33,18 @@ export function FreeTipDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!freeBusy) onOpenChange(next); }}>
-      <DialogContent className="max-w-lg rounded-3xl border-border bg-card p-6">
+      <DialogContent className="max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto rounded-3xl border-border bg-card p-5 sm:p-6">
         <DialogHeader className="pr-10">
           <DialogTitle className="font-display text-2xl font-black text-brand-ink">
-            Dieses Produkt ist kostenlos!
+            Dieses Produkt ist kostenlos
           </DialogTitle>
           <DialogDescription className="text-sm leading-relaxed text-muted-foreground">
-            Möchtest du den Creator mit einem freiwilligen Trinkgeld unterstützen? 80 % erhält der
-            Creator, 20 % CreaHQ. Ohne Trinkgeld lädst du sofort kostenlos herunter.
+            Du kannst den Creator freiwillig mit einem Trinkgeld unterstützen. Das Produkt kommt in den Warenkorb. Der Download erscheint nach dem Abschluss unter „Meine Käufe“.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Trinkgeld wählen">
           {([
-            { value: 0, label: "0 € Kostenlos mitnehmen" },
+            { value: 0, label: "0 €" },
             { value: 200, label: "2 €" },
             { value: 500, label: "5 €" },
             { value: 1000, label: "10 €" },
@@ -103,7 +102,7 @@ export function FreeTipDialog({
           disabled={freeBusy}
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground brand-glow transition-transform hover:scale-[1.01] disabled:opacity-60"
         >
-          {freeBusy ? "Wird vorbereitet …" : "Weiter zum Download"}
+          In den Warenkorb
         </button>
       </DialogContent>
     </Dialog>

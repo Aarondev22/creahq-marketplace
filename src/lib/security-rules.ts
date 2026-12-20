@@ -1,21 +1,50 @@
 export const RESERVED_SYSTEM_NAMES = [
   "creahq",
+  "crea hq",
+  "creahq_official",
+  "creahq support",
+  "creahq admin",
+  "official",
+  "support",
+  "moderation",
+  "moderator",
   "admin",
   "administrator",
-  "support",
   "team",
-  "moderator",
+  "security",
+  "payments",
+  "stripe",
+  "lovable",
 ] as const;
 
+const CONFUSABLES: Record<string, string> = {
+  а: "a", в: "b", е: "e", к: "k", м: "m", н: "h", о: "o", р: "p", с: "c", т: "t", у: "y", х: "x",
+  і: "i", ј: "j", ѕ: "s", ę: "e", ē: "e", ė: "e", ø: "o", ł: "l", 1: "l", 0: "o", "$": "s", "@": "a",
+};
+
+/** Entfernt Leer-, Trenn- und Sonderzeichen sowie Unicode-Varianten. */
+export function normalizeReservedName(value: string): string {
+  const lowered = String(value ?? "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u200b-\u200d\u0300-\u036f]/g, "")
+    .replace(/[ß]/g, "ss");
+  return [...lowered].map((char) => CONFUSABLES[char] ?? char).join("").replace(/[^a-z0-9]/g, "");
+}
+
+const RESERVED_COMPACT = RESERVED_SYSTEM_NAMES.map((name) => normalizeReservedName(name));
+
 export function isReservedSystemName(value: string) {
-  const normalized = value.normalize("NFKC").trim().toLocaleLowerCase("de-DE");
-  return RESERVED_SYSTEM_NAMES.includes(normalized as (typeof RESERVED_SYSTEM_NAMES)[number]);
+  const compact = normalizeReservedName(value);
+  if (!compact) return false;
+  return RESERVED_COMPACT.some((reserved) => compact === reserved || compact.includes(reserved));
 }
 
 export const RESERVED_SYSTEM_NAME_ERROR = "Dieser Name ist für das CreaHQ-System reserviert.";
 
+/** Nur Founder dürfen CreaHQ- und Plattformnamen verwenden. */
 export function canUseReservedSystemNames(roles: readonly string[]) {
-  return roles.includes("founder") || roles.includes("admin");
+  return roles.includes("founder");
 }
 
 export function validateOfferAction(action: unknown): "accept" | "decline" | "withdraw" {

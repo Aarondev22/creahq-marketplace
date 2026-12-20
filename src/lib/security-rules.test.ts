@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canManageRole, canUseReservedSystemNames, isReservedSystemName, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
+import { hasDownloadConsent } from "./checkout-rules";
 
 describe("Sicherheitsgrenzen", () => {
   it("verwirft unbekannte Angebotsaktionen statt fremde Angebote zurückzuziehen", () => {
@@ -15,15 +16,33 @@ describe("Sicherheitsgrenzen", () => {
     expect(() => trustedCheckoutOrigin("https://attacker.example/checkout")).toThrow();
     expect(trustedCheckoutOrigin("https://creahq.lovable.app/warenkorb")).toBe("https://creahq.lovable.app");
   });
-  it("blockiert reservierte Systemnamen unabhängig von Großschreibung und Leerraum", () => {
+  it("blockiert reservierte Systemnamen unabhängig von Schreibweise, Trennzeichen und Unicode", () => {
     expect(isReservedSystemName("  ADMIN ")).toBe(true);
     expect(isReservedSystemName("CreaHQ")).toBe(true);
+    expect(isReservedSystemName("crea hq")).toBe(true);
+    expect(isReservedSystemName("creahq_official")).toBe(true);
+    expect(isReservedSystemName("CreaHQ Support")).toBe(true);
+    expect(isReservedSystemName("CreaHQ Admin")).toBe(true);
+    expect(isReservedSystemName("artist_admin")).toBe(true);
+    expect(isReservedSystemName("teammember")).toBe(true);
+    expect(isReservedSystemName("оfficial")).toBe(true);
     expect(isReservedSystemName("team")).toBe(true);
-    expect(isReservedSystemName("artist_admin")).toBe(false);
+    expect(isReservedSystemName("stripe")).toBe(true);
+    expect(isReservedSystemName("lovable")).toBe(true);
   });
-  it("erlaubt reservierte Namen ausschließlich Foundern und Admins", () => {
+  it("erlaubt normale Namen weiterhin", () => {
+    expect(isReservedSystemName("Mara Designs")).toBe(false);
+    expect(isReservedSystemName("studio-licht")).toBe(false);
+  });
+  it("erlaubt reservierte Namen ausschließlich Foundern", () => {
     expect(canUseReservedSystemNames(["founder"])).toBe(true);
-    expect(canUseReservedSystemNames(["admin"])).toBe(true);
+    expect(canUseReservedSystemNames(["admin"])).toBe(false);
     expect(canUseReservedSystemNames(["seller"])).toBe(false);
+  });
+  it("verlangt die aktive Widerrufs-Zustimmung für digitale Käufe", () => {
+    expect(hasDownloadConsent(true)).toBe(true);
+    expect(hasDownloadConsent(false)).toBe(false);
+    expect(hasDownloadConsent(undefined)).toBe(false);
+    expect(hasDownloadConsent("true")).toBe(false);
   });
 });
