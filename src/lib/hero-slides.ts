@@ -23,6 +23,10 @@ export type HeroSlide = {
   href: string;
   active: boolean;
   template: string;
+  /** Eigene Hintergrundfarbe (#rrggbb). Leer = Design-Vorlage. */
+  bgColor: string;
+  /** Eigene Textfarbe (#rrggbb). Leer = automatisch lesbar. */
+  textColor: string;
   patchVersion: string;
   patchDate: string;
   patchChanges: string[];
@@ -61,6 +65,43 @@ export const HERO_SLIDE_TEMPLATES: SlideTemplate[] = [
 ];
 
 export const DEFAULT_SLIDE_TEMPLATE = "editorial_dark";
+
+export const SLIDE_HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+/** Nur sichere Hex-Farben (#rrggbb) übernehmen. */
+export function safeSlideColor(value: unknown): string {
+  return typeof value === "string" && SLIDE_HEX_COLOR_RE.test(value.trim()) ? value.trim().toLowerCase() : "";
+}
+
+function hexLuminance(hex: string): number {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!match) return 0;
+  const r = parseInt(match[1]!, 16);
+  const g = parseInt(match[2]!, 16);
+  const b = parseInt(match[3]!, 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+/** Helle Farbe? Dann dunkle Schrift verwenden. */
+export function isLightSlideColor(hex: string): boolean {
+  return hexLuminance(hex) > 0.6;
+}
+
+/** Lesbare Textfarbe für einen Hintergrund. */
+export function readableTextOn(hex: string): string {
+  return isLightSlideColor(hex) ? "#0f172a" : "#f8fafc";
+}
+
+/** Effektive Textfarbe eines Slides: eigene Farbe, sonst passend zum Hintergrund. */
+export function slideTextColor(slide: Pick<HeroSlide, "bgColor" | "textColor">): string {
+  if (slide.textColor) return slide.textColor;
+  return slide.bgColor ? readableTextOn(slide.bgColor) : "#f8fafc";
+}
+
+/** Hintergrund eines Slides ohne Bild: eigene Farbe vor Design-Vorlage. */
+export function slideBackground(slide: Pick<HeroSlide, "template" | "bgColor">): string {
+  return slide.bgColor || slideTemplateBackground(slide.template);
+}
 
 /** Ruhiger Hintergrund je Design-Vorlage (überschreibbar durch Bild). */
 export function slideTemplateBackground(template: string | null | undefined): string {
@@ -105,6 +146,8 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     href: "/patch-notes",
     active: true,
     template: "pro_gold",
+    bgColor: "",
+    textColor: "",
     patchVersion: "v1.0.0",
     patchDate: "2026-12-18",
     patchChanges: ["CreaHQ Pro und Shop-Studio sind live.", "Produkte werden sofort veröffentlicht."],
@@ -121,6 +164,8 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     href: "/browse",
     active: true,
     template: "editorial_dark",
+    bgColor: "",
+    textColor: "",
     patchVersion: "",
     patchDate: "",
     patchChanges: [],
@@ -137,6 +182,8 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     href: "/kategorien",
     active: true,
     template: "studio_paper",
+    bgColor: "",
+    textColor: "",
     patchVersion: "",
     patchDate: "",
     patchChanges: [],
@@ -201,6 +248,8 @@ export function sanitizeHeroSlide(input: unknown, index: number): HeroSlide | nu
     href,
     active: raw.active !== false,
     template,
+    bgColor: safeSlideColor(raw.bgColor),
+    textColor: safeSlideColor(raw.textColor),
     patchVersion: clean(raw.patchVersion, HERO_SLIDE_LIMITS.patchVersion),
     patchDate,
     patchChanges: sanitizePatchChanges(raw.patchChanges),

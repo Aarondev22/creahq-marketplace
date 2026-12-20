@@ -16,11 +16,7 @@ export function paymentClarity(
       ? pwyw
         ? "Monatliches Abo · ab Mindestpreis"
         : "Monatliches Abo"
-      : pwyw
-        ? "Wunschpreis · Einmalzahlung"
-        : "Festpreis · Einmalzahlung",
-    note: monthly
-      ? "Monatliche Abrechnung · jederzeit im Dashboard kündbar"
-      : "Einmalzahlung · kein Abo",
+      : "Sofort-Download",
+    note: monthly ? "Monatliches Abo · monatlich kündbar" : "",
   };
 }

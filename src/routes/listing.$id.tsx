@@ -409,7 +409,7 @@ function ListingView({
             {clarity.priceSuffix}
           </div>
         </div>
-        <p className="mt-1 text-xs font-semibold text-muted-foreground">{clarity.note}</p>
+        {clarity.note && <p className="mt-1 text-xs font-semibold text-muted-foreground">{clarity.note}</p>}
         {licenseType === "commercial" && l.has_commercial_license && (
           <p className="mt-1 text-xs text-muted-foreground">
             Basispreis {(l.price_cents / 100).toFixed(2)} € + gewerbliche Lizenz {(commercialSurcharge / 100).toFixed(2)} €

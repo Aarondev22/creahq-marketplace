@@ -116,6 +116,7 @@ export const saveHeroSlides = createServerFn({ method: "POST" })
 export type ShowcasePickerProduct = {
   id: string;
   title: string;
+  price_cents: number;
   cover_url: string | null;
   seller_handle: string | null;
 };
@@ -125,6 +126,7 @@ export type ShowcasePickerShop = {
   handle: string | null;
   display_name: string | null;
   image_url: string | null;
+  avatar_url: string | null;
 };
 
 export type ShowcasePickers = {
@@ -140,7 +142,7 @@ export const fetchShowcasePickers = createServerFn({ method: "GET" })
     const db = await admin();
     const { data: listingRows, error: listingsError } = await db
       .from("listings")
-      .select("id,title,cover_url,seller_id")
+      .select("id,title,price_cents,cover_url,seller_id")
       .eq("status", "published")
       .eq("moderation_status", "approved")
       .eq("kind", "digital")
@@ -166,6 +168,7 @@ export const fetchShowcasePickers = createServerFn({ method: "GET" })
       products: (listingRows ?? []).map((row) => ({
         id: row.id,
         title: row.title,
+        price_cents: row.price_cents ?? 0,
         cover_url: publicStorageUrl(row.cover_url),
         seller_handle: handleById.get(row.seller_id) ?? null,
       })),
@@ -174,6 +177,7 @@ export const fetchShowcasePickers = createServerFn({ method: "GET" })
         handle: row.handle,
         display_name: row.display_name,
         image_url: publicStorageUrl(row.banner_url || row.avatar_url || null),
+        avatar_url: publicStorageUrl(row.avatar_url),
       })),
     };
   });

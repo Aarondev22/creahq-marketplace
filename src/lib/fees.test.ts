@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyerProtectionFeeCents, calculateOrderBumpSplit, calculateTipSplit, feeCents, feeRate, validateTipCents } from "./fees";
+import { buyerProtectionFeeCents, calculateOrderBumpSplit, calculateTipSplit, feeCents, feeProgress, feeRate, feeTiers, validateTipCents } from "./fees";
 
 describe("buyerProtectionFeeCents", () => {
   it("does not charge free or invalid subtotals", () => {
@@ -36,6 +36,24 @@ describe("Gebührenstaffeln", () => {
   it("respects the Free and Pro minimum fees", () => {
     expect(feeCents(100)).toBe(60);
     expect(feeCents(100, true)).toBe(50);
+  });
+});
+
+describe("Gebühren-Leiter", () => {
+  it("zeigt sechs Stufen von 15 auf 10 Prozent (Free) und 10 auf 5 Prozent (Pro)", () => {
+    expect(feeTiers(false).map((tier) => tier.ratePct)).toEqual([15, 14, 13, 12, 11, 10]);
+    expect(feeTiers(true).map((tier) => tier.ratePct)).toEqual([10, 9, 8, 7, 6, 5]);
+    expect(feeTiers(false)).toHaveLength(6);
+    expect(feeTiers(false)[0]!.minSales).toBe(0);
+    expect(feeTiers(false)[5]!.minSales).toBe(125);
+  });
+
+  it("zeigt aktuelle Stufe und verbleibende Verkäufe bis zum nächsten Rabatt", () => {
+    expect(feeProgress(0)).toMatchObject({ ratePct: 15, salesToNext: 25, nextRatePct: 14 });
+    expect(feeProgress(24)).toMatchObject({ ratePct: 15, salesToNext: 1 });
+    expect(feeProgress(30)).toMatchObject({ ratePct: 14, salesToNext: 20, nextRatePct: 13 });
+    expect(feeProgress(125)).toMatchObject({ ratePct: 10, salesToNext: 0, nextRatePct: null });
+    expect(feeProgress(30, true)).toMatchObject({ ratePct: 9, salesToNext: 20, nextRatePct: 8 });
   });
 });
 

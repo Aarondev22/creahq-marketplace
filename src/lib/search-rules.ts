@@ -50,24 +50,41 @@ export type SearchableItem = {
 export function scoreSearchItem(item: SearchableItem, query: string): number {
   const tokens = tokenize(query);
   if (tokens.length === 0) return 0;
+  const normalizedQuery = normalizeSearchTerm(query);
+  const totalChars = normalizedQuery.replace(/\s/g, "").length;
+  // Einbuchstabige Suche: nur Wortanfänge. Unter 3 Zeichen: Beschreibung ignorieren.
+  const singleLetter = totalChars === 1;
+  const ignoreDescription = totalChars < 3;
   const title = normalizeSearchTerm(item.title);
   const category = normalizeSearchTerm(item.category ?? "");
   const description = normalizeSearchTerm(item.description ?? "");
   const seller = normalizeSearchTerm(`${item.sellerHandle ?? ""} ${item.sellerName ?? ""}`);
   const tags = (item.tags ?? []).map(normalizeSearchTerm);
-  const haystacks = [title, category, description, seller, ...tags].join(" ");
+  const titleWords = title.split(" ").filter(Boolean);
+  const categoryWords = category.split(" ").filter(Boolean);
+  const tagWords = tags.flatMap((tag) => tag.split(" ")).filter(Boolean);
+  const sellerWords = seller.split(" ").filter(Boolean);
+  const haystacks = [title, category, ...(ignoreDescription ? [] : [description]), seller, ...tags].join(" ");
   const hayStems = haystacks.split(" ").map(stemToken).join(" ");
   let score = 0;
   for (const raw of tokens) {
     const token = normalizeSearchTerm(raw);
+    if (!token) continue;
     const stem = stemToken(raw);
     let tokenScore = 0;
-    if (title.includes(token) || (stem && title.split(" ").map(stemToken).includes(stem))) tokenScore += 4;
-    if (category.includes(token)) tokenScore += 4;
-    if (tags.some((tag) => tag.includes(token) || (stem && stemToken(tag) === stem))) tokenScore += 3;
-    if (seller.includes(token)) tokenScore += 3;
-    if (description.includes(token)) tokenScore += 1;
-    if (tokenScore === 0 && stem && hayStems.includes(stem)) tokenScore += 2;
+    if (singleLetter) {
+      if (titleWords.some((word) => word.startsWith(token))) tokenScore += 4;
+      if (categoryWords.some((word) => word.startsWith(token))) tokenScore += 4;
+      if (tagWords.some((word) => word.startsWith(token))) tokenScore += 3;
+      if (sellerWords.some((word) => word.startsWith(token))) tokenScore += 3;
+    } else {
+      if (title.includes(token) || (stem && titleWords.map(stemToken).includes(stem))) tokenScore += 4;
+      if (category.includes(token)) tokenScore += 4;
+      if (tags.some((tag) => tag.includes(token) || (stem && stemToken(tag) === stem))) tokenScore += 3;
+      if (seller.includes(token)) tokenScore += 3;
+      if (!ignoreDescription && description.includes(token)) tokenScore += 1;
+      if (tokenScore === 0 && stem && hayStems.includes(stem)) tokenScore += 2;
+    }
     if (tokenScore === 0) return 0;
     score += tokenScore;
   }

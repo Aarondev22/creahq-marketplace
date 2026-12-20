@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { PageShell } from "@/components/PageShell";
-import { FEES, feeForSale } from "@/lib/fees";
-import { Store, ArrowRight } from "lucide-react";
+import { FEES, feeForSale, feeProgress, feeTiers } from "@/lib/fees";
+import { Store, ArrowRight, TrendingDown, BadgePercent } from "lucide-react";
 
 export const Route = createFileRoute("/gebuehren")({
   head: () => ({
@@ -20,6 +20,9 @@ function FeesPage() {
   const rate = feeForSale({ kind: "digital", salesThisMonth: sales, isPro, priceCents: 2000 }).feeRate;
   const price = 2000; // 20 €
   const fee = feeForSale({ kind: "digital", salesThisMonth: sales, isPro, priceCents: price }).feeCents;
+  const progress = feeProgress(sales, isPro);
+  const tiers = feeTiers(isPro);
+  const maxPayoutPct = 100 - FEES.proFloorPct;
 
   return (
     <PageShell
@@ -27,6 +30,23 @@ function FeesPage() {
       title="Transparente Gebühren. Keine Grundgebühr."
       lead="Der Free-Tarif hat keine monatliche Grundgebühr. Bei Verkäufen wird eine transparente Provision berechnet, die mit deinen bezahlten Verkäufen im Monat sinkt."
     >
+      <div className="not-prose mb-6 overflow-hidden rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
+        <div className="flex items-start gap-4">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand text-primary-foreground">
+            <TrendingDown className="h-6 w-6" />
+          </span>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-brand">Mehr Verkäufe, weniger Gebühr</p>
+            <p className="mt-2 font-display text-3xl font-black leading-tight tracking-tight text-brand-ink sm:text-4xl">
+              Bis zu {maxPayoutPct} % Auszahlung für erfolgreiche Creator
+            </p>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt. Free startet bei {FEES.digitalStartPct} %, Pro bei {FEES.proDigitalStartPct} % – die Stufe bleibt bis zum Monatsende.
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-3xl border border-brand/30 bg-brand-soft/50 p-6">
           <div className="text-xs font-bold uppercase tracking-widest text-brand">Free</div>
@@ -67,6 +87,66 @@ function FeesPage() {
         <input
           type="range" min={0} max={300} step={1} value={sales} onChange={(e) => setSales(Number(e.target.value))} className="mt-2 w-full accent-[oklch(var(--brand))]"
         />
+        <div className="mt-6">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-muted-foreground">
+              <BadgePercent className="h-4 w-4 text-brand" /> Gebührenstufen · {isPro ? "Pro" : "Free"}
+            </span>
+            <span className="text-xs font-semibold text-muted-foreground">
+              {progress.nextRatePct !== null
+                ? `Stufe ${progress.stage + 1} von ${progress.maxStage + 1} · noch ${progress.salesToNext} Verkäufe bis ${progress.nextRatePct} %`
+                : `Höchste Stufe erreicht · ${progress.ratePct} % Provision`}
+            </span>
+          </div>
+          <ol className="flex flex-col gap-2" aria-label="Gebührenstufen">
+            {tiers.map((tier) => {
+              const reached = tier.stage <= progress.stage;
+              const active = tier.stage === progress.stage;
+              const range = tier.maxSales === null
+                ? `ab ${tier.minSales} Verkäufe`
+                : `${tier.minSales}–${tier.maxSales} Verkäufe`;
+              return (
+                <li key={tier.stage} className="flex items-center gap-3">
+                  <span
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-black ${
+                      active
+                        ? "bg-brand text-primary-foreground"
+                        : reached
+                          ? "bg-brand-soft text-brand"
+                          : "border border-border bg-surface text-muted-foreground"
+                    }`}
+                  >
+                    {tier.stage + 1}
+                  </span>
+                  <div
+                    className={`flex flex-1 flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 transition-colors ${
+                      active
+                        ? "border-brand bg-brand-soft/60"
+                        : reached
+                          ? "border-brand/25 bg-card"
+                          : "border-border bg-card"
+                    }`}
+                  >
+                    <span className="text-xs font-semibold text-muted-foreground">{range}</span>
+                    <span className={`font-display text-lg font-black tabular-nums ${active ? "text-brand" : "text-brand-ink"}`}>
+                      {tier.ratePct} % Provision
+                    </span>
+                    <span className="w-full text-[11px] font-semibold text-muted-foreground sm:w-auto">
+                      {100 - tier.ratePct} % Auszahlung
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface">
+            <div
+              className="h-full rounded-full bg-brand transition-all"
+              style={{ width: `${Math.min(100, ((progress.stage + (progress.nextRatePct !== null ? 1 - progress.salesToNext / FEES.tierSize : 1)) / (FEES.tierStages + 1)) * 100)}%` }}
+            />
+          </div>
+        </div>
+
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Stat label="Aktueller Satz" value={`${rate} %`} />
           <Stat label="Bei 20 € Produkt" value={`${(fee / 100).toFixed(2)} € Gebühr`} />

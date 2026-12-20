@@ -7,7 +7,7 @@ import { FaqStickerBoard } from "@/components/landing/FaqStickerBoard";
 import { ThemeHintBanner } from "@/components/ThemeHintBanner";
 import { fetchTopWeek, fetchFresh, fetchProSpotlight, fetchHiddenGems } from "@/lib/listings.functions";
 
-const HOME_STALE_TIME = 5 * 60 * 1000;
+const HOME_STALE_TIME = 30 * 60 * 1000;
 const topQuery = queryOptions({ queryKey: ["top-week"], queryFn: () => fetchTopWeek(), staleTime: HOME_STALE_TIME });
 const freshQuery = queryOptions({ queryKey: ["fresh"], queryFn: () => fetchFresh(), staleTime: HOME_STALE_TIME });
 const proQuery = queryOptions({ queryKey: ["pro-spotlight"], queryFn: () => fetchProSpotlight(), staleTime: HOME_STALE_TIME });

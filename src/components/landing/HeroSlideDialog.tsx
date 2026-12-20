@@ -5,7 +5,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { slideTemplateBackground, type HeroSlide } from "@/lib/hero-slides";
+import { slideBackground, type HeroSlide } from "@/lib/hero-slides";
 
 export function HeroSlideDialog({
   slide,
@@ -46,7 +46,7 @@ export function HeroSlideDialog({
           ) : slide.imageUrl ? (
             <img src={slide.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
           ) : (
-            <div aria-hidden className="absolute inset-0" style={{ background: slideTemplateBackground(slide.template) }} />
+            <div aria-hidden className="absolute inset-0" style={{ background: slideBackground(slide) }} />
           )}
           <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/10 to-transparent" />
           <div className="absolute bottom-4 left-4 flex flex-wrap items-center gap-2 sm:bottom-6 sm:left-6">
@@ -58,6 +58,11 @@ export function HeroSlideDialog({
             {isVideo && (
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-1 text-[11px] font-bold text-slate-50 backdrop-blur">
                 <Play className="h-3 w-3" /> Video
+              </span>
+            )}
+            {slide.patchVersion && (
+              <span className="inline-flex items-center rounded-full bg-slate-950/60 px-2.5 py-1 text-[11px] font-bold text-slate-50 backdrop-blur">
+                Version {slide.patchVersion}
               </span>
             )}
           </div>

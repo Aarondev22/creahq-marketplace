@@ -60,6 +60,43 @@ export function feeForSale(input: {
   return { feeRate: rate, feeCents: fee, payoutCents: input.priceCents - fee };
 }
 
+export type FeeTier = {
+  stage: number;
+  minSales: number;
+  maxSales: number | null;
+  ratePct: number;
+};
+
+/** Sechs Stufen (0 bis 5): jeweils 25 Verkäufe bis zur nächsten Stufe. */
+export function feeTiers(isPro = false): FeeTier[] {
+  const start = isPro ? FEES.proDigitalStartPct : FEES.digitalStartPct;
+  const floor = isPro ? FEES.proFloorPct : FEES.digitalFloorPct;
+  return Array.from({ length: FEES.tierStages + 1 }, (_, stage) => {
+    const minSales = stage * FEES.tierSize;
+    return {
+      stage,
+      minSales,
+      maxSales: stage === FEES.tierStages ? null : minSales + FEES.tierSize - 1,
+      ratePct: Math.max(floor, start - stage * FEES.reductionPerTier),
+    };
+  });
+}
+
+/** Aktuelle Stufe und verbleibende Verkäufe bis zum nächsten Rabatt. */
+export function feeProgress(salesThisMonth: number, isPro = false) {
+  const sales = Math.max(0, Math.floor(Number(salesThisMonth) || 0));
+  const tiers = feeTiers(isPro);
+  const current = tiers[Math.min(FEES.tierStages, Math.floor(sales / FEES.tierSize))]!;
+  const next = tiers.find((tier) => tier.stage === current.stage + 1) ?? null;
+  return {
+    ratePct: current.ratePct,
+    stage: current.stage,
+    maxStage: FEES.tierStages,
+    nextRatePct: next?.ratePct ?? null,
+    salesToNext: next ? Math.max(0, next.minSales - sales) : 0,
+  };
+}
+
 /** Liest einen Trinkgeldbetrag in Euro (z. B. "5,50") als ganze Cent. */
 export function parseTipInputCents(value: string): number | null {
   const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(String(value ?? "").trim());
