@@ -7,10 +7,11 @@ import { FaqStickerBoard } from "@/components/landing/FaqStickerBoard";
 import { ThemeHintBanner } from "@/components/ThemeHintBanner";
 import { fetchTopWeek, fetchFresh, fetchProSpotlight, fetchHiddenGems } from "@/lib/listings.functions";
 
-const topQuery = queryOptions({ queryKey: ["top-week"], queryFn: () => fetchTopWeek() });
-const freshQuery = queryOptions({ queryKey: ["fresh"], queryFn: () => fetchFresh() });
-const proQuery = queryOptions({ queryKey: ["pro-spotlight"], queryFn: () => fetchProSpotlight(), staleTime: 0, refetchOnMount: "always", refetchInterval: 60 * 1000 });
-const gemsQuery = queryOptions({ queryKey: ["hidden-gems"], queryFn: () => fetchHiddenGems() });
+const HOME_STALE_TIME = 5 * 60 * 1000;
+const topQuery = queryOptions({ queryKey: ["top-week"], queryFn: () => fetchTopWeek(), staleTime: HOME_STALE_TIME });
+const freshQuery = queryOptions({ queryKey: ["fresh"], queryFn: () => fetchFresh(), staleTime: HOME_STALE_TIME });
+const proQuery = queryOptions({ queryKey: ["pro-spotlight"], queryFn: () => fetchProSpotlight(), staleTime: HOME_STALE_TIME });
+const gemsQuery = queryOptions({ queryKey: ["hidden-gems"], queryFn: () => fetchHiddenGems(), staleTime: HOME_STALE_TIME });
 
 export const Route = createFileRoute("/")({
   head: () => ({

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchHeroSlides } from "@/lib/platform-settings.functions";
-import { DEFAULT_HERO_SLIDES, type HeroSlide } from "@/lib/hero-slides";
+import { DEFAULT_HERO_SLIDES, slideTemplateBackground, type HeroSlide } from "@/lib/hero-slides";
 import { useI18n } from "@/lib/i18n";
 import { HeroSlideDialog } from "@/components/landing/HeroSlideDialog";
 
@@ -17,7 +17,7 @@ export function HeroNewsSlider() {
     queryKey: ["hero-slides"],
     queryFn: () => fetchHeroSlides(),
     placeholderData: DEFAULT_HERO_SLIDES,
-    staleTime: 60_000,
+    staleTime: 5 * 60 * 1000,
   });
   const slides: HeroSlide[] = data && data.length > 0 ? data : DEFAULT_HERO_SLIDES;
   const [index, setIndex] = useState(0);
@@ -112,7 +112,7 @@ export function HeroNewsSlider() {
                 loading={index === 0 ? "eager" : "lazy"}
               />
             ) : (
-              <div aria-hidden className="absolute inset-0 bg-brand" />
+              <div aria-hidden className="absolute inset-0" style={{ background: slideTemplateBackground(current.template) }} />
             )}
             <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/10" />
 

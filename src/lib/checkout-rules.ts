@@ -1,3 +1,12 @@
+export const DOWNLOAD_CONSENT_VERSION = "2026-12-v1";
+export const DOWNLOAD_CONSENT_TEXT =
+  "Ich verlange die sofortige Bereitstellung des digitalen Inhalts und bestätige, dass mein Widerrufsrecht mit Beginn des Downloads erlischt.";
+
+/** Die Zustimmung muss aktiv und unvorgemerkt erteilt werden. */
+export function hasDownloadConsent(waiverAccepted: unknown): boolean {
+  return waiverAccepted === true;
+}
+
 export function sellerBlocksBuyer(blocks: { blocker_id: string; blocked_id: string }[], sellers: string[], buyer: string) {
   return blocks.some((block) => block.blocked_id === buyer && sellers.includes(block.blocker_id));
 }

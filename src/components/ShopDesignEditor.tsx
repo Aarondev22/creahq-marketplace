@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Code2, Crown, Loader2, Lock, Monitor, Palette, Plus, Smartphone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ type StudioTab = "code" | "design" | "lovable";
 const field = "w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 export function ShopDesignEditor({ userId }: { userId: string }) {
+  const queryClient = useQueryClient();
   const [isPro, setIsPro] = useState(false);
   const [data, setData] = useState<ShopViewData | null>(null);
   const [raw, setRaw] = useState<Record<string, unknown>>({});
@@ -85,6 +87,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
       if (saveError) throw saveError;
       setRaw(shop_theme);
       setDirty(false);
+      await queryClient.invalidateQueries({ queryKey: ["shop"] });
       toast.success("Shop veröffentlicht.");
     } catch (saveError) {
       toast.error(saveError instanceof Error ? saveError.message : "Speichern fehlgeschlagen.");
@@ -182,6 +185,11 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
                 {tab === "code" && (
                   <fieldset disabled={!isPro} className="flex min-h-full flex-col gap-3 disabled:opacity-60">
                     <legend className="sr-only">HTML- und CSS-Editor</legend>
+                    <div className="rounded-xl border border-border bg-surface p-3 text-xs leading-5 text-muted-foreground">
+                      <p>Der obere Shop-Bereich bleibt immer einheitlich und sicher.</p>
+                      <p>Dein Pro-Design beginnt unterhalb deines Shop-Kopfs.</p>
+                      <p>Module wie Highlight-Produkte kannst du auch mit eigenem CSS verwenden.</p>
+                    </div>
                     <div className="flex gap-2">
                       <Button type="button" variant={language === "html" ? "secondary" : "ghost"} onClick={() => setLanguage("html")}>HTML</Button>
                       <Button type="button" variant={language === "css" ? "secondary" : "ghost"} onClick={() => setLanguage("css")}>CSS</Button>

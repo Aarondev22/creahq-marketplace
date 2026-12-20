@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ImagePlus, Check, Store, ArrowUp, ArrowDown, Loader2 } from "lucide-react";
+import { ImagePlus, Check, Store, ArrowUp, ArrowDown, Loader2, Trash2 } from "lucide-react";
+import { SHOP_MODULE_TYPES, parseShopModules, type ShopModule, type ShopModuleType } from "@/lib/shopModules";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -19,6 +20,8 @@ export function ShopEditor({ userId }: { userId: string }) {
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [sections, setSections] = useState<SectionKey[]>(["highlight", "listings"]);
   const [highlight, setHighlight] = useState<string>("");
+  const [modules, setModules] = useState<ShopModule[]>([]);
+  const [rawTheme, setRawTheme] = useState<Record<string, unknown>>({});
   const [listings, setListings] = useState<MyListing[]>([]);
   const [handle, setHandle] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string>("");
@@ -32,7 +35,7 @@ export function ShopEditor({ userId }: { userId: string }) {
     (async () => {
       const { data: p } = await supabase
         .from("profiles")
-        .select("bio,avatar_url,banner_url,shop_sections,highlight_listing_id,handle,display_name")
+        .select("bio,avatar_url,banner_url,shop_sections,highlight_listing_id,handle,display_name,shop_theme")
         .eq("id", userId)
         .maybeSingle();
       if (p) {
@@ -44,6 +47,9 @@ export function ShopEditor({ userId }: { userId: string }) {
         const s = (p.shop_sections as string[] | null) ?? [];
         if (s.length > 0) setSections(s.filter((x): x is SectionKey => x === "highlight" || x === "listings"));
         setHighlight(p.highlight_listing_id ?? "");
+        const theme = (p.shop_theme && typeof p.shop_theme === "object" ? p.shop_theme : {}) as Record<string, unknown>;
+        setRawTheme(theme);
+        setModules(parseShopModules(theme));
       }
       const { data: ls } = await supabase
         .from("listings")
@@ -98,6 +104,7 @@ export function ShopEditor({ userId }: { userId: string }) {
           banner_url: bannerUrl,
           shop_sections: sections,
           highlight_listing_id: highlight || null,
+          shop_theme: { ...rawTheme, shopModules: modules },
         })
         .eq("id", userId);
       if (error) throw error;
@@ -122,6 +129,14 @@ export function ShopEditor({ userId }: { userId: string }) {
         <Store className="h-6 w-6" /> Shop gestalten
       </h2>
       <p className="-mt-2 text-sm text-muted-foreground">Banner, Profilbild, Bio und Reihenfolge deiner Abschnitte.</p>
+      <div className="rounded-2xl border border-brand/20 bg-brand-soft/40 p-4 text-sm leading-relaxed text-brand-ink">
+        <p className="font-bold">So ist dein Shop aufgebaut</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>Der obere Shop-Bereich bleibt immer einheitlich und sicher.</li>
+          <li>Dein Pro-Design beginnt unterhalb deines Shop-Kopfs.</li>
+          <li>Module wie Highlight-Produkte kannst du auch mit eigenem CSS verwenden.</li>
+        </ul>
+      </div>
 
       {/* Vorschau */}
       <div className="overflow-hidden rounded-3xl border border-border">
@@ -239,6 +254,66 @@ export function ShopEditor({ userId }: { userId: string }) {
             </li>
           ))}
         </ul>
+      </div>
+
+      <div className="space-y-3 rounded-3xl border border-border bg-surface/60 p-4">
+        <div>
+          <p className="text-sm font-bold text-brand-ink">Module in deiner Shop-Fläche</p>
+          <p className="text-xs text-muted-foreground">Module erscheinen unterhalb des Shop-Kopfs und nutzen stabile Klassen für eigenes CSS.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {SHOP_MODULE_TYPES.map((entry) => (
+            <button
+              key={entry.type}
+              type="button"
+              onClick={() => setModules((current) => [...current, {
+                id: `modul-${Date.now().toString(36)}`,
+                type: entry.type as ShopModuleType,
+                title: entry.label,
+                text: "",
+                imageUrl: "",
+                hidden: false,
+              }])}
+              className="inline-flex min-h-9 items-center rounded-full border border-brand/40 bg-card px-3 text-xs font-bold text-brand-ink hover:border-brand"
+            >
+              + {entry.label}
+            </button>
+          ))}
+        </div>
+        {modules.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Noch keine Module angelegt.</p>
+        ) : (
+          <ul className="space-y-2">
+            {modules.map((module, index) => (
+              <li key={module.id} className="space-y-2 rounded-2xl border border-border bg-card p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-brand-ink">{SHOP_MODULE_TYPES.find((entry) => entry.type === module.type)?.label ?? module.type}</span>
+                  <div className="flex gap-1">
+                    <button type="button" aria-label="Modul nach oben" disabled={index === 0} onClick={() => setModules((current) => { const next = [...current]; [next[index - 1], next[index]] = [next[index]!, next[index - 1]!]; return next; })} className="grid h-9 w-9 place-items-center rounded-lg border border-border disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Modul nach unten" disabled={index === modules.length - 1} onClick={() => setModules((current) => { const next = [...current]; [next[index + 1], next[index]] = [next[index]!, next[index + 1]!]; return next; })} className="grid h-9 w-9 place-items-center rounded-lg border border-border disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+                    <button type="button" aria-pressed={module.hidden} onClick={() => setModules((current) => current.map((item) => item.id === module.id ? { ...item, hidden: !item.hidden } : item))} className="inline-flex min-h-9 items-center rounded-lg border border-border px-2 text-[11px] font-bold text-brand-ink">{module.hidden ? "Einblenden" : "Ausblenden"}</button>
+                    <button type="button" aria-label="Modul löschen" onClick={() => setModules((current) => current.filter((item) => item.id !== module.id))} className="grid h-9 w-9 place-items-center rounded-lg border border-border text-red-600"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="text-[11px] font-bold text-muted-foreground">Titel
+                    <input value={module.title} maxLength={120} onChange={(e) => setModules((current) => current.map((item) => item.id === module.id ? { ...item, title: e.target.value } : item))} className="mt-1 min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-brand-ink" />
+                  </label>
+                  {module.type === "image" && (
+                    <label className="text-[11px] font-bold text-muted-foreground">Bild-URL (https://)
+                      <input value={module.imageUrl} onChange={(e) => setModules((current) => current.map((item) => item.id === module.id ? { ...item, imageUrl: e.target.value } : item))} className="mt-1 min-h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-brand-ink" />
+                    </label>
+                  )}
+                </div>
+                {!["highlight", "products", "image"].includes(module.type) && (
+                  <label className="block text-[11px] font-bold text-muted-foreground">Text
+                    <textarea value={module.text} rows={3} maxLength={1200} onChange={(e) => setModules((current) => current.map((item) => item.id === module.id ? { ...item, text: e.target.value } : item))} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-brand-ink" />
+                  </label>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-3">

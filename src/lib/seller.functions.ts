@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { directPublishState } from "@/lib/visibility-rules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -323,9 +324,7 @@ export const updateListing = createServerFn({ method: "POST" })
         description,
         category: String(data.category ?? "").slice(0, 80) || null,
         kind: "digital",
-        status: "published",
-        moderation_status: "approved",
-        moderation_note: null,
+        ...directPublishState(),
         price_cents: priceCents,
         price_model: "fixed",
         billing_interval: data.billingInterval,
@@ -430,9 +429,7 @@ export const createListing = createServerFn({ method: "POST" })
         location: String(data.location ?? "").slice(0, 120) || null,
         condition: String(data.condition ?? "").slice(0, 40) || null,
         stock: data.stock == null ? null : Math.max(0, Math.round(data.stock)),
-        status: "published",
-        moderation_status,
-        moderation_note: null,
+        ...directPublishState(),
       })
       .select("id,status,moderation_status")
       .single();

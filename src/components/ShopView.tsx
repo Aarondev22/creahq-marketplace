@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Store, Sparkles, Star, MessageCircle, Crown, BadgeCheck, Palette } from "lucide-react";
+import { Store, Sparkles, Star, MessageCircle, Crown, BadgeCheck, Palette, Share2 } from "lucide-react";
 import { motion } from "motion/react";
 import { parseTheme, parseBadges } from "@/lib/shopTheme";
 import { ShopCustomContent } from "@/components/ShopCustomContent";
@@ -14,6 +14,8 @@ import { SellerLegalNotice } from "@/components/SellerLegalNotice";
 import { useAuth } from "@/hooks/useAuth";
 import { startShopConversation } from "@/lib/chat.functions";
 import { toast } from "sonner";
+import { ShareDialog } from "@/components/ShareDialog";
+import { parseShopModules } from "@/lib/shopModules";
 
 function Stars({ value }: { value: number }) {
   return (
@@ -33,6 +35,7 @@ export type ShopViewData = NonNullable<Awaited<ReturnType<typeof fetchShopByHand
 export function ShopView({ data, editingContent }: { data: ShopViewData; editingContent?: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const [shareOpen, setShareOpen] = useState(false);
   const handle = data.profile.handle ?? "";
   const { profile, listings, rating } = data;
   const initial = (profile.display_name ?? profile.handle ?? "?").slice(0, 1).toUpperCase();
@@ -224,6 +227,15 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
                 )
               )}
               {!authLoading && user?.id !== profile.id && <ReportButton targetType="shop" targetId={profile.id} label="Shop melden" className="!min-h-9 !px-3 !text-xs" />}
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                aria-label="Shop teilen"
+                title="Shop teilen"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border bg-card text-brand-ink transition-colors hover:border-brand hover:text-brand"
+              >
+                <Share2 className="h-4 w-4" />
+              </button>
               <SellerLegalNotice imprint={profile.shop_imprint} />
             </div>
           </div>
@@ -236,10 +248,37 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
         </div>
       )}
 
-      {editingContent ?? <ShopCustomContent code={parseShopCode(profile.shop_theme, isPro)} />}
+      <main data-shop-canvas="true" className="shop-custom-canvas">
+        {editingContent ?? <ShopCustomContent code={parseShopCode(profile.shop_theme, isPro)} />}
+        {parseShopModules(profile.shop_theme).filter((module) => !module.hidden && (module.type === "highlight" || module.type === "products") === false).map((module) => (
+          <section key={module.id} data-shop-module={module.type} className={`shop-module shop-module-${module.type} mt-6 rounded-3xl border border-border bg-card p-5`}>
+            {module.title && <h3 className="font-display text-xl font-black text-brand-ink">{module.title}</h3>}
+            {module.text && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-foreground/80">{module.text}</p>}
+            {module.type === "image" && module.imageUrl && (
+              <img src={module.imageUrl} alt={module.title || "Shop-Bild"} className="mt-3 w-full rounded-2xl object-cover" />
+            )}
+            {module.type === "cta" && (
+              <Link to="/browse" search={{ q: "", kind: "" as const, cat: "", min: "", max: "", sort: "new" as const }} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
+                {module.title || "Jetzt entdecken"}
+              </Link>
+            )}
+          </section>
+        ))}
+      </main>
 
       {sections.map((s) => (s === "highlight" ? highlightBlock : s === "listings" ? listingsBlock : null))}
     </div>
+    <ShareDialog
+      open={shareOpen}
+      onOpenChange={setShareOpen}
+      target={{
+        kind: "shop",
+        title: profile.display_name ?? `@${handle}`,
+        imageUrl: profile.banner_url || profile.avatar_url,
+        path: `/shop/${handle || profile.id}`,
+        shareText: `Schau dir den Shop ${profile.display_name ?? `@${handle}`} auf CreaHQ an:`,
+      }}
+    />
     </div>
   );
 }

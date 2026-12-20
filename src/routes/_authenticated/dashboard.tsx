@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
@@ -96,6 +97,15 @@ function Dashboard() {
   const [cancellingSubscriptionId, setCancellingSubscriptionId] = useState<string | null>(null);
   const [selectedAnalyticsListingId, setSelectedAnalyticsListingId] = useState<string | null>(null);
   const updateListingStatus = useServerFn(setSellerListingStatus);
+  const queryClient = useQueryClient();
+  const invalidatePublicListings = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["top-week"] }),
+    queryClient.invalidateQueries({ queryKey: ["fresh"] }),
+    queryClient.invalidateQueries({ queryKey: ["pro-spotlight"] }),
+    queryClient.invalidateQueries({ queryKey: ["hidden-gems"] }),
+    queryClient.invalidateQueries({ queryKey: ["search"] }),
+    queryClient.invalidateQueries({ queryKey: ["related"] }),
+  ]);
   const { tab } = Route.useSearch();
   const navigate = useNavigate();
   const setTab = (t: Tab) => navigate({ to: "/dashboard", search: { tab: t }, resetScroll: false });
@@ -182,6 +192,7 @@ function Dashboard() {
     if (error) return toast.error(error.message);
     toast.success("Gelöscht.");
     setListings((l) => l.filter((x) => x.id !== id));
+    void invalidatePublicListings();
   }
 
   async function toggleListingStatus(id: string, status: string) {
@@ -193,6 +204,7 @@ function Dashboard() {
     }
     toast.success(next === "published" ? "Listing ist wieder aktiv." : "Listing pausiert.");
     setListings((l) => l.map((x) => (x.id === id ? { ...x, status: next } : x)));
+    void invalidatePublicListings();
   }
 
 

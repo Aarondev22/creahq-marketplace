@@ -2,7 +2,9 @@ export type HeroSlideType =
   | "product"
   | "shop"
   | "patch_note"
+  | "pro_offer"
   | "promo"
+  | "free_post"
   | "deco"
   | "video"
   | "pro_product"
@@ -20,19 +22,67 @@ export type HeroSlide = {
   ctaLabel: string;
   href: string;
   active: boolean;
+  template: string;
+  patchVersion: string;
+  patchDate: string;
+  patchChanges: string[];
 };
 
 export const HERO_SLIDE_TYPES: { value: HeroSlideType; label: string }[] = [
-  { value: "product", label: "Produkt-Empfehlung" },
+  { value: "product", label: "Produkt-Spotlight" },
   { value: "pro_product", label: "Pro-Produkt" },
   { value: "new", label: "Neuheit" },
-  { value: "shop", label: "Shop im Rampenlicht" },
-  { value: "patch_note", label: "Patch-Note / Update" },
-  { value: "promo", label: "Werbung / Aktion" },
+  { value: "shop", label: "Shop-Vorstellung" },
+  { value: "patch_note", label: "Patch Notes / Update" },
+  { value: "pro_offer", label: "Pro-Angebot" },
+  { value: "promo", label: "Werbung / Kampagne" },
+  { value: "free_post", label: "Freier Beitrag" },
   { value: "sponsor", label: "Sponsor / Werbung" },
   { value: "deco", label: "Deko-Bild" },
   { value: "video", label: "Video-Slide" },
 ];
+
+export type SlideTemplate = {
+  key: string;
+  label: string;
+  description: string;
+};
+
+/** Ruhige Design-Vorlagen für Slides. Bild, Titel, Teaser und CTA bleiben überschreibbar. */
+export const HERO_SLIDE_TEMPLATES: SlideTemplate[] = [
+  { key: "editorial_dark", label: "Dunkles Editorial", description: "Dunkler Grund mit feiner Rasterstruktur." },
+  { key: "studio_paper", label: "Studio-Papier", description: "Helles Papier mit geometrischen Flächen." },
+  { key: "blueprint", label: "Blueprint", description: "Creator-Workspace mit technischem Raster." },
+  { key: "neon_edge", label: "Neon-Kante", description: "Dezente Leuchtkante auf dunklem Grund." },
+  { key: "poster", label: "Papier-Poster", description: "Klare Typografie im Poster-Stil." },
+  { key: "product_announce", label: "Produktankündigung", description: "Minimalistisch und sachlich." },
+  { key: "pro_gold", label: "Pro Spotlight", description: "Gold und Schwarz, seriös." },
+  { key: "gradient_abstract", label: "Abstrakter Verlauf", description: "Ruhiger 3D-/Gradient-Hintergrund." },
+];
+
+export const DEFAULT_SLIDE_TEMPLATE = "editorial_dark";
+
+/** Ruhiger Hintergrund je Design-Vorlage (überschreibbar durch Bild). */
+export function slideTemplateBackground(template: string | null | undefined): string {
+  switch (template) {
+    case "studio_paper":
+      return "linear-gradient(135deg,#f6f1e7 0%,#ebe2d0 45%,#f7f4ee 100%)";
+    case "blueprint":
+      return "linear-gradient(135deg,#0f2540 0%,#12395f 55%,#0c1c30 100%)";
+    case "neon_edge":
+      return "radial-gradient(circle at 15% 0%,#2b1a4d 0%,#0b1220 55%,#05070d 100%)";
+    case "poster":
+      return "linear-gradient(180deg,#f5efe3 0%,#e9dfcb 100%)";
+    case "product_announce":
+      return "linear-gradient(135deg,#111827 0%,#1f2937 60%,#0b1220 100%)";
+    case "pro_gold":
+      return "linear-gradient(135deg,#0b0b0d 0%,#1c1608 55%,#3b2c0a 100%)";
+    case "gradient_abstract":
+      return "radial-gradient(circle at 80% 20%,#3b4cca 0%,#151b3d 45%,#090b18 100%)";
+    default:
+      return "linear-gradient(135deg,#0d1117 0%,#161b26 55%,#0a0d14 100%)";
+  }
+}
 
 /** Slide-Typen, die automatisch aus einem Produkt befüllt werden können. */
 export const PRODUCT_SLIDE_TYPES: HeroSlideType[] = ["product", "pro_product", "new"];
@@ -40,7 +90,7 @@ export const PRODUCT_SLIDE_TYPES: HeroSlideType[] = ["product", "pro_product", "
 /** Slide-Typen, die automatisch aus einem Shop befüllt werden können. */
 export const SHOP_SLIDE_TYPES: HeroSlideType[] = ["shop"];
 
-export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 2048 } as const;
+export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 2048, patchVersion: 24, patchChanges: 12 } as const;
 
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
   {
@@ -52,8 +102,12 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     imageUrl: "/hero/slide-pro.png",
     videoUrl: "",
     ctaLabel: "Update lesen",
-    href: "/pro",
+    href: "/patch-notes",
     active: true,
+    template: "pro_gold",
+    patchVersion: "v1.0.0",
+    patchDate: "2026-12-18",
+    patchChanges: ["CreaHQ Pro und Shop-Studio sind live.", "Produkte werden sofort veröffentlicht."],
   },
   {
     id: "default-assets",
@@ -66,6 +120,10 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     ctaLabel: "Jetzt ansehen",
     href: "/browse",
     active: true,
+    template: "editorial_dark",
+    patchVersion: "",
+    patchDate: "",
+    patchChanges: [],
   },
   {
     id: "default-community",
@@ -78,6 +136,10 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     ctaLabel: "Kategorien entdecken",
     href: "/kategorien",
     active: true,
+    template: "studio_paper",
+    patchVersion: "",
+    patchDate: "",
+    patchChanges: [],
   },
 ];
 
@@ -98,25 +160,50 @@ export function safeSlideUrl(value: unknown): string {
   }
 }
 
+/** Erlaubt nur sichere Bild- oder direkte Video-URLs (keine YouTube-Seitenlinks). */
+export function safeSlideMediaUrl(value: unknown, kind: "image" | "video" = "image"): string {
+  const url = safeSlideUrl(value);
+  if (!url) return "";
+  if (url.startsWith("/")) return url;
+  const path = url.split(/[?#]/)[0]?.toLowerCase() ?? "";
+  if (/youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|instagram\.com/.test(url.toLowerCase())) return "";
+  if (kind === "image") return /\.(png|jpe?g|webp|gif|avif|svg)$/.test(path) || path.length > 0 ? url : "";
+  return /\.(mp4|webm)$/.test(path) ? url : "";
+}
+
+export function sanitizePatchChanges(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .map((entry) => typeof entry === "string" ? entry.replace(/\s+/g, " ").trim().slice(0, 180) : "")
+    .filter(Boolean)
+    .slice(0, HERO_SLIDE_LIMITS.patchChanges);
+}
+
 export function sanitizeHeroSlide(input: unknown, index: number): HeroSlide | null {
   if (!input || typeof input !== "object") return null;
   const raw = input as Record<string, unknown>;
   const title = clean(raw.title, HERO_SLIDE_LIMITS.title);
-  const href = safeSlideUrl(raw.href);
-  if (!title || !href) return null;
   const type = HERO_SLIDE_TYPES.some((t) => t.value === raw.type) ? (raw.type as HeroSlideType) : "product";
+  const href = safeSlideUrl(raw.href) || (type === "patch_note" ? "/patch-notes" : "");
+  if (!title || !href) return null;
   const id = clean(raw.id, 64).replace(/[^a-zA-Z0-9_-]/g, "") || `slide-${index + 1}`;
+  const template = HERO_SLIDE_TEMPLATES.some((t) => t.key === raw.template) ? String(raw.template) : DEFAULT_SLIDE_TEMPLATE;
+  const patchDate = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.patchDate ?? "")) ? String(raw.patchDate) : "";
   return {
     id,
     type,
     badge: clean(raw.badge, HERO_SLIDE_LIMITS.badge).toUpperCase(),
     title,
     teaser: clean(raw.teaser, HERO_SLIDE_LIMITS.teaser),
-    imageUrl: safeSlideUrl(raw.imageUrl),
-    videoUrl: type === "video" ? safeSlideUrl(raw.videoUrl) : "",
+    imageUrl: safeSlideMediaUrl(raw.imageUrl, "image"),
+    videoUrl: safeSlideMediaUrl(raw.videoUrl, "video"),
     ctaLabel: clean(raw.ctaLabel, HERO_SLIDE_LIMITS.ctaLabel) || "Ansehen",
     href,
     active: raw.active !== false,
+    template,
+    patchVersion: clean(raw.patchVersion, HERO_SLIDE_LIMITS.patchVersion),
+    patchDate,
+    patchChanges: sanitizePatchChanges(raw.patchChanges),
   };
 }
 
@@ -138,6 +225,16 @@ export function sanitizeHeroSlides(input: unknown): HeroSlide[] {
 export function visibleHeroSlides(stored: unknown): HeroSlide[] {
   const active = sanitizeHeroSlides(stored).filter((s) => s.active);
   return active.length > 0 ? active : DEFAULT_HERO_SLIDES;
+}
+
+/** Patch-Note-Ziel eines Slides: konkrete Patch-Note-ID oder die Übersichtsseite. */
+export function patchNoteHref(slide: HeroSlide): string {
+  if (slide.type !== "patch_note") return slide.href;
+  if (slide.href.startsWith("/patch-notes")) {
+    if (slide.href.includes("#")) return slide.href;
+    return `/patch-notes#${slide.id}`;
+  }
+  return slide.href;
 }
 
 export type ModerationMode = "manual" | "ai_autopilot";

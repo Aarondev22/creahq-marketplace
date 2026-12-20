@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bell, MessageCircle, ShoppingBag, Package, Truck, Trash2 } from "lucide-react";
+import { Bell, MessageCircle, ShoppingBag, Package, Download, Trash2 } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useNotifications } from "@/hooks/useNotifications";
 import { toast } from "sonner";
@@ -9,7 +9,8 @@ const ICONS: Record<string, React.ReactNode> = {
   message: <MessageCircle className="h-4 w-4" />,
   order: <ShoppingBag className="h-4 w-4" />,
   sale: <Package className="h-4 w-4" />,
-  shipment: <Truck className="h-4 w-4" />,
+  shipment: <Download className="h-4 w-4" />,
+  download: <Download className="h-4 w-4" />,
 };
 
 const FILTERS = [
@@ -17,7 +18,7 @@ const FILTERS = [
   { key: "message", label: "Nachrichten" },
   { key: "order", label: "Bestellung" },
   { key: "sale", label: "Verkauf" },
-  { key: "shipment", label: "Versand" },
+  { key: "purchase", label: "Käufe & Downloads" },
 ] as const;
 
 function timeShort(iso: string, language: string) {
@@ -34,7 +35,11 @@ export function NotificationsBell() {
 
   if (!signedIn) return null;
 
-  const shown = filter === "all" ? items : items.filter((n) => n.category === filter);
+  const shown = filter === "all"
+    ? items
+    : filter === "purchase"
+      ? items.filter((n) => n.category === "order" || n.category === "shipment" || n.category === "download" || n.category === "purchase")
+      : items.filter((n) => n.category === filter);
 
   return (
     <div className="relative">

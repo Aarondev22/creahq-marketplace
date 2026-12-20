@@ -5,7 +5,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { HeroSlide } from "@/lib/hero-slides";
+import { slideTemplateBackground, type HeroSlide } from "@/lib/hero-slides";
 
 export function HeroSlideDialog({
   slide,
@@ -46,7 +46,7 @@ export function HeroSlideDialog({
           ) : slide.imageUrl ? (
             <img src={slide.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
           ) : (
-            <div aria-hidden className="absolute inset-0 bg-brand" />
+            <div aria-hidden className="absolute inset-0" style={{ background: slideTemplateBackground(slide.template) }} />
           )}
           <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/10 to-transparent" />
           <div className="absolute bottom-4 left-4 flex flex-wrap items-center gap-2 sm:bottom-6 sm:left-6">
