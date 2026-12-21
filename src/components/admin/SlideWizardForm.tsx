@@ -120,13 +120,17 @@ export function SlideWizardForm({
   function pickProduct(id: string) {
     const product = pickers?.products.find((item) => item.id === id);
     if (!product) return;
+    const price = euro.format((product.price_cents ?? 0) / 100);
+    const teaser = [price, product.seller_handle ? `von @${product.seller_handle}` : ""].filter(Boolean).join(" · ");
+    const defaultBadge = value.type === "pro_product" ? "PRO" : value.type === "new" ? "NEU" : "PRODUKT";
+    const hasDefaultBadge = !value.badge.trim() || ["PRODUKT", "PRO", "NEU", "SHOP"].includes(value.badge.trim());
     onChange({
       ...value,
       title: product.title,
-      teaser: value.teaser.trim() || (product.seller_handle ? `Von @${product.seller_handle}` : ""),
+      teaser,
       imageUrl: product.cover_url ?? value.imageUrl,
       href: `/listing/${product.id}`,
-      badge: value.badge.trim() || (value.type === "pro_product" ? "PRO" : value.type === "new" ? "NEU" : "PRODUKT"),
+      badge: hasDefaultBadge ? defaultBadge : value.badge,
     });
   }
 
@@ -149,8 +153,8 @@ export function SlideWizardForm({
     onChange({
       ...value,
       title: shop.display_name || `@${shop.handle}`,
-      teaser: value.teaser.trim() || "Entdecke den Shop und seine Produkte.",
-      imageUrl: shop.image_url ?? value.imageUrl,
+      teaser: "Entdecke den Shop und seine Produkte.",
+      imageUrl: shop.image_url || shop.avatar_url || value.imageUrl,
       href: `/shop/${shop.handle}`,
       badge: value.badge.trim() || "SHOP",
     });

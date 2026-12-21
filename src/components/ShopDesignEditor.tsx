@@ -188,7 +188,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
                     <div className="rounded-xl border border-border bg-surface p-3 text-xs leading-5 text-muted-foreground">
                       <p>Der obere Shop-Bereich bleibt immer einheitlich und sicher.</p>
                       <p>Dein Pro-Design beginnt unterhalb deines Shop-Kopfs.</p>
-                      <p>Module wie Highlight-Produkte kannst du auch mit eigenem CSS verwenden.</p>
+                      <p>Impressum, Shop-Kopf und Kauf-Buttons bleiben immer sichtbar. Ausblenden oder Überdecken per CSS ist gesperrt.</p>
                     </div>
                     <div className="flex gap-2">
                       <Button type="button" variant={language === "html" ? "secondary" : "ghost"} onClick={() => setLanguage("html")}>HTML</Button>

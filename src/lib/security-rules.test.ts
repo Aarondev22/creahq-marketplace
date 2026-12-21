@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManageRole, canUseReservedSystemNames, isReservedSystemName, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
+import { canManageRole, canUseReservedSystemNames, isHiddenShopCssDeclaration, isReservedSystemName, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
 import { hasDownloadConsent } from "./checkout-rules";
 
 describe("Sicherheitsgrenzen", () => {
@@ -38,6 +38,16 @@ describe("Sicherheitsgrenzen", () => {
     expect(canUseReservedSystemNames(["founder"])).toBe(true);
     expect(canUseReservedSystemNames(["admin"])).toBe(false);
     expect(canUseReservedSystemNames(["seller"])).toBe(false);
+  });
+  it("erkennt CSS, das Shop-Impressum, Kopf oder Kauf-Buttons unsichtbar macht", () => {
+    expect(isHiddenShopCssDeclaration("display: none")).toBe(true);
+    expect(isHiddenShopCssDeclaration("visibility: hidden")).toBe(true);
+    expect(isHiddenShopCssDeclaration("opacity: 0")).toBe(true);
+    expect(isHiddenShopCssDeclaration("opacity: 0 !important")).toBe(true);
+    expect(isHiddenShopCssDeclaration("position: fixed")).toBe(true);
+    expect(isHiddenShopCssDeclaration("z-index: 9999")).toBe(true);
+    expect(isHiddenShopCssDeclaration("opacity: 0.5")).toBe(false);
+    expect(isHiddenShopCssDeclaration("color: red")).toBe(false);
   });
   it("verlangt die aktive Widerrufs-Zustimmung für digitale Käufe", () => {
     expect(hasDownloadConsent(true)).toBe(true);

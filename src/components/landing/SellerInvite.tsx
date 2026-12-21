@@ -1,6 +1,46 @@
 import { motion } from "motion/react";
-import { Store, ArrowRight } from "lucide-react";
+import { Store, ArrowRight, TrendingUp } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { FEES, feeTiers } from "@/lib/fees";
+
+const euroCents = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
+
+function TierLadder({ label, isPro }: { label: string; isPro: boolean }) {
+  const tiers = feeTiers(isPro);
+  const start = tiers[0]!;
+  const best = tiers[tiers.length - 1]!;
+  return (
+    <div className="rounded-2xl border border-border bg-card/80 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</span>
+        <span className="text-xs font-semibold text-muted-foreground">
+          {start.ratePct} % → {best.ratePct} % Provision
+        </span>
+      </div>
+      <ol className="mt-3 grid grid-cols-6 gap-1" aria-label={`Provisionsstufen ${label}`}>
+        {tiers.map((tier) => (
+          <li key={tier.stage} className="flex flex-col items-center gap-1 text-center">
+            <span
+              className={`flex h-9 w-full items-center justify-center rounded-lg text-xs font-black ${
+                tier.stage === tiers.length - 1
+                  ? "bg-brand text-primary-foreground"
+                  : "bg-brand-soft text-brand-ink"
+              }`}
+            >
+              {100 - tier.ratePct} %
+            </span>
+            <span className="text-[10px] leading-tight text-muted-foreground">
+              {tier.minSales === 0 ? "Start" : `${tier.minSales}+`}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-[11px] text-muted-foreground">
+        Auszahlung in % vom Verkaufspreis · Festanteil {euroCents(isPro ? FEES.proFixedCents : FEES.freeFixedCents)} pro Verkauf
+      </p>
+    </div>
+  );
+}
 
 export function SellerInvite() {
   return (
@@ -29,19 +69,29 @@ export function SellerInvite() {
               Gestalte dein Profil und bereite digitale Produkte vor. Die Datei wird nach dem Kauf direkt herunterladbar.
             </p>
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-brand/30 bg-card/70 p-4">
-                <div className="text-xs font-bold uppercase tracking-widest text-brand">Digital</div>
-                <div className="font-display text-3xl font-black text-brand-ink">15 %<span className="text-sm font-bold text-muted-foreground"> + 0,40 €</span></div>
+            <div className="mt-6 rounded-3xl border border-brand/30 bg-card/90 p-5 shadow-sm sm:p-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-brand-ink">
+                  <TrendingUp className="h-3.5 w-3.5" /> Provisions-Leiter
+                </span>
+                <span className="text-xs font-semibold text-muted-foreground">Je {FEES.tierSize} Verkäufe im Monat</span>
               </div>
-              <div className="rounded-2xl border border-amber-300/60 bg-card/70 p-4">
-                <div className="text-xs font-bold uppercase tracking-widest text-amber-700">Pro</div>
-                <div className="font-display text-3xl font-black text-brand-ink">10 %<span className="text-sm font-bold text-muted-foreground"> + 0,30 €</span></div>
+              <p className="mt-3 font-display text-2xl font-black leading-tight text-brand-ink sm:text-3xl">
+                Bis zu <span className="text-brand">95 % Auszahlung</span>
+              </p>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt – bis zu {FEES.tierStages} Stufen.
+                Free fällt von {FEES.digitalStartPct} % auf {FEES.digitalFloorPct} %, Pro von {FEES.proDigitalStartPct} % auf {FEES.proFloorPct} %.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <TierLadder label="Free" isPro={false} />
+                <TierLadder label="Pro" isPro />
               </div>
+              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                Keine monatliche Grundgebühr. Pro: {euroCents(FEES.proFixedCents)} Festanteil, Free: {euroCents(FEES.freeFixedCents)} Festanteil.
+                Mindestgebühr 0,60 € (Free) bzw. 0,50 € (Pro). Kostenpflichtige Produkte ab 1,00 €.
+              </p>
             </div>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Keine monatliche Grundgebühr. Alle 25 Verkäufe sinkt deine Provision um einen Prozentpunkt, höchstens fünf Stufen – bis zu 10 % (Free) bzw. 5 % (Pro). Mindestgebühr: 0,60 € (Free) bzw. 0,50 € (Pro). Kostenpflichtige Produkte ab 1,00 €.
-            </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Link

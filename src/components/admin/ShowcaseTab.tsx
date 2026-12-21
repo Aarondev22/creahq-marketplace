@@ -103,12 +103,11 @@ export function ShowcaseTab() {
     };
   }, [getPickers]);
 
-  // Beim Bearbeiten steht der Entwurf immer an erster Stelle der Live-Vorschau.
+  // Beim Bearbeiten steht der Entwurf immer an erster Stelle der Live-Vorschau – auch mit leerem Titel.
   const previewSlides = useMemo(() => {
     const active = slides.filter((slide) => slide.active && slide.title.trim().length > 0);
     if (editing) {
       const draft = editing.slide;
-      if (!draft.title.trim()) return active.length > 0 ? active : DEFAULT_HERO_SLIDES;
       return [draft, ...active.filter((slide) => editing.index === null || slide.id !== draft.id)];
     }
     return active.length > 0 ? active : DEFAULT_HERO_SLIDES;
