@@ -9,7 +9,7 @@ import {
 import { selectRelated } from "./related-rules";
 import { buildSandboxDoc, sanitizeShopCss } from "./shopCode";
 import { directPublishState, isPublicListing } from "./visibility-rules";
-import { sanitizeHeroSlide, slideTemplateBackground } from "./hero-slides";
+import { HERO_SLIDE_TEMPLATES, sanitizeHeroSlide, slideTemplateBackground, slideTextColor } from "./hero-slides";
 import { parseTipInputCents, validateTipCents } from "./fees";
 import { parseShopModules } from "./shopModules";
 
@@ -44,6 +44,17 @@ describe("Suche", () => {
     expect(rankSearchItems(products, "szenen").map((p) => p.id)).toEqual(["1"]);
     expect(stemToken("Wallpaper")).toBe("wallpap");
     expect(stemToken("Assets")).toBe("asset");
+  });
+
+  it("ignoriert Beschreibungen unter 3 Zeichen und matcht Einzelbuchstaben nur am Wortanfang", () => {
+    const items = [
+      { id: "a", title: "Schwanzflosse", description: "Wasser", category: "Grafik", tags: ["flosse"], sellerHandle: "mara" },
+      { id: "b", title: "Wald", description: "wichtig", category: "Foto", tags: ["warm"], sellerHandle: "jonas" },
+    ];
+    expect(rankSearchItems(items, "w").map((x) => x.id)).toEqual(["b"]);
+    const descOnly = [{ id: "c", title: "Blatt", description: "Wasser", category: "Foto", tags: ["gruen"], sellerHandle: "karo" }];
+    expect(rankSearchItems(descOnly, "wa")).toEqual([]);
+    expect(rankSearchItems(descOnly, "was").map((x) => x.id)).toEqual(["c"]);
   });
 
   it("speichert echte letzte Suchen ohne Duplikate auf maximal 5", () => {
@@ -173,5 +184,25 @@ describe("Schaufenster-Slides", () => {
     expect(slide?.patchChanges).toEqual(["Neue Suche", "Sofort online"]);
     expect(slide?.template).toBe("blueprint");
     expect(slideTemplateBackground("pro_gold")).toContain("linear-gradient");
+  });
+
+  it("übernimmt nur sichere Hex-Farben und wählt lesbare Schrift", () => {
+    const light = sanitizeHeroSlide({ id: "c1", type: "promo", title: "Hallo", href: "/browse", bgColor: "#FFEEDD", textColor: "red" }, 0);
+    expect(light?.bgColor).toBe("#ffeedd");
+    expect(light?.textColor).toBe("");
+    expect(slideTextColor(light!)).toBe("#0f172a");
+    const dark = sanitizeHeroSlide({ id: "c2", type: "promo", title: "Hallo", href: "/browse", bgColor: "#0d1117", textColor: "#fde68a" }, 1);
+    expect(dark?.bgColor).toBe("#0d1117");
+    expect(slideTextColor(dark!)).toBe("#fde68a");
+  });
+
+  it("übernimmt Layout, helle Vorlagen und 16 Hintergründe", () => {
+    const centered = sanitizeHeroSlide({ id: "l1", type: "promo", title: "Hallo", href: "/browse", layout: "center" }, 0);
+    expect(centered?.layout).toBe("center");
+    const fallback = sanitizeHeroSlide({ id: "l2", type: "promo", title: "Hallo", href: "/browse", layout: "kaputt" }, 1);
+    expect(fallback?.layout).toBe("bottom_left");
+    const light = sanitizeHeroSlide({ id: "l3", type: "promo", title: "Hallo", href: "/browse", template: "mono_light" }, 2);
+    expect(slideTextColor(light!)).toBe("#0f172a");
+    expect(HERO_SLIDE_TEMPLATES).toHaveLength(16);
   });
 });

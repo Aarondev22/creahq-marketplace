@@ -81,11 +81,9 @@ function CartPage() {
 
   useEffect(() => {
     let active = true;
-    if (!cartIdsKey) {
-      setRecommendations([]);
-      return () => { active = false; };
-    }
-    fetchCartRecommendations({ data: { listingIds: cartIdsKey.split(","), excludeSellerId: user?.id ?? null } })
+    fetchCartRecommendations({
+      data: { listingIds: cartIdsKey ? cartIdsKey.split(",") : [], excludeSellerId: user?.id ?? null },
+    })
       .then((result) => {
         if (active) setRecommendations(result);
       })
@@ -94,6 +92,20 @@ function CartPage() {
       });
     return () => { active = false; };
   }, [cartIdsKey, user?.id]);
+
+  function addRecommendation(rec: ListingCard) {
+    addItem({
+      id: rec.id,
+      title: rec.title,
+      price_cents: rec.price_cents,
+      cover_url: rec.cover_url,
+      kind: rec.kind,
+      price_model: rec.price_model,
+      billing_interval: rec.billing_interval,
+      license_type: "standard",
+    });
+    toast.success("Zum Warenkorb hinzugefügt.");
+  }
 
   useEffect(() => {
     let active = true;
@@ -231,23 +243,31 @@ function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="mx-auto max-w-2xl px-6 py-24 text-center">
-        <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-brand-soft text-brand">
-          <ShoppingBag className="h-9 w-9" />
+      <div className="page-shell py-16 sm:py-20">
+        <div className="mx-auto max-w-2xl text-center">
+          <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-brand-soft text-brand">
+            <ShoppingBag className="h-9 w-9" />
+          </div>
+          <h1 className="mt-6 font-display text-3xl font-black text-brand-ink">
+            Dein Warenkorb ist leer.
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Stöbere durch die Listings und leg was rein.
+          </p>
+          <Link
+            to="/browse"
+            search={{ q: "", kind: "", cat: "", min: "", max: "", sort: "new" }}
+            className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground brand-glow transition-transform hover:scale-105"
+          >
+            Jetzt stöbern
+          </Link>
         </div>
-        <h1 className="mt-6 font-display text-3xl font-black text-brand-ink">
-          Dein Warenkorb ist leer.
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Stöbere durch die Listings und leg was rein.
-        </p>
-        <Link
-          to="/browse"
-          search={{ q: "", kind: "", cat: "", min: "", max: "", sort: "new" }}
-          className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground brand-glow transition-transform hover:scale-105"
-        >
-          Jetzt stöbern
-        </Link>
+        {recommendations.length > 0 && (
+          <div className="mt-14">
+            <h2 className="font-display text-xl font-black text-brand-ink">Das könnte dir auch gefallen</h2>
+            <RecommendationCards recommendations={recommendations} onAdd={addRecommendation} />
+          </div>
+        )}
       </div>
     );
   }
@@ -300,7 +320,7 @@ function CartPage() {
                       </Link>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {item.price_model === "pwyw" ? "Dein Wunschpreis · " : ""}
-                        {formatEuro(item.price_cents)} pro Stück · {licenseTypeLabel(item.license_type)} · Einmalzahlung
+                        {formatEuro(item.price_cents)} pro Stück · {licenseTypeLabel(item.license_type)}
                       </p>
                       <div className="mt-2 flex items-center gap-2">
                         <button
@@ -434,7 +454,7 @@ function CartPage() {
                     <Link to="/listing/$id" params={{ id: bump.id }} className="block truncate text-sm font-bold text-brand-ink hover:text-brand">
                       Häufig dazu gekauft: {bump.title} für {formatEuro(bump.price_cents)}
                     </Link>
-                    <p className="mt-0.5 text-xs text-muted-foreground">Einmalzahlung · Standard-Lizenz</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Standard-Lizenz</p>
                   </div>
                   <button
                     type="button"
@@ -464,49 +484,7 @@ function CartPage() {
           {recommendations.length > 0 && (
             <div className="mt-8">
               <h2 className="font-display text-xl font-black text-brand-ink">Das könnte dir auch gefallen</h2>
-              <div className="-mx-1 mt-3 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
-                {recommendations.map((rec) => (
-                  <div key={rec.id} className="flex w-44 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border bg-card">
-                    <Link to="/listing/$id" params={{ id: rec.id }} className="block aspect-square overflow-hidden bg-brand-soft">
-                      {rec.cover_url ? (
-                        <img src={rec.cover_url} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="grid h-full w-full place-items-center"><ShoppingBag className="h-5 w-5 text-brand/70" /></span>
-                      )}
-                    </Link>
-                    <div className="flex flex-1 flex-col gap-1 p-3">
-                      <Link to="/listing/$id" params={{ id: rec.id }} className="line-clamp-2 text-xs font-bold text-brand-ink hover:text-brand">
-                        {rec.title}
-                      </Link>
-                      <p className="truncate text-[11px] text-muted-foreground">
-                        {rec.seller_handle ? `@${rec.seller_handle}` : "Creator"}
-                      </p>
-                      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-                        <span className="text-xs font-black text-brand">{formatEuro(rec.price_cents)}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            addItem({
-                              id: rec.id,
-                              title: rec.title,
-                              price_cents: rec.price_cents,
-                              cover_url: rec.cover_url,
-                              kind: rec.kind,
-                              price_model: rec.price_model,
-                              billing_interval: rec.billing_interval,
-                              license_type: "standard",
-                            });
-                            toast.success("Zum Warenkorb hinzugefügt.");
-                          }}
-                          className="rounded-full bg-brand px-2.5 py-1 text-[10px] font-bold text-primary-foreground hover:opacity-90"
-                        >
-                          In den Warenkorb
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <RecommendationCards recommendations={recommendations} onAdd={addRecommendation} />
             </div>
           )}
         </section>
@@ -594,6 +572,48 @@ function CartPage() {
           </div>
         </aside>
       </div>
+    </div>
+  );
+}
+
+function RecommendationCards({
+  recommendations,
+  onAdd,
+}: {
+  recommendations: (ListingCard & { seller_handle?: string | null })[];
+  onAdd: (rec: ListingCard) => void;
+}) {
+  return (
+    <div className="-mx-1 mt-3 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
+      {recommendations.map((rec) => (
+        <div key={rec.id} className="flex w-44 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border bg-card">
+          <Link to="/listing/$id" params={{ id: rec.id }} className="block aspect-square overflow-hidden bg-brand-soft">
+            {rec.cover_url ? (
+              <img src={rec.cover_url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span className="grid h-full w-full place-items-center"><ShoppingBag className="h-5 w-5 text-brand/70" /></span>
+            )}
+          </Link>
+          <div className="flex flex-1 flex-col gap-1 p-3">
+            <Link to="/listing/$id" params={{ id: rec.id }} className="line-clamp-2 text-xs font-bold text-brand-ink hover:text-brand">
+              {rec.title}
+            </Link>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {rec.seller_handle ? `@${rec.seller_handle}` : "Creator"}
+            </p>
+            <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+              <span className="text-xs font-black text-brand">{formatEuro(rec.price_cents)}</span>
+              <button
+                type="button"
+                onClick={() => onAdd(rec)}
+                className="rounded-full bg-brand px-2.5 py-1 text-[10px] font-bold text-primary-foreground hover:opacity-90"
+              >
+                In den Warenkorb
+              </button>
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

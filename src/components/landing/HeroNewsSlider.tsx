@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchHeroSlides } from "@/lib/platform-settings.functions";
-import { DEFAULT_HERO_SLIDES, slideTemplateBackground, type HeroSlide } from "@/lib/hero-slides";
+import { DEFAULT_HERO_SLIDES, type HeroSlide } from "@/lib/hero-slides";
 import { useI18n } from "@/lib/i18n";
 import { HeroSlideDialog } from "@/components/landing/HeroSlideDialog";
+import { ShowcaseSlide, slideCtaStyle } from "@/components/landing/ShowcaseSlide";
 
 const AUTO_ROTATE_MS = 6000;
 const SWIPE_THRESHOLD_PX = 40;
@@ -94,57 +95,23 @@ export function HeroNewsSlider() {
             aria-label={`${index + 1} / ${slides.length}`}
             onClick={() => setDetailSlide(current)}
           >
-            {current.type === "video" && current.videoUrl ? (
-              <video
-                src={current.videoUrl}
-                poster={current.imageUrl || undefined}
-                className="absolute inset-0 h-full w-full object-cover"
-                autoPlay
-                muted
-                loop
-                playsInline
-              />
-            ) : current.imageUrl ? (
-              <img
-                src={current.imageUrl}
-                alt=""
-                className="absolute inset-0 h-full w-full object-cover"
-                loading={index === 0 ? "eager" : "lazy"}
-              />
-            ) : (
-              <div aria-hidden className="absolute inset-0" style={{ background: slideTemplateBackground(current.template) }} />
-            )}
-            <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/10" />
-
-            <div className="relative flex h-full flex-col justify-between p-5 sm:p-8">
-              {current.badge ? (
-                <span className="w-fit rounded-md bg-brand px-2.5 py-1 text-[11px] font-black uppercase tracking-widest text-primary-foreground">
-                  {current.badge}
-                </span>
-              ) : (
-                <span />
-              )}
-
-              <div className="flex flex-col gap-4">
-                <h2 className="text-balance font-display text-3xl font-black leading-none tracking-tight text-slate-50 sm:text-4xl lg:text-5xl">
-                  {current.title}
-                </h2>
-                {current.teaser && (
-                  <p className="max-w-md text-pretty text-sm leading-relaxed text-slate-200 sm:text-base">{current.teaser}</p>
-                )}
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <a
-                    href={current.href}
-                    {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                    onClick={(event) => event.stopPropagation()}
-                    className="group inline-flex w-fit items-center gap-2 rounded-full bg-slate-50 px-5 py-3 text-sm font-bold text-slate-950 transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-50"
-                  >
-                    {current.ctaLabel}
-                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                  </a>
-                </div>
-              </div>
-            </div>
+            <ShowcaseSlide
+              slide={current}
+              density="hero"
+              loading={index === 0 ? "eager" : "lazy"}
+              cta={
+                <a
+                  href={current.href}
+                  {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                  onClick={(event) => event.stopPropagation()}
+                  style={slideCtaStyle(current)}
+                  className="group inline-flex w-fit items-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  {current.ctaLabel}
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </a>
+              }
+            />
           </motion.div>
         </AnimatePresence>
 

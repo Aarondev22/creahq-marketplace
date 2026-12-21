@@ -23,10 +23,30 @@ export type HeroSlide = {
   href: string;
   active: boolean;
   template: string;
+  /** Eigene Hintergrundfarbe (#rrggbb). Leer = Design-Vorlage. */
+  bgColor: string;
+  /** Eigene Textfarbe (#rrggbb). Leer = automatisch lesbar. */
+  textColor: string;
+  /** Position des Textblocks im Slide. */
+  layout: SlideLayout;
   patchVersion: string;
   patchDate: string;
   patchChanges: string[];
 };
+
+export type SlideLayout = "bottom_left" | "bottom_center" | "center" | "top_left";
+
+export const SLIDE_LAYOUTS: { value: SlideLayout; label: string }[] = [
+  { value: "bottom_left", label: "Unten links" },
+  { value: "bottom_center", label: "Unten mittig" },
+  { value: "center", label: "Mittig" },
+  { value: "top_left", label: "Oben links" },
+];
+
+/** Nur bekannte Layout-Werte übernehmen. */
+export function safeSlideLayout(value: unknown): SlideLayout {
+  return SLIDE_LAYOUTS.some((layout) => layout.value === value) ? (value as SlideLayout) : "bottom_left";
+}
 
 export const HERO_SLIDE_TYPES: { value: HeroSlideType; label: string }[] = [
   { value: "product", label: "Produkt-Spotlight" },
@@ -58,9 +78,66 @@ export const HERO_SLIDE_TEMPLATES: SlideTemplate[] = [
   { key: "product_announce", label: "Produktankündigung", description: "Minimalistisch und sachlich." },
   { key: "pro_gold", label: "Pro Spotlight", description: "Gold und Schwarz, seriös." },
   { key: "gradient_abstract", label: "Abstrakter Verlauf", description: "Ruhiger 3D-/Gradient-Hintergrund." },
+  { key: "sunset", label: "Abendrot", description: "Warmer Verlauf aus Violett und Orange." },
+  { key: "ocean", label: "Tiefsee", description: "Ruhiges Dunkelblau mit Türkis." },
+  { key: "forest", label: "Wald", description: "Dunkles Grün, seriös." },
+  { key: "violet", label: "Nachtviolett", description: "Dunkles Violett mit weichem Licht." },
+  { key: "teal_glow", label: "Türkis-Schimmer", description: "Dunkler Grund mit Türkis-Licht." },
+  { key: "rose_paper", label: "Rosé-Papier", description: "Helles Papier mit zartem Rosé." },
+  { key: "sand", label: "Wüstensand", description: "Warmer, heller Sandton." },
+  { key: "mono_light", label: "Hell & Klar", description: "Helles Grau, sehr sachlich." },
 ];
 
 export const DEFAULT_SLIDE_TEMPLATE = "editorial_dark";
+
+export const SLIDE_HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+/** Nur sichere Hex-Farben (#rrggbb) übernehmen. */
+export function safeSlideColor(value: unknown): string {
+  return typeof value === "string" && SLIDE_HEX_COLOR_RE.test(value.trim()) ? value.trim().toLowerCase() : "";
+}
+
+function hexLuminance(hex: string): number {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!match) return 0;
+  const r = parseInt(match[1]!, 16);
+  const g = parseInt(match[2]!, 16);
+  const b = parseInt(match[3]!, 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+/** Helle Farbe? Dann dunkle Schrift verwenden. */
+export function isLightSlideColor(hex: string): boolean {
+  return hexLuminance(hex) > 0.6;
+}
+
+/** Lesbare Textfarbe für einen Hintergrund. */
+export function readableTextOn(hex: string): string {
+  return isLightSlideColor(hex) ? "#0f172a" : "#f8fafc";
+}
+
+/** Effektive Textfarbe eines Slides: eigene Farbe, sonst passend zum Hintergrund. */
+export function slideTextColor(slide: Pick<HeroSlide, "bgColor" | "textColor" | "template">): string {
+  if (slide.textColor) return slide.textColor;
+  if (slide.bgColor) return readableTextOn(slide.bgColor);
+  return slideTemplateIsLight(slide.template) ? "#0f172a" : "#f8fafc";
+}
+
+/** Helle Vorlagen bekommen dunkle Schrift. */
+export function slideTemplateIsLight(template: string | null | undefined): boolean {
+  return template === "studio_paper" || template === "poster" || template === "rose_paper" || template === "sand" || template === "mono_light";
+}
+
+/** Datum als TT.MM.JJJJ für Slides. */
+export function formatPatchDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return match ? `${match[3]}.${match[2]}.${match[1]}` : "";
+}
+
+/** Hintergrund eines Slides ohne Bild: eigene Farbe vor Design-Vorlage. */
+export function slideBackground(slide: Pick<HeroSlide, "template" | "bgColor">): string {
+  return slide.bgColor || slideTemplateBackground(slide.template);
+}
 
 /** Ruhiger Hintergrund je Design-Vorlage (überschreibbar durch Bild). */
 export function slideTemplateBackground(template: string | null | undefined): string {
@@ -79,6 +156,22 @@ export function slideTemplateBackground(template: string | null | undefined): st
       return "linear-gradient(135deg,#0b0b0d 0%,#1c1608 55%,#3b2c0a 100%)";
     case "gradient_abstract":
       return "radial-gradient(circle at 80% 20%,#3b4cca 0%,#151b3d 45%,#090b18 100%)";
+    case "sunset":
+      return "linear-gradient(135deg,#1d0f2b 0%,#5b2143 55%,#b3543f 100%)";
+    case "ocean":
+      return "linear-gradient(135deg,#04192e 0%,#0b3a5e 55%,#0e6b7a 100%)";
+    case "forest":
+      return "linear-gradient(135deg,#071a12 0%,#123524 55%,#1f5138 100%)";
+    case "violet":
+      return "radial-gradient(circle at 20% 20%,#4c2a85 0%,#1b1238 55%,#0a0818 100%)";
+    case "teal_glow":
+      return "radial-gradient(circle at 80% 80%,#0f766e 0%,#0b2b2b 50%,#050d0d 100%)";
+    case "rose_paper":
+      return "linear-gradient(135deg,#fdf2f4 0%,#f7d9df 55%,#fbe9ed 100%)";
+    case "sand":
+      return "linear-gradient(135deg,#f5ecd7 0%,#e6d2ae 55%,#d9c193 100%)";
+    case "mono_light":
+      return "linear-gradient(135deg,#f8fafc 0%,#e2e8f0 60%,#f1f5f9 100%)";
     default:
       return "linear-gradient(135deg,#0d1117 0%,#161b26 55%,#0a0d14 100%)";
   }
@@ -105,6 +198,9 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     href: "/patch-notes",
     active: true,
     template: "pro_gold",
+    bgColor: "",
+    textColor: "",
+    layout: "bottom_left",
     patchVersion: "v1.0.0",
     patchDate: "2026-12-18",
     patchChanges: ["CreaHQ Pro und Shop-Studio sind live.", "Produkte werden sofort veröffentlicht."],
@@ -121,6 +217,9 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     href: "/browse",
     active: true,
     template: "editorial_dark",
+    bgColor: "",
+    textColor: "",
+    layout: "bottom_left",
     patchVersion: "",
     patchDate: "",
     patchChanges: [],
@@ -137,6 +236,9 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     href: "/kategorien",
     active: true,
     template: "studio_paper",
+    bgColor: "",
+    textColor: "",
+    layout: "bottom_left",
     patchVersion: "",
     patchDate: "",
     patchChanges: [],
@@ -201,6 +303,9 @@ export function sanitizeHeroSlide(input: unknown, index: number): HeroSlide | nu
     href,
     active: raw.active !== false,
     template,
+    bgColor: safeSlideColor(raw.bgColor),
+    textColor: safeSlideColor(raw.textColor),
+    layout: safeSlideLayout(raw.layout),
     patchVersion: clean(raw.patchVersion, HERO_SLIDE_LIMITS.patchVersion),
     patchDate,
     patchChanges: sanitizePatchChanges(raw.patchChanges),

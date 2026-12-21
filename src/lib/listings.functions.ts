@@ -199,12 +199,31 @@ async function attachDownloadCounts(listings: ListingCard[]): Promise<ListingCar
   }));
 }
 
+const SLIDE_ROTATION_MS = 30 * 60 * 1000;
+
+/** Zeitblock von 30 Minuten: gleiche Reihenfolge im Block, Wechsel zur halben Stunde. */
+function halfHourSeed(now = Date.now()) {
+  return Math.floor(now / SLIDE_ROTATION_MS);
+}
+
+/** Deterministischer Zufallsgenerator für die 30-Minuten-Rotation. */
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function balanceListingRail(listings: ListingCard[], limit: number): ListingCard[] {
   const unique = [...new Map(listings.map((listing) => [listing.id, listing])).values()];
-  const hourSeed = Math.floor(Date.now() / (4 * 60 * 60 * 1000));
+  const blockSeed = halfHourSeed();
   const ordered = [...unique].sort((a, b) => {
-    const ah = [...`${a.id}:${hourSeed}`].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    const bh = [...`${b.id}:${hourSeed}`].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    const ah = [...`${a.id}:${blockSeed}`].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    const bh = [...`${b.id}:${blockSeed}`].reduce((sum, char) => sum + char.charCodeAt(0), 0);
     return ah - bh;
   });
   const result: ListingCard[] = [];
@@ -311,7 +330,8 @@ export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
-  return attachDownloadCounts(mixSpotlight((data ?? []) as ListingCard[]));
+  const rng = seededRandom(halfHourSeed());
+  return attachDownloadCounts(mixSpotlight((data ?? []) as ListingCard[], rng));
 });
 
 export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
@@ -334,8 +354,9 @@ export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (
     salesBySeller.set(sale.seller_id, (salesBySeller.get(sale.seller_id) ?? 0) + sale.qty);
   }
   const gems = listings.filter((listing) => (salesBySeller.get(listing.seller_id) ?? 0) <= 3);
+  const rng = seededRandom(halfHourSeed());
   for (let i = gems.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [gems[i], gems[j]] = [gems[j]!, gems[i]!];
   }
   return attachDownloadCounts(balanceListingRail(gems, 100));
@@ -950,25 +971,14 @@ export const fetchRelatedListings = createServerFn({ method: "GET" })
     return { fromShop: fromShopWithCounts, similar: similarWithCounts };
   });
 
-/** Bis zu 4 Empfehlungen für den Warenkorb: zuerst gleiche Shops, dann Kategorie/Tags. */
+/** Bis zu 4 Empfehlungen für den Warenkorb: gleiche Shops, dann Kategorie/Tags, danach neueste Produkte. */
 export const fetchCartRecommendations = createServerFn({ method: "GET" })
   .inputValidator((d: { listingIds?: unknown; excludeSellerId?: string | null }) => ({
     listingIds: [...new Set((Array.isArray(d?.listingIds) ? d.listingIds : []).map((value) => String(value)).filter(Boolean))].slice(0, 50),
     excludeSellerId: d?.excludeSellerId ? String(d.excludeSellerId) : null,
   }))
   .handler(async ({ data }): Promise<(ListingCard & { seller_handle?: string | null })[]> => {
-    if (!data.listingIds.length) return [];
     const supa = serverPublic();
-    const { data: cartRows, error } = await supa
-      .from("listings")
-      .select(SAFE_COLS + ",tags")
-      .in("id", data.listingIds);
-    if (error || !cartRows?.length) return [];
-    const cart = cartRows as unknown as (ListingCard & { tags: string[] | null })[];
-    const cartIds = new Set(cart.map((row) => row.id));
-    const sellerIds = [...new Set(cart.map((row) => row.seller_id))];
-    const categories = [...new Set(cart.map((row) => row.category).filter((value): value is string => Boolean(value)))];
-    const tags = [...new Set(cart.flatMap((row) => row.tags ?? []))];
     const { data: poolRows, error: poolError } = await supa
       .from("listings")
       .select(SAFE_COLS + ",tags")
@@ -979,23 +989,48 @@ export const fetchCartRecommendations = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(300);
     if (poolError || !poolRows?.length) return [];
-    const pool = (poolRows as unknown as (ListingCard & { tags: string[] | null })[]).filter(
-      (row) => !cartIds.has(row.id) && (!data.excludeSellerId || row.seller_id !== data.excludeSellerId),
-    );
-    const picked: typeof pool = [];
+    const allPool = poolRows as unknown as (ListingCard & { tags: string[] | null })[];
+
+    const picked: typeof allPool = [];
     const seen = new Set<string>();
-    const take = (row: typeof pool[number]) => {
-      if (picked.length >= 4 || seen.has(row.id) || cartIds.has(row.id)) return;
+    const take = (row: typeof allPool[number]) => {
+      if (picked.length >= 4 || seen.has(row.id)) return;
       seen.add(row.id);
       picked.push(row);
     };
-    for (const sellerId of sellerIds) {
-      for (const row of pool.filter((item) => item.seller_id === sellerId)) take(row);
+
+    let cartIds = new Set<string>();
+    if (data.listingIds.length) {
+      const { data: cartRows, error } = await supa
+        .from("listings")
+        .select(SAFE_COLS + ",tags")
+        .in("id", data.listingIds);
+      if (!error && cartRows?.length) {
+        const cart = cartRows as unknown as (ListingCard & { tags: string[] | null })[];
+        cartIds = new Set(cart.map((row) => row.id));
+        const sellerIds = [...new Set(cart.map((row) => row.seller_id))];
+        const categories = [...new Set(cart.map((row) => row.category).filter((value): value is string => Boolean(value)))];
+        const tags = [...new Set(cart.flatMap((row) => row.tags ?? []))];
+        const pool = allPool.filter(
+          (row) => !cartIds.has(row.id) && (!data.excludeSellerId || row.seller_id !== data.excludeSellerId),
+        );
+        for (const sellerId of sellerIds) {
+          for (const row of pool.filter((item) => item.seller_id === sellerId)) take(row);
+        }
+        if (picked.length < 4) {
+          const byCategory = pool.filter((row) => categories.includes(row.category ?? ""));
+          const byTags = pool.filter((row) => (row.tags ?? []).some((tag) => tags.includes(tag)));
+          for (const row of [...byCategory, ...byTags]) take(row);
+        }
+      }
     }
+
+    // Fallback: freie Plätze mit den neuesten digitalen Produkten auffüllen (nur Warenkorb-Artikel ausgeschlossen).
     if (picked.length < 4) {
-      const byCategory = pool.filter((row) => categories.includes(row.category ?? ""));
-      const byTags = pool.filter((row) => (row.tags ?? []).some((tag) => tags.includes(tag)));
-      for (const row of [...byCategory, ...byTags]) take(row);
+      for (const row of allPool) {
+        if (cartIds.has(row.id)) continue;
+        take(row);
+      }
     }
     const pickedSellerIds = [...new Set(picked.map((row) => row.seller_id))];
     const { data: sellerRows } = pickedSellerIds.length

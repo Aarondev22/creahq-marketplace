@@ -22,7 +22,8 @@ function ContactPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [prefilled, setPrefilled] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [handleName, setHandleName] = useState("");
   const [copied, setCopied] = useState(false);
   const [website, setWebsite] = useState("");
   const [startedAt] = useState(() => Date.now());
@@ -44,10 +45,11 @@ function ContactPage() {
         (typeof metadata.name === "string" && metadata.name.trim()) ||
         "";
       const profileName = profile?.display_name?.trim() || "";
-      const handleName = profile?.handle ? `@${profile.handle}` : "";
-      setName(profileName || metadataName || handleName);
+      const profileHandle = profile?.handle ? `@${profile.handle}` : "";
+      setName(profileName || metadataName || profileHandle);
       setEmail(auth.user.email ?? "");
-      setPrefilled(true);
+      setHandleName(profileHandle);
+      setLoggedIn(true);
     })().catch((error: unknown) => {
       console.warn("Kontaktdaten konnten nicht vorausgefüllt werden.", error);
     });
@@ -68,13 +70,25 @@ function ContactPage() {
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Angemeldet: Name und E-Mail kommen fest aus dem Konto, nicht aus Eingabefeldern.
+    let authEmail = email.trim();
+    let accountName = name.trim();
+    if (loggedIn) {
+      const { data: auth } = await supabase.auth.getUser();
+      authEmail = auth.user?.email ?? "";
+      accountName = accountName || (handleName ? handleName.replace(/^@/, "") : "CreaHQ-Konto");
+      if (!authEmail) {
+        toast.error("Deine Konto-E-Mail konnte nicht geladen werden. Bitte melde dich erneut an.");
+        return;
+      }
+    }
     const payload = {
-      name: name.trim(),
-      email: email.trim(),
+      name: accountName,
+      email: authEmail,
       message: message.trim(),
     };
     if (!payload.name || !payload.email || !payload.message) {
-      toast.error("Bitte Name, E-Mail und Nachricht ausfüllen.");
+      toast.error(loggedIn ? "Bitte eine Nachricht schreiben." : "Bitte Name, E-Mail und Nachricht ausfüllen.");
       return;
     }
     setLoading(true);
@@ -165,8 +179,8 @@ function ContactPage() {
       ) : (
         <form onSubmit={submit} className="not-prose space-y-4">
           <p className="rounded-2xl bg-brand-soft/50 p-3 text-sm text-brand-ink">
-            {prefilled
-              ? "Name und E-Mail wurden aus deinem Profil übernommen. Du kannst sie ändern und direkt deine Nachricht schreiben."
+            {loggedIn
+              ? "Du schreibst mit deinem CreaHQ-Konto. Deine Nachricht landet zusätzlich im Support-Chat."
               : "Wenn du angemeldet bist, erscheint deine Nachricht zusätzlich als Support-Chat. Ohne Konto antworten wir an deine E-Mail-Adresse."}
           </p>
           <div aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}>
@@ -180,8 +194,25 @@ function ContactPage() {
               onChange={(event) => setWebsite(event.target.value)}
             />
           </div>
-          <Field label="Dein Name" name="name" required value={name} onChange={setName} />
-          <Field label="E-Mail" name="email" type="email" required value={email} onChange={setEmail} />
+          {loggedIn ? (
+            <div className="rounded-2xl border border-border bg-card px-4 py-3">
+              <span className="mb-1 block text-sm font-semibold text-brand-ink">Dein Konto</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-brand-ink">{name || handleName || "CreaHQ-Konto"}</span>
+                {handleName && (
+                  <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-bold text-brand">{handleName}</span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Wir antworten an die E-Mail-Adresse deines Kontos. Name und Handle kommen aus deinem Profil.
+              </p>
+            </div>
+          ) : (
+            <>
+              <Field label="Dein Name" name="name" required value={name} onChange={setName} />
+              <Field label="E-Mail" name="email" type="email" required value={email} onChange={setEmail} />
+            </>
+          )}
           <div>
             <label htmlFor="message" className="mb-1 block text-sm font-semibold text-brand-ink">Nachricht</label>
             <textarea

@@ -42,15 +42,22 @@ export const submitContactMessage = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const ip = requestIp(request);
     const rateSubject = contactRateLimitSubject(`contact:${validation.value.email}:${ip}`);
-    const { data: allowed, error: rateError } = await supabaseAdmin.rpc("check_launch_cooldown", {
-      _scope: "contact-message",
-      _subject_id: rateSubject,
-      _window_seconds: 3600,
-      _max_attempts: 5,
-    });
-    if (rateError) {
-      console.error("[contact] rate limit check failed", rateError);
-      throw new Error("Deine Nachricht konnte gerade nicht geprüft werden. Bitte versuche es erneut.");
+    // Schutz gegen Spam. Fehlt die RPC-Funktion oder schlägt sie fehl, wird die Nachricht trotzdem gespeichert.
+    let allowed: boolean | null = null;
+    try {
+      const { data: rpcAllowed, error: rateError } = await supabaseAdmin.rpc("check_launch_cooldown", {
+        _scope: "contact-message",
+        _subject_id: rateSubject,
+        _window_seconds: 3600,
+        _max_attempts: 5,
+      });
+      if (rateError) {
+        console.warn("[contact] rate limit check failed; saving message anyway", rateError);
+      } else {
+        allowed = rpcAllowed !== false;
+      }
+    } catch (rateException) {
+      console.warn("[contact] rate limit check unavailable; saving message anyway", rateException);
     }
     if (allowed === false) {
       throw new Error("Zu viele Nachrichten in kurzer Zeit. Bitte versuche es später erneut.");

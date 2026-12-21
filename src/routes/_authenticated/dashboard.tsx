@@ -17,7 +17,7 @@ import { downloadFileInBrowser } from "@/lib/browser-download";
 import { fetchMyOrders, ORDER_STATUS_LABEL, type MyOrderDetail, type MyOrderItem, type MyOrderItemFile } from "@/lib/orders.functions";
 import { licenseTypeLabel } from "@/lib/license-pricing";
 import { ESCROW_DAYS, escrowState } from "@/lib/escrow";
-import { calculateOrderBumpSplit, feeForSale, sellerPayoutCents } from "@/lib/fees";
+import { calculateOrderBumpSplit, feeForSale, feeProgress, sellerPayoutCents } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
 import { OrderReceiptDialog } from "@/components/OrderReceiptDialog";
 import { fetchSellerStatus, setSellerListingStatus } from "@/lib/seller.functions";
@@ -252,6 +252,17 @@ function Dashboard() {
     ? null
     : new Date(nextTrustReleaseAt).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
   const publishedCount = listings.filter((l) => l.status === "published" && l.moderation_status === "approved" && l.kind === "digital").length;
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+  const salesThisMonth = sales
+    .filter((sale) => new Date(sale.created_at).getTime() >= monthStart.getTime())
+    .reduce((sum, sale) => sum + sale.qty, 0);
+  const feeInfo = feeProgress(salesThisMonth, isPro);
+  const feeMotivationText =
+    feeInfo.nextRatePct !== null
+      ? `Aktuelle Gebührenstufe: ${salesThisMonth} Verkäufe diesen Monat · Noch ${feeInfo.salesToNext} Verkäufe bis zum nächsten Rabatt (-1 % Provision)`
+      : `Aktuelle Gebührenstufe: ${salesThisMonth} Verkäufe diesen Monat · Höchste Stufe erreicht (${feeInfo.ratePct} % Provision)`;
   const bumpSales = sales.filter((sale) => sale.order_bump_source_listing_id);
   const bumpGrossCents = bumpSales.reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty, 0);
   const bumpCreatorCents = bumpSales.reduce((sum, sale) => {
@@ -372,6 +383,23 @@ function Dashboard() {
           value={listingQuota ? `${listingQuota.activeListings} / ${listingQuota.listingLimit}` : "–"}
         />
       </div>
+
+      <section className="mt-4 rounded-3xl border border-brand/25 bg-brand-soft/30 px-5 py-4" aria-label="Gebührenstufe diesen Monat">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-card text-brand">
+              <Receipt className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Gebührenstufe · {isPro ? "Pro" : "Free"}</p>
+              <p className="font-display text-base font-black leading-snug text-brand-ink sm:text-lg">{feeMotivationText}</p>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-full bg-card px-3 py-1.5 text-xs font-bold text-brand">
+            {feeInfo.ratePct} % Provision
+          </span>
+        </div>
+      </section>
 
       {sales.length > 0 && (
         <section className="mt-4 rounded-3xl border border-border bg-card p-5">
