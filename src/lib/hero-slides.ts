@@ -228,10 +228,17 @@ export const SHOWCASE_STEPS = [
 
 export type ShowcaseStepId = (typeof SHOWCASE_STEPS)[number]["id"];
 
-/** Sichtbare Schritte für einen Slide-Typ. Unnötige Schritte fallen weg. */
+/** Sichtbare Schritte für einen Slide-Typ in sinnvoller Reihenfolge. Unnötige Schritte fallen weg. */
 export function showcaseStepsFor(type: HeroSlideType): { id: ShowcaseStepId; label: string }[] {
   const flow = showcaseFlowFor(type);
-  return SHOWCASE_STEPS.filter((step) => step.id !== "background" || flow.background);
+  const order: ShowcaseStepId[] = flow.product || flow.shop
+    ? ["category", "content", "layout"]
+    : flow.patch
+      ? ["category", "content", "background", "layout"]
+      : flow.background
+        ? ["category", "background", "layout", "content"]
+        : ["category", "layout", "content"];
+  return order.map((id) => SHOWCASE_STEPS.find((step) => step.id === id)!);
 }
 
 export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 2048, patchVersion: 24, patchChanges: 12 } as const;

@@ -87,7 +87,7 @@ export function ShowcaseSlide({
             style={{ color: textColor }}
             className={`text-balance font-display font-black leading-none tracking-tight ${TITLE[density]}`}
           >
-            {slide.title || "Dein Titel"}
+            {slide.title || (density === "editor" ? "Titel eingeben…" : "Dein Titel")}
           </h3>
 
           {slide.teaser && (

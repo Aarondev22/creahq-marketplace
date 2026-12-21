@@ -1,4 +1,6 @@
 // Custom HTML/CSS is limited to active Pro shops and to the shop content canvas.
+import { isHiddenShopCssDeclaration } from "@/lib/security-rules";
+
 export type ShopCode = { html: string; css: string };
 
 export const SHOP_CANVAS_SELECTOR = ".shop-custom-canvas";
@@ -54,7 +56,13 @@ export function sanitizeShopCss(css: string): string {
     const declarations = body
       .split(";")
       .map((part) => part.trim())
-      .filter((part) => part && !BLOCKED_PROPERTY.test(part) && !/behavior\s*:|-moz-binding/i.test(part))
+      .filter(
+        (part) =>
+          part &&
+          !BLOCKED_PROPERTY.test(part) &&
+          !isHiddenShopCssDeclaration(part) &&
+          !/behavior\s*:|-moz-binding/i.test(part),
+      )
       .join(";");
     if (!declarations) continue;
     const selectors = prelude

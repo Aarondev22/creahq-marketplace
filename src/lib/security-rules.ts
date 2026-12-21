@@ -56,6 +56,24 @@ export function canManageRole(roles: string[], role: string) {
   return roles.includes("founder") || (roles.includes("admin") && role !== "founder" && role !== "admin");
 }
 
+/** CSS-Deklarationen, die geschützte Shop-Bereiche (Impressum, Shop-Kopf, Kauf-Buttons) unsichtbar machen oder überdecken. */
+const HIDDEN_SHOP_CSS: RegExp[] = [
+  /^\s*display\s*:\s*none\b/i,
+  /^\s*visibility\s*:\s*(?:hidden|collapse)\b/i,
+  /^\s*opacity\s*:\s*(?:0+(?:\.0+)?|\.0+)\s*(?:!important\s*)?$/i,
+  /^\s*pointer-events\s*:\s*none\b/i,
+  /^\s*content-visibility\s*:\s*hidden\b/i,
+  /^\s*position\s*:\s*(?:fixed|sticky)\b/i,
+  /^\s*z-index\s*:/i,
+  /^\s*inset\s*:\s*0\b/i,
+  /^\s*clip-path\s*:\s*inset\(\s*100%/i,
+];
+
+/** true, wenn eine CSS-Deklaration Inhalte unsichtbar macht oder überlagert. */
+export function isHiddenShopCssDeclaration(declaration: string): boolean {
+  return HIDDEN_SHOP_CSS.some((pattern) => pattern.test(String(declaration ?? "")));
+}
+
 export function trustedCheckoutOrigin(url: string) {
   const origin = new URL(url).origin;
   const host = new URL(origin).hostname;

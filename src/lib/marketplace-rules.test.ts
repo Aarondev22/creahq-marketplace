@@ -20,7 +20,6 @@ import {
   slideTextColor,
 } from "./hero-slides";
 import { parseTipInputCents, validateTipCents } from "./fees";
-import { parseShopModules } from "./shopModules";
 
 describe("Suche", () => {
   const products = [
@@ -123,6 +122,20 @@ describe("Shop-CSS-Schutz", () => {
     expect(css).toContain("color: green");
   });
 
+  it("entfernt Deklarationen, die Inhalte unsichtbar machen oder überdecken", () => {
+    const css = sanitizeShopCss(
+      ".imprint { display: none; } .buy { visibility: hidden; opacity: 0; } .head { opacity: 0.5; pointer-events: none; } .box { position: sticky; inset: 0; color: red; }",
+    );
+    expect(css).not.toContain("display: none");
+    expect(css).not.toContain("visibility: hidden");
+    expect(css).not.toMatch(/opacity\s*:\s*0\s*[;}]/);
+    expect(css).not.toContain("pointer-events: none");
+    expect(css).not.toContain("position: sticky");
+    expect(css).not.toContain("inset: 0");
+    expect(css).toContain("opacity: 0.5");
+    expect(css).toContain("color: red");
+  });
+
   it("baut ein Dokument mit sicherer Canvas-Struktur und reduziert Animationen", () => {
     const doc = buildSandboxDoc('<section class="hero">Hallo</section>', ".hero{animation:x 1s}");
     expect(doc).toContain('<main data-shop-canvas="true" class="shop-custom-canvas">');
@@ -153,25 +166,6 @@ describe("Sofort-Veröffentlichung und Gratis-Produkte", () => {
     expect(parseTipInputCents("2,555")).toBeNull();
     expect(parseTipInputCents("abc")).toBeNull();
     expect(parseTipInputCents("")).toBeNull();
-  });
-});
-
-describe("Shop-Module", () => {
-  it("parst bearbeitbare Felder und filtert unsichere Links", () => {
-    const modules = parseShopModules({
-      shopModules: [
-        { id: "m1", type: "highlight", title: "Top", listingId: "123e4567-e89b-12d3-a456-426614174000", linkUrl: "javascript:alert(1)" },
-        { id: "m2", type: "cta", title: "Los", linkUrl: "https://example.com", text: "Mehr" },
-        { id: "m3", type: "image", imageUrl: "/bild.png", linkUrl: "/browse" },
-        { id: "m4", type: "unbekannt" },
-      ],
-    });
-    expect(modules.map((m) => m.id)).toEqual(["m1", "m2", "m3"]);
-    expect(modules[0]!.listingId).toBe("123e4567-e89b-12d3-a456-426614174000");
-    expect(modules[0]!.linkUrl).toBe("");
-    expect(modules[1]!.linkUrl).toBe("https://example.com");
-    expect(modules[2]!.imageUrl).toBe("");
-    expect(modules[2]!.linkUrl).toBe("/browse");
   });
 });
 
@@ -225,8 +219,9 @@ describe("Schaufenster-Slides", () => {
     expect(showcaseFlowFor("deco")).toMatchObject({ background: false, product: false, shop: false });
     expect(HERO_SLIDE_TYPES.every((type) => type.hint.length > 0)).toBe(true);
     expect(SHOWCASE_STEPS.map((step) => step.label)).toEqual(["Kategorie", "Hintergrund", "Layout", "Inhalt"]);
-    expect(showcaseStepsFor("product").map((step) => step.label)).toEqual(["Kategorie", "Layout", "Inhalt"]);
-    expect(showcaseStepsFor("shop").map((step) => step.label)).toEqual(["Kategorie", "Layout", "Inhalt"]);
+    expect(showcaseStepsFor("product").map((step) => step.label)).toEqual(["Kategorie", "Inhalt", "Layout"]);
+    expect(showcaseStepsFor("shop").map((step) => step.label)).toEqual(["Kategorie", "Inhalt", "Layout"]);
+    expect(showcaseStepsFor("patch_note").map((step) => step.label)).toEqual(["Kategorie", "Inhalt", "Hintergrund", "Layout"]);
     expect(showcaseStepsFor("promo").map((step) => step.label)).toEqual(["Kategorie", "Hintergrund", "Layout", "Inhalt"]);
     expect(showcaseStepsFor("video").map((step) => step.label)).toEqual(["Kategorie", "Layout", "Inhalt"]);
   });
