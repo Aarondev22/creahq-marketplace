@@ -216,10 +216,11 @@ describe("Schaufenster-Slides", () => {
   });
 
   it("blendet im Baukasten nur passende Optionen je Slide-Typ ein", () => {
-    expect(showcaseFlowFor("product")).toMatchObject({ background: false, product: true, shop: false, patch: false, video: false });
-    expect(showcaseFlowFor("shop")).toMatchObject({ background: false, product: false, shop: true, patch: false });
-    expect(showcaseFlowFor("patch_note")).toMatchObject({ background: true, product: false, shop: false, patch: true });
-    expect(showcaseFlowFor("promo")).toMatchObject({ background: true, product: false, shop: false });
+    expect(showcaseFlowFor("product")).toMatchObject({ background: false, product: true, shop: false, patch: false, video: false, image: false, link: false });
+    expect(showcaseFlowFor("shop")).toMatchObject({ background: false, product: false, shop: true, patch: false, image: false, link: false });
+    expect(showcaseFlowFor("patch_note")).toMatchObject({ background: true, product: false, shop: false, patch: true, image: true, link: true });
+    expect(showcaseFlowFor("promo")).toMatchObject({ background: true, product: false, shop: false, image: true, link: true });
+    expect(showcaseFlowFor("video")).toMatchObject({ image: true, link: true });
     expect(showcaseFlowFor("video")).toMatchObject({ background: false, product: false, patch: false, video: true });
     expect(showcaseFlowFor("deco")).toMatchObject({ background: false, product: false, shop: false });
     expect(HERO_SLIDE_TYPES.every((type) => type.hint.length > 0)).toBe(true);

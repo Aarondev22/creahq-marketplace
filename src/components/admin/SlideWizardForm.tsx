@@ -136,6 +136,13 @@ export function SlideWizardForm({
     onChange({ ...value, imageUrl: product.cover_url });
   }
 
+  function pickShopImage(handle: string) {
+    const id = handle.toLowerCase();
+    const shop = pickers?.shops.find((item) => (item.handle ?? "").toLowerCase() === id);
+    if (!shop?.image_url) return;
+    onChange({ ...value, imageUrl: shop.image_url });
+  }
+
   function pickShop(handle: string) {
     const shop = pickers?.shops.find((item) => (item.handle ?? "").toLowerCase() === handle.toLowerCase());
     if (!shop || !shop.handle) return;
@@ -491,6 +498,13 @@ export function SlideWizardForm({
             />
           </Field>
 
+          {!flow.image && (
+            <p className="rounded-xl border border-border bg-background p-2.5 text-[11px] leading-relaxed text-muted-foreground">
+              Bild und Link kommen aus dem gewählten {flow.shop ? "Shop" : "Produkt"}. Wähle oben zuerst eins aus.
+            </p>
+          )}
+
+          {flow.image && (
           <div className="flex flex-col gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               {isVideo ? "Video & Vorschaubild" : "Bild"}
@@ -581,8 +595,8 @@ export function SlideWizardForm({
                             ? selectedProductId === item.id || selectedImageProductId === item.id
                             : selectedShopHandle === item.id.toLowerCase();
                         const pick = () => {
-                          if (item.kind === "product") pickProduct(item.id);
-                          else pickShop(item.id);
+                          if (item.kind === "product") pickProductImage(item.id);
+                          else pickShopImage(item.id);
                         };
                         return (
                           <li key={item.key}>
@@ -611,7 +625,7 @@ export function SlideWizardForm({
                     </ul>
                   )}
                   <p className="text-[10px] text-muted-foreground">
-                    Ein Klick übernimmt Bild, Titel, Text und Link.
+                    Ein Klick übernimmt nur das Bild.
                   </p>
                 </div>
               )
@@ -639,6 +653,7 @@ export function SlideWizardForm({
               </Field>
             )}
           </div>
+          )}
 
           <div className="grid gap-2 sm:grid-cols-2">
             <Field label="Button-Text">
@@ -649,15 +664,26 @@ export function SlideWizardForm({
                 onChange={(e) => set("ctaLabel", e.target.value)}
               />
             </Field>
-            <Field label="Ziel-Link">
-              <input
-                className={inputCls}
-                required
-                value={value.href}
-                placeholder="/browse"
-                onChange={(e) => set("href", e.target.value)}
-              />
-            </Field>
+            {flow.link ? (
+              <Field label="Ziel-Link">
+                <input
+                  className={inputCls}
+                  required
+                  value={value.href}
+                  placeholder="/browse"
+                  onChange={(e) => set("href", e.target.value)}
+                />
+              </Field>
+            ) : (
+              <Field label="Ziel-Link (automatisch)">
+                <input
+                  className={inputCls}
+                  readOnly
+                  value={value.href}
+                  placeholder="Produkt oder Shop wählen"
+                />
+              </Field>
+            )}
           </div>
           <label className="flex items-center gap-2 text-sm text-foreground">
             <input

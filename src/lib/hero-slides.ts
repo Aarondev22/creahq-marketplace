@@ -194,6 +194,10 @@ export type ShowcaseFlow = {
   patch: boolean;
   /** Video-URL anbieten. */
   video: boolean;
+  /** Eigenes Bild (Auswahl, Upload, URL) anbieten. */
+  image: boolean;
+  /** Eigenen Ziel-Link anbieten. */
+  link: boolean;
 };
 
 /** Welche Optionen ein Slide-Typ braucht. Andere Optionen werden im Baukasten ausgeblendet. */
@@ -209,6 +213,9 @@ export function showcaseFlowFor(type: HeroSlideType): ShowcaseFlow {
     shop: SHOP_SLIDE_TYPES.includes(type),
     patch: type === "patch_note",
     video: type === "video",
+    // Bild und Link kommen bei Produkt und Shop direkt aus der Auswahl.
+    image: !PRODUCT_SLIDE_TYPES.includes(type) && !SHOP_SLIDE_TYPES.includes(type),
+    link: !PRODUCT_SLIDE_TYPES.includes(type) && !SHOP_SLIDE_TYPES.includes(type),
   };
 }
 
