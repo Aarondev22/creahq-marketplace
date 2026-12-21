@@ -27,7 +27,7 @@ function TierLadder({ label, isPro }: { label: string; isPro: boolean }) {
                   : "bg-brand-soft text-brand-ink"
               }`}
             >
-              {100 - tier.ratePct} %
+              {tier.ratePct} %
             </span>
             <span className="text-[10px] leading-tight text-muted-foreground">
               {tier.minSales === 0 ? "Start" : `${tier.minSales}+`}
@@ -36,7 +36,7 @@ function TierLadder({ label, isPro }: { label: string; isPro: boolean }) {
         ))}
       </ol>
       <p className="mt-3 text-[11px] text-muted-foreground">
-        Auszahlung in % vom Verkaufspreis · Festanteil {euroCents(isPro ? FEES.proFixedCents : FEES.freeFixedCents)} pro Verkauf
+        Provision in % vom Verkaufspreis · Festanteil {euroCents(isPro ? FEES.proFixedCents : FEES.freeFixedCents)} pro Verkauf
       </p>
     </div>
   );
@@ -76,10 +76,7 @@ export function SellerInvite() {
                 </span>
                 <span className="text-xs font-semibold text-muted-foreground">Je {FEES.tierSize} Verkäufe im Monat</span>
               </div>
-              <p className="mt-3 font-display text-2xl font-black leading-tight text-brand-ink sm:text-3xl">
-                Bis zu <span className="text-brand">95 % Auszahlung</span>
-              </p>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
                 Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt – bis zu {FEES.tierStages} Stufen.
                 Free fällt von {FEES.digitalStartPct} % auf {FEES.digitalFloorPct} %, Pro von {FEES.proDigitalStartPct} % auf {FEES.proFloorPct} %.
               </p>
