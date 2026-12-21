@@ -15,6 +15,7 @@ import {
   SHOWCASE_STEPS,
   sanitizeHeroSlide,
   showcaseFlowFor,
+  showcaseStepsFor,
   slideTemplateBackground,
   slideTextColor,
 } from "./hero-slides";
@@ -215,12 +216,17 @@ describe("Schaufenster-Slides", () => {
   });
 
   it("blendet im Baukasten nur passende Optionen je Slide-Typ ein", () => {
-    expect(showcaseFlowFor("product")).toMatchObject({ background: true, product: true, shop: false, patch: false, video: false });
-    expect(showcaseFlowFor("shop")).toMatchObject({ product: false, shop: true, patch: false });
+    expect(showcaseFlowFor("product")).toMatchObject({ background: false, product: true, shop: false, patch: false, video: false });
+    expect(showcaseFlowFor("shop")).toMatchObject({ background: false, product: false, shop: true, patch: false });
     expect(showcaseFlowFor("patch_note")).toMatchObject({ background: true, product: false, shop: false, patch: true });
+    expect(showcaseFlowFor("promo")).toMatchObject({ background: true, product: false, shop: false });
     expect(showcaseFlowFor("video")).toMatchObject({ background: false, product: false, patch: false, video: true });
     expect(showcaseFlowFor("deco")).toMatchObject({ background: false, product: false, shop: false });
     expect(HERO_SLIDE_TYPES.every((type) => type.hint.length > 0)).toBe(true);
     expect(SHOWCASE_STEPS.map((step) => step.label)).toEqual(["Kategorie", "Hintergrund", "Layout", "Inhalt"]);
+    expect(showcaseStepsFor("product").map((step) => step.label)).toEqual(["Kategorie", "Layout", "Inhalt"]);
+    expect(showcaseStepsFor("shop").map((step) => step.label)).toEqual(["Kategorie", "Layout", "Inhalt"]);
+    expect(showcaseStepsFor("promo").map((step) => step.label)).toEqual(["Kategorie", "Hintergrund", "Layout", "Inhalt"]);
+    expect(showcaseStepsFor("video").map((step) => step.label)).toEqual(["Kategorie", "Layout", "Inhalt"]);
   });
 });

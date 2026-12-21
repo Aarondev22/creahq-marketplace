@@ -10,13 +10,13 @@ import {
   HERO_SLIDE_LIMITS,
   HERO_SLIDE_TEMPLATES,
   HERO_SLIDE_TYPES,
-  SHOWCASE_STEPS,
   SLIDE_LAYOUTS,
   showcaseFlowFor,
+  showcaseStepsFor,
   slideTemplateBackground,
   slideTextColor,
   type HeroSlide,
-  type ShowcaseStep,
+  type ShowcaseStepId,
 } from "@/lib/hero-slides";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -62,7 +62,13 @@ export function SlideWizardForm({
   const flow = showcaseFlowFor(value.type);
   const isVideo = flow.video;
   const isPatchNote = flow.patch;
-  const [step, setStep] = useState<ShowcaseStep>(1);
+  const steps = showcaseStepsFor(value.type);
+  const [stepId, setStepId] = useState<ShowcaseStepId>("category");
+  const stepIndex = Math.max(
+    0,
+    steps.findIndex((entry) => entry.id === stepId),
+  );
+  const currentStep = steps[stepIndex]!.id;
   const [mediaSource, setMediaSource] = useState<"creahq" | "upload" | "url">("creahq");
   const [mediaQuery, setMediaQuery] = useState("");
   const selectedProductId = /^\/listing\/([0-9a-f-]{36})/i.exec(value.href)?.[1] ?? "";
@@ -143,14 +149,15 @@ export function SlideWizardForm({
     });
   }
 
-  const goNext = () => setStep((current) => (current < 4 ? ((current + 1) as ShowcaseStep) : current));
-  const goBack = () => setStep((current) => (current > 1 ? ((current - 1) as ShowcaseStep) : current));
+  const goNext = () => setStepId(steps[Math.min(steps.length - 1, stepIndex + 1)]!.id);
+  const goBack = () => setStepId(steps[Math.max(0, stepIndex - 1)]!.id);
+  const isLastStep = stepIndex === steps.length - 1;
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (step < 4) {
+        if (!isLastStep) {
           goNext();
           return;
         }
@@ -162,7 +169,7 @@ export function SlideWizardForm({
         <div>
           <span className="text-sm font-bold text-foreground">{value.id ? "Slide bearbeiten" : "Neuer Slide"}</span>
           <p className="text-[11px] text-muted-foreground">
-            Schritt {step} von {SHOWCASE_STEPS.length} · Jede Änderung erscheint sofort in der Vorschau.
+            Schritt {stepIndex + 1} von {steps.length} · Jede Änderung erscheint sofort in der Vorschau.
           </p>
         </div>
         <button
@@ -175,16 +182,15 @@ export function SlideWizardForm({
         </button>
       </div>
 
-      <ol className="grid grid-cols-4 gap-1">
-        {SHOWCASE_STEPS.map((entry, index) => {
-          const number = (index + 1) as ShowcaseStep;
-          const active = step === number;
-          const done = step > number;
+      <ol className={`grid gap-1 ${steps.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+        {steps.map((entry, index) => {
+          const active = stepIndex === index;
+          const done = stepIndex > index;
           return (
             <li key={entry.id}>
               <button
                 type="button"
-                onClick={() => setStep(number)}
+                onClick={() => setStepId(entry.id)}
                 aria-current={active ? "step" : undefined}
                 className={`flex w-full items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition ${
                   active
@@ -199,7 +205,7 @@ export function SlideWizardForm({
                     active ? "bg-brand text-primary-foreground" : done ? "bg-brand-soft text-brand-ink" : "bg-muted"
                   }`}
                 >
-                  {done ? <Check className="h-3 w-3" /> : number}
+                  {done ? <Check className="h-3 w-3" /> : index + 1}
                 </span>
                 <span className="truncate text-[11px] font-bold">{entry.label}</span>
               </button>
@@ -208,8 +214,8 @@ export function SlideWizardForm({
         })}
       </ol>
 
-      {step === 1 && (
-        <Section title="1 · Kategorie">
+      {currentStep === "category" && (
+        <Section title={`${stepIndex + 1} · Kategorie`}>
           <p className="text-xs leading-relaxed text-muted-foreground">
             Was soll der Slide zeigen? Nur passende Optionen erscheinen in den nächsten Schritten.
           </p>
@@ -237,14 +243,12 @@ export function SlideWizardForm({
         </Section>
       )}
 
-      {step === 2 && (
-        <Section title="2 · Hintergrund">
-          {flow.background ? (
-            <>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Wähle einen Hintergrund. Ein Bild liegt später über dem Hintergrund.
-              </p>
-              <div className="grid grid-cols-4 gap-1.5">
+      {currentStep === "background" && (
+        <Section title={`${stepIndex + 1} · Hintergrund`}>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Wähle einen Hintergrund. Ein Bild liegt später über dem Hintergrund.
+          </p>
+          <div className="grid grid-cols-4 gap-1.5">
                 {HERO_SLIDE_TEMPLATES.map((template) => {
                   const active = value.template === template.key && !value.bgColor;
                   return (
@@ -270,10 +274,10 @@ export function SlideWizardForm({
                   );
                 })}
               </div>
-              <p className="text-[10px] text-muted-foreground">
-                {HERO_SLIDE_TEMPLATES.length} Vorlagen. Helle Vorlagen bekommen automatisch dunkle Schrift.
-              </p>
-              <div className="flex flex-col gap-1">
+          <p className="text-[10px] text-muted-foreground">
+            {HERO_SLIDE_TEMPLATES.length} Vorlagen. Helle Vorlagen bekommen automatisch dunkle Schrift.
+          </p>
+          <div className="flex flex-col gap-1">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                   Eigene Hintergrundfarbe
                 </span>
@@ -312,18 +316,11 @@ export function SlideWizardForm({
                   />
                 </div>
               </div>
-            </>
-          ) : (
-            <p className="rounded-xl border border-dashed border-border p-3 text-xs leading-relaxed text-muted-foreground">
-              Für {isVideo ? "Video-Slides" : "Deko-Bilder"} ist kein Hintergrund nötig. Das {isVideo ? "Video" : "Bild"} füllt den ganzen Slide.
-              Klicke auf „Weiter“.
-            </p>
-          )}
         </Section>
       )}
 
-      {step === 3 && (
-        <Section title="3 · Layout & Schrift">
+      {currentStep === "layout" && (
+        <Section title={`${stepIndex + 1} · Layout & Schrift`}>
           <div>
             <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               Text-Position
@@ -391,8 +388,8 @@ export function SlideWizardForm({
         </Section>
       )}
 
-      {step === 4 && (
-        <Section title="4 · Was drauf kommt">
+      {currentStep === "content" && (
+        <Section title={`${stepIndex + 1} · Was drauf kommt`}>
           {flow.product && (
             <div>
               <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -675,7 +672,7 @@ export function SlideWizardForm({
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
-        {step > 1 && (
+        {stepIndex > 0 && (
           <button
             type="button"
             onClick={goBack}
@@ -692,7 +689,7 @@ export function SlideWizardForm({
           Abbrechen
         </button>
         <span className="flex-1" />
-        {step < 4 ? (
+        {!isLastStep ? (
           <button
             type="button"
             onClick={goNext}

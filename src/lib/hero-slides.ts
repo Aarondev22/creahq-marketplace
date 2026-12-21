@@ -199,7 +199,12 @@ export type ShowcaseFlow = {
 /** Welche Optionen ein Slide-Typ braucht. Andere Optionen werden im Baukasten ausgeblendet. */
 export function showcaseFlowFor(type: HeroSlideType): ShowcaseFlow {
   return {
-    background: type !== "video" && type !== "deco",
+    // Produkt- und Shop-Slides bringen ihr Bild selbst mit. Video und Deko füllen den Slide auch ohne Hintergrund.
+    background:
+      type !== "video" &&
+      type !== "deco" &&
+      !PRODUCT_SLIDE_TYPES.includes(type) &&
+      !SHOP_SLIDE_TYPES.includes(type),
     product: PRODUCT_SLIDE_TYPES.includes(type),
     shop: SHOP_SLIDE_TYPES.includes(type),
     patch: type === "patch_note",
@@ -214,7 +219,13 @@ export const SHOWCASE_STEPS = [
   { id: "content", label: "Inhalt" },
 ] as const;
 
-export type ShowcaseStep = 1 | 2 | 3 | 4;
+export type ShowcaseStepId = (typeof SHOWCASE_STEPS)[number]["id"];
+
+/** Sichtbare Schritte für einen Slide-Typ. Unnötige Schritte fallen weg. */
+export function showcaseStepsFor(type: HeroSlideType): { id: ShowcaseStepId; label: string }[] {
+  const flow = showcaseFlowFor(type);
+  return SHOWCASE_STEPS.filter((step) => step.id !== "background" || flow.background);
+}
 
 export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 2048, patchVersion: 24, patchChanges: 12 } as const;
 
