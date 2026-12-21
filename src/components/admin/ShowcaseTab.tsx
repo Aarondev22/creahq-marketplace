@@ -37,13 +37,14 @@ import {
   HERO_SLIDE_TYPES,
   PRODUCT_SLIDE_TYPES,
   SHOP_SLIDE_TYPES,
-  isLightSlideColor,
+  SLIDE_LAYOUTS,
   slideBackground,
   slideTemplateBackground,
   slideTextColor,
   type HeroSlide,
 } from "@/lib/hero-slides";
 import { HeroSlideDialog } from "@/components/landing/HeroSlideDialog";
+import { ShowcaseSlide } from "@/components/landing/ShowcaseSlide";
 import { supabase } from "@/integrations/supabase/client";
 
 const EMPTY_SLIDE: HeroSlide = {
@@ -60,6 +61,7 @@ const EMPTY_SLIDE: HeroSlide = {
   template: DEFAULT_SLIDE_TEMPLATE,
   bgColor: "",
   textColor: "",
+  layout: "bottom_left",
   patchVersion: "",
   patchDate: "",
   patchChanges: [],
@@ -317,7 +319,9 @@ export function ShowcaseTab() {
         </div>
       </div>
 
+      <div className={editing ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:items-start" : "flex flex-col gap-3"}>
       {preview && (
+        <div className={editing ? "lg:sticky lg:top-4" : undefined}>
         <div className="overflow-hidden rounded-2xl border border-brand/25 bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -366,7 +370,7 @@ export function ShowcaseTab() {
             title="Klicken für große Vorschau"
             className="group relative block w-full cursor-zoom-in text-left"
           >
-            <SlidePreview slide={preview} />
+            <ShowcaseSlide slide={preview} density="editor" loading="eager" />
             <span className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-1 text-[10px] font-bold text-slate-50 opacity-0 backdrop-blur transition group-hover:opacity-100">
               <Maximize2 className="h-3 w-3" /> Große Vorschau
             </span>
@@ -392,6 +396,7 @@ export function ShowcaseTab() {
             )}
           </div>
         </div>
+        </div>
       )}
 
       {editing && (
@@ -404,6 +409,7 @@ export function ShowcaseTab() {
           pickersLoading={pickersLoading}
         />
       )}
+      </div>
 
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -487,74 +493,6 @@ export function ShowcaseTab() {
   );
 }
 
-function SlidePreview({ slide }: { slide: HeroSlide }) {
-  const hasVideo = slide.type === "video" && Boolean(slide.videoUrl);
-  const hasImage = !hasVideo && Boolean(slide.imageUrl);
-  const hasMedia = hasVideo || hasImage;
-  const textColor = slideTextColor(slide);
-  const lightText = isLightSlideColor(textColor);
-  return (
-    <div className="relative aspect-[16/9] w-full overflow-hidden bg-brand-ink">
-      {hasVideo ? (
-        <video
-          key={slide.videoUrl}
-          src={slide.videoUrl}
-          poster={slide.imageUrl || undefined}
-          className="absolute inset-0 h-full w-full object-cover"
-          autoPlay
-          muted
-          loop
-          playsInline
-        />
-      ) : hasImage ? (
-        <img src={slide.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <div aria-hidden className="absolute inset-0" style={{ background: slideBackground(slide) }} />
-      )}
-      {(hasMedia || !slide.bgColor) && (
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/55 to-slate-950/5" />
-      )}
-      <div className="relative flex h-full flex-col justify-between p-4 sm:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          {slide.badge ? (
-            <span className="w-fit rounded-md bg-brand px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-primary-foreground sm:text-[11px]">
-              {slide.badge}
-            </span>
-          ) : null}
-          {slide.patchVersion ? (
-            <span className="w-fit rounded-md bg-slate-950/55 px-2.5 py-1 text-[10px] font-bold text-slate-50 backdrop-blur sm:text-[11px]">
-              Version {slide.patchVersion}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-2.5">
-          <h3
-            style={{ color: textColor }}
-            className="text-balance font-display text-xl font-black leading-none tracking-tight sm:text-3xl"
-          >
-            {slide.title || "Dein Titel"}
-          </h3>
-          {slide.teaser && (
-            <p
-              style={{ color: textColor, opacity: 0.88 }}
-              className="max-w-xl text-pretty text-xs leading-relaxed sm:text-sm"
-            >
-              {slide.teaser}
-            </p>
-          )}
-          <span
-            style={{ backgroundColor: lightText ? "#f8fafc" : "#0f172a", color: lightText ? "#0f172a" : "#f8fafc" }}
-            className="inline-flex w-fit items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
-          >
-            {slide.ctaLabel || "Ansehen"}
-            <ArrowRight className="h-3.5 w-3.5" />
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function IconBtn({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
     <button
@@ -633,8 +571,7 @@ function SlideForm({
   const selectedShopHandle = /^\/shop\/([^/?#]+)/i.exec(value.href)?.[1]?.toLowerCase() ?? "";
   const selectedImageProductId =
     pickers?.products.find((product) => product.cover_url && product.cover_url === value.imageUrl)?.id ?? "";
-  const [patchImageSource, setPatchImageSource] = useState<"creahq" | "upload" | "url">("creahq");
-  const [mediaSource, setMediaSource] = useState<"creahq" | "upload" | "library" | "url">("creahq");
+  const [mediaSource, setMediaSource] = useState<"creahq" | "upload" | "url">("creahq");
   const [mediaQuery, setMediaQuery] = useState("");
 
   const mediaItems = useMemo(() => {
@@ -674,6 +611,7 @@ function SlideForm({
       type: next,
       href: patchNext && (!value.href.trim() || value.href === "/browse") ? "/patch-notes" : value.href,
       ctaLabel: patchNext && (!value.ctaLabel.trim() || value.ctaLabel === "Ansehen") ? "Update lesen" : value.ctaLabel,
+      badge: patchNext && !value.badge.trim() ? "PATCH-NOTES" : value.badge,
     });
   }
 
@@ -720,16 +658,15 @@ function SlideForm({
       <div className="flex items-center justify-between">
         <div>
           <span className="text-sm font-bold text-foreground">{value.id ? "Slide bearbeiten" : "Neuer Slide"}</span>
-          <p className="text-[11px] text-muted-foreground">Jede Auswahl erscheint oben sofort in der Live-Vorschau.</p>
+          <p className="text-[11px] text-muted-foreground">Jede Änderung erscheint sofort in der Vorschau.</p>
         </div>
         <button type="button" onClick={onCancel} aria-label="Abbrechen" className="grid h-8 w-8 place-items-center rounded-full hover:bg-brand-soft">
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="rounded-xl border border-border p-2.5">
-        <span className="mb-2 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Slide-Typ</span>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
+      <Section title="1 · Inhalt">
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {HERO_SLIDE_TYPES.map((t) => {
             const active = value.type === t.value;
             return (
@@ -738,7 +675,7 @@ function SlideForm({
                 type="button"
                 onClick={() => changeType(t.value)}
                 aria-pressed={active}
-                className={`min-h-9 rounded-xl border px-3 text-left text-xs font-bold transition ${
+                className={`min-h-9 rounded-xl border px-2.5 text-left text-[11px] font-bold leading-tight transition ${
                   active
                     ? "border-brand bg-brand-soft text-brand-ink"
                     : "border-border bg-background text-muted-foreground hover:border-brand/40 hover:text-foreground"
@@ -749,49 +686,83 @@ function SlideForm({
             );
           })}
         </div>
-      </div>
 
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <Field label="Badge">
-          <input className={inputCls} value={value.badge} maxLength={HERO_SLIDE_LIMITS.badge} placeholder="UPDATE v1.2" onChange={(e) => set("badge", e.target.value)} />
-        </Field>
-        <Field label="Titel">
-          <input className={inputCls} required value={value.title} maxLength={HERO_SLIDE_LIMITS.title} onChange={(e) => set("title", e.target.value)} />
-        </Field>
-      </div>
-      <Field label={`Teaser (${value.teaser.length}/${HERO_SLIDE_LIMITS.teaser})`}>
-        <textarea className={`${inputCls} min-h-16 resize-y`} value={value.teaser} maxLength={HERO_SLIDE_LIMITS.teaser} onChange={(e) => set("teaser", e.target.value)} />
-      </Field>
-
-      {isProductType && (
-        <div className="rounded-xl border border-border p-2.5">
-          <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Produkt wählen</span>
-          <ProductTilePicker
-            products={pickers?.products ?? []}
-            selectedId={selectedProductId}
-            loading={pickersLoading}
-            onPick={pickProduct}
-          />
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Field label="Badge">
+            <input className={inputCls} value={value.badge} maxLength={HERO_SLIDE_LIMITS.badge} placeholder="UPDATE" onChange={(e) => set("badge", e.target.value)} />
+          </Field>
+          <Field label="Titel">
+            <input className={inputCls} required value={value.title} maxLength={HERO_SLIDE_LIMITS.title} onChange={(e) => set("title", e.target.value)} />
+          </Field>
         </div>
-      )}
+        <Field label={`Text (${value.teaser.length}/${HERO_SLIDE_LIMITS.teaser})`}>
+          <textarea className={`${inputCls} min-h-16 resize-y`} value={value.teaser} maxLength={HERO_SLIDE_LIMITS.teaser} onChange={(e) => set("teaser", e.target.value)} />
+        </Field>
 
-      {isShopType && (
-        <div className="rounded-xl border border-border p-2.5">
-          <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Shop wählen</span>
-          <ShopTilePicker
-            shops={pickers?.shops ?? []}
-            selectedHandle={selectedShopHandle}
-            loading={pickersLoading}
-            onPick={pickShop}
-          />
+        {isProductType && (
+          <div>
+            <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Produkt wählen</span>
+            <ProductTilePicker
+              products={pickers?.products ?? []}
+              selectedId={selectedProductId}
+              loading={pickersLoading}
+              onPick={pickProduct}
+            />
+          </div>
+        )}
+
+        {isShopType && (
+          <div>
+            <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Shop wählen</span>
+            <ShopTilePicker
+              shops={pickers?.shops ?? []}
+              selectedHandle={selectedShopHandle}
+              loading={pickersLoading}
+              onPick={pickShop}
+            />
+          </div>
+        )}
+
+        {isPatchNote && (
+          <div className="flex flex-col gap-2 rounded-xl bg-brand-soft/30 p-2.5">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Field label="Version">
+                <input className={inputCls} value={value.patchVersion} maxLength={HERO_SLIDE_LIMITS.patchVersion} placeholder="v1.1.0" onChange={(e) => set("patchVersion", e.target.value)} />
+              </Field>
+              <Field label="Datum">
+                <input type="date" className={inputCls} value={value.patchDate} onChange={(e) => set("patchDate", e.target.value)} />
+              </Field>
+            </div>
+            <Field label="Änderungen (eine Zeile pro Punkt)">
+              <textarea
+                className={`${inputCls} min-h-24 resize-y`}
+                value={value.patchChanges.join("\n")}
+                onChange={(e) => set("patchChanges", e.target.value.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, HERO_SLIDE_LIMITS.patchChanges))}
+                placeholder={"Neue Suche mit letzten Suchen\nSofort-Veröffentlichung für alle Produkte"}
+              />
+            </Field>
+            <p className="text-[10px] text-muted-foreground">
+              Version, Datum und die ersten Punkte stehen direkt im Slide. Alle Punkte stehen in der großen Vorschau.
+            </p>
+          </div>
+        )}
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Field label="Button-Text">
+            <input className={inputCls} value={value.ctaLabel} maxLength={HERO_SLIDE_LIMITS.ctaLabel} onChange={(e) => set("ctaLabel", e.target.value)} />
+          </Field>
+          <Field label="Ziel-Link">
+            <input className={inputCls} required value={value.href} placeholder="/browse" onChange={(e) => set("href", e.target.value)} />
+          </Field>
         </div>
-      )}
+        <label className="flex items-center gap-2 text-sm text-foreground">
+          <input type="checkbox" checked={value.active} onChange={(e) => set("active", e.target.checked)} className="h-4 w-4 accent-[var(--brand)]" />
+          Aktiv auf Startseite
+        </label>
+      </Section>
 
-      <div className="rounded-xl border border-border p-2.5">
-        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-          Design-Vorlage · 8 Farbwelten
-        </span>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+      <Section title="2 · Hintergrund & Layout">
+        <div className="grid grid-cols-4 gap-1.5">
           {HERO_SLIDE_TEMPLATES.map((template) => {
             const active = value.template === template.key && !value.bgColor;
             return (
@@ -801,7 +772,7 @@ function SlideForm({
                 onClick={() => onChange({ ...value, template: template.key, bgColor: "" })}
                 aria-pressed={active}
                 title={template.description}
-                className={`flex flex-col gap-1 rounded-xl border p-1.5 text-left transition ${
+                className={`flex flex-col gap-1 rounded-xl border p-1 text-left transition ${
                   active ? "border-brand ring-1 ring-brand" : "border-border hover:border-brand/40"
                 }`}
               >
@@ -810,18 +781,18 @@ function SlideForm({
                   className="block aspect-[16/9] w-full rounded-lg"
                   style={{ background: slideTemplateBackground(template.key) }}
                 />
-                <span className="text-[11px] font-bold leading-tight text-foreground">{template.label}</span>
+                <span className="truncate text-[10px] font-bold leading-tight text-foreground">{template.label}</span>
               </button>
             );
           })}
         </div>
-      </div>
+        <p className="text-[10px] text-muted-foreground">
+          {HERO_SLIDE_TEMPLATES.length} Vorlagen. Ein Bild liegt immer über dem Hintergrund.
+        </p>
 
-      <div className="rounded-xl border border-border p-2.5">
-        <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Farben</span>
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Hintergrund</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Eigene Hintergrundfarbe</span>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
@@ -854,7 +825,7 @@ function SlideForm({
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Textfarbe</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Schriftfarbe</span>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
@@ -887,63 +858,84 @@ function SlideForm({
             </div>
           </div>
         </div>
-        <p className="mt-1.5 text-[10px] text-muted-foreground">
-          Ohne eigene Hintergrundfarbe gilt die gewählte Design-Vorlage. „Automatisch“ wählt dunkle oder helle Schrift passend zum Hintergrund.
-        </p>
-      </div>
 
-      {isPatchNote && (
-        <div className="flex flex-col gap-2 rounded-xl border border-border p-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Patch-Note-Details</span>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Field label="Versionsname">
-              <input className={inputCls} value={value.patchVersion} maxLength={HERO_SLIDE_LIMITS.patchVersion} placeholder="v0.9.4" onChange={(e) => set("patchVersion", e.target.value)} />
-            </Field>
-            <Field label="Veröffentlichungsdatum">
-              <input type="date" className={inputCls} value={value.patchDate} onChange={(e) => set("patchDate", e.target.value)} />
-            </Field>
+        <div>
+          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Text-Position</span>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {SLIDE_LAYOUTS.map((option) => {
+              const active = (value.layout ?? "bottom_left") === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => set("layout", option.value)}
+                  aria-pressed={active}
+                  className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition ${
+                    active ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <LayoutGlyph layout={option.value} />
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
-          <Field label="Änderungen (eine Zeile pro Punkt)">
-            <textarea
-              className={`${inputCls} min-h-24 resize-y`}
-              value={value.patchChanges.join("\n")}
-              onChange={(e) => set("patchChanges", e.target.value.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, HERO_SLIDE_LIMITS.patchChanges))}
-              placeholder={"Neue Suche mit letzten Suchen\nSofort-Veröffentlichung für alle Produkte"}
-            />
-          </Field>
-          <p className="text-[10px] text-muted-foreground">Version und Datum erscheinen zusätzlich zur Design-Vorschau oben direkt im Slide.</p>
         </div>
-      )}
+      </Section>
 
-      {!isPatchNote && (
-        <div className="flex flex-col gap-1.5 rounded-xl border border-border p-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            {isVideo ? "Vorschaubild / Video" : "Bild (Cover)"}
-          </span>
-          <div className="grid grid-cols-2 gap-1 rounded-2xl border border-border p-1 sm:grid-cols-4">
-            {([
-              ["creahq", "Aus CreaHQ wählen"],
-              ["upload", "Aus Galerie/Ordner wählen"],
-              ["library", "Medienbibliothek"],
-              ["url", "Eigene URL"],
-            ] as ["creahq" | "upload" | "library" | "url", string][]).map(([source, label]) => (
-              <button
-                key={source}
-                type="button"
-                onClick={() => setMediaSource(source)}
-                aria-pressed={mediaSource === source}
-                className={`min-h-9 rounded-full px-3 text-xs font-bold transition ${
-                  mediaSource === source
-                    ? "bg-brand text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+      <Section title={isVideo ? "3 · Video & Vorschaubild" : "3 · Bild"}>
+        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-border p-1">
+          {([
+            ["creahq", "Aus CreaHQ"],
+            ["upload", "Galerie/Ordner"],
+            ["url", "Link"],
+          ] as ["creahq" | "upload" | "url", string][]).map(([source, label]) => (
+            <button
+              key={source}
+              type="button"
+              onClick={() => setMediaSource(source)}
+              aria-pressed={mediaSource === source}
+              className={`min-h-9 rounded-full px-3 text-xs font-bold transition ${
+                mediaSource === source
+                  ? "bg-brand text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {value.imageUrl && (
+          <div className="flex items-center gap-2 rounded-xl border border-border p-1.5">
+            <img src={value.imageUrl} alt="" className="h-12 w-20 shrink-0 rounded-lg bg-brand-soft object-cover" />
+            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{value.imageUrl}</span>
+            <button
+              type="button"
+              onClick={() => set("imageUrl", "")}
+              aria-label="Bild entfernen"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-brand-soft hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
+        )}
 
-          {mediaSource === "creahq" ? (
+        {mediaSource === "creahq" ? (
+          isPatchNote ? (
+            pickersLoading ? (
+              <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">Produkte laden …</p>
+            ) : (
+              <ProductTilePicker
+                products={pickers?.products ?? []}
+                selectedId={selectedImageProductId}
+                loading={pickersLoading}
+                onPick={pickProductImage}
+                imageOnly
+                emptyLabel="Kein Produkt mit Bild gefunden."
+              />
+            )
+          ) : (
             <div className="flex flex-col gap-1.5">
               <div className="relative">
                 <Search
@@ -1002,168 +994,68 @@ function SlideForm({
                 </ul>
               )}
               <p className="text-[10px] text-muted-foreground">
-                Ein Klick übernimmt Bild, Titel, Teaser und Ziellink automatisch.
+                Ein Klick übernimmt Bild, Titel, Text und Link.
               </p>
             </div>
-          ) : mediaSource === "upload" ? (
-            <div className="flex flex-col gap-2">
-              <UploadButton onUploaded={(url) => set("imageUrl", url)} />
-              {value.imageUrl ? (
-                <div className="relative aspect-[4/3] w-full max-w-xs overflow-hidden rounded-xl border border-border bg-brand-soft">
-                  <img src={value.imageUrl} alt="" className="h-full w-full object-cover" />
-                </div>
-              ) : (
-                <p className="text-[10px] text-muted-foreground">Noch kein Bild gewählt.</p>
-              )}
-            </div>
-          ) : mediaSource === "library" ? (
-            <div className="flex flex-col gap-1.5">
-              <p className="text-[10px] text-muted-foreground">Bereits verwendete Schaufensterbilder. Ein Klick übernimmt die Bild-URL.</p>
-              <ul className="grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto rounded-xl border border-border p-1.5 sm:grid-cols-3">
-                {[...new Set([
-                  ...DEFAULT_HERO_SLIDES.map((slide) => slide.imageUrl),
-                  ...(pickers?.products ?? []).map((product) => product.cover_url ?? ""),
-                ].filter(Boolean))].slice(0, 60).map((image) => (
-                  <li key={image}>
-                    <button
-                      type="button"
-                      onClick={() => set("imageUrl", image)}
-                      className={`block w-full overflow-hidden rounded-lg border ${value.imageUrl === image ? "border-brand ring-1 ring-brand" : "border-border"}`}
-                    >
-                      <img src={image} alt="" className="aspect-[4/3] w-full object-cover" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <Field label={isVideo ? "Vorschaubild (Poster, optional)" : "Bild-URL (https://)"}>
+          )
+        ) : mediaSource === "upload" ? (
+          <UploadButton onUploaded={(url) => set("imageUrl", url)} />
+        ) : (
+          <div className="flex flex-col gap-2">
+            <Field label={isVideo ? "Vorschaubild (Poster, optional)" : "Bild-URL (https://)"}>
+              <input
+                className={inputCls}
+                value={value.imageUrl}
+                placeholder="https://…/bild.jpg"
+                onChange={(e) => set("imageUrl", e.target.value)}
+              />
+            </Field>
+            {isVideo && (
+              <Field label="Video-URL (mp4 / webm)">
                 <input
                   className={inputCls}
-                  value={value.imageUrl}
-                  placeholder="https://…/bild.jpg"
-                  onChange={(e) => set("imageUrl", e.target.value)}
+                  value={value.videoUrl}
+                  placeholder="https://…/video.mp4 oder .webm"
+                  onChange={(e) => set("videoUrl", e.target.value)}
                 />
               </Field>
-              {isVideo && (
-                <Field label="Video-URL (mp4 / webm)">
-                  <input
-                    className={inputCls}
-                    value={value.videoUrl}
-                    placeholder="https://…/video.mp4 oder .webm"
-                    onChange={(e) => set("videoUrl", e.target.value)}
-                  />
-                </Field>
-              )}
-              {value.imageUrl || (isVideo && value.videoUrl) ? (
-                <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-border bg-brand-soft">
-                  {isVideo && value.videoUrl ? (
-                    <video
-                      key={value.videoUrl}
-                      src={value.videoUrl}
-                      poster={value.imageUrl || undefined}
-                      className="h-full w-full object-cover"
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                    />
-                  ) : (
-                    <img src={value.imageUrl} alt="" className="h-full w-full object-cover" />
-                  )}
-                </div>
-              ) : (
-                <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">
-                  Live-Vorschau erscheint hier, sobald eine URL eingetragen ist.
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {isPatchNote ? (
-        <div className="flex flex-col gap-1.5 rounded-xl border border-border p-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Bild für die Patch-Note
-          </span>
-          <div className="grid grid-cols-3 gap-1 rounded-2xl border border-border p-1">
-            {([
-              ["creahq", "Bild von CreaHQ"],
-              ["upload", "Galerie/Ordner"],
-              ["url", "https-Link"],
-            ] as ["creahq" | "upload" | "url", string][]).map(([valueKey, label]) => (
-              <button
-                key={valueKey}
-                type="button"
-                onClick={() => setPatchImageSource(valueKey)}
-                aria-pressed={patchImageSource === valueKey}
-                className={`min-h-9 rounded-full px-3 text-xs font-bold transition ${
-                  patchImageSource === valueKey
-                    ? "bg-brand text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            )}
           </div>
-          {patchImageSource === "creahq" ? (
-            pickersLoading ? (
-              <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">Produkte laden …</p>
-            ) : (
-              <ProductTilePicker
-                products={pickers?.products ?? []}
-                selectedId={selectedImageProductId}
-                loading={pickersLoading}
-                onPick={pickProductImage}
-                imageOnly
-                emptyLabel="Kein Produkt mit Bild gefunden."
-              />
-            )
-          ) : patchImageSource === "upload" ? (
-            <UploadButton onUploaded={(url) => set("imageUrl", url)} />
-          ) : (
-            <input
-              className={inputCls}
-              value={value.imageUrl}
-              placeholder="https://…/patch-note.jpg"
-              onChange={(e) => set("imageUrl", e.target.value)}
-            />
-          )}
-          {value.imageUrl && (
-            <div className="relative aspect-[16/9] w-full max-w-sm overflow-hidden rounded-xl border border-border bg-brand-soft">
-              <img src={value.imageUrl} alt="" className="h-full w-full object-cover" />
-            </div>
-          )}
-        </div>
-      ) : null}
+        )}
+      </Section>
 
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <Field label="Button-Text">
-          <input className={inputCls} value={value.ctaLabel} maxLength={HERO_SLIDE_LIMITS.ctaLabel} onChange={(e) => set("ctaLabel", e.target.value)} />
-        </Field>
-        <Field label="Ziel-Link">
-          <input className={inputCls} required value={value.href} placeholder="/browse?cat=graphics" onChange={(e) => set("href", e.target.value)} />
-        </Field>
+      <div className="flex gap-2">
+        <button type="button" onClick={onCancel} className="min-h-10 flex-1 rounded-full border border-border text-sm font-bold text-muted-foreground hover:text-foreground">
+          Abbrechen
+        </button>
+        <button type="submit" className="min-h-10 flex-[2] rounded-full bg-brand text-sm font-bold text-primary-foreground">
+          Übernehmen
+        </button>
       </div>
-      {isPatchNote && (
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Patch-Notes öffnen ihre eigene Seite <code>/patch-notes</code>. Der Link ist dafür schon eingetragen. Ein anderes Ziel kannst du jederzeit eintragen.
-        </p>
-      )}
-      <label className="flex items-center gap-2 text-sm text-foreground">
-        <input type="checkbox" checked={value.active} onChange={(e) => set("active", e.target.checked)} className="h-4 w-4 accent-[var(--brand)]" />
-        Aktiv auf Startseite
-      </label>
-      <button type="submit" className="min-h-10 rounded-full bg-brand text-sm font-bold text-primary-foreground">
-        Übernehmen
-      </button>
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        „Übernehmen“ aktualisiert den Entwurf und die Vorschau. Erst „Änderungen veröffentlichen“ macht alle Slides auf der Startseite live.
+        „Übernehmen“ setzt den Slide in die Vorschau. Erst „Änderungen veröffentlichen“ macht ihn auf der Startseite live.
       </p>
     </form>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border border-border p-2.5">
+      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</span>
+      {children}
+    </div>
+  );
+}
+
+function LayoutGlyph({ layout }: { layout: HeroSlide["layout"] }) {
+  const align = layout === "center" || layout === "bottom_center" ? "items-center" : "items-start";
+  const justify = layout === "center" ? "justify-center" : layout === "top_left" ? "justify-start" : "justify-end";
+  return (
+    <span aria-hidden className={`flex h-4 w-4 flex-col gap-0.5 rounded-sm border border-current p-0.5 ${justify} ${align}`}>
+      <span className="block h-0.5 w-2.5 rounded-full bg-current" />
+      <span className="block h-0.5 w-1.5 rounded-full bg-current opacity-60" />
+    </span>
   );
 }
 

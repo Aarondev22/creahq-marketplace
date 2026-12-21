@@ -9,7 +9,7 @@ import {
 import { selectRelated } from "./related-rules";
 import { buildSandboxDoc, sanitizeShopCss } from "./shopCode";
 import { directPublishState, isPublicListing } from "./visibility-rules";
-import { sanitizeHeroSlide, slideTemplateBackground, slideTextColor } from "./hero-slides";
+import { HERO_SLIDE_TEMPLATES, sanitizeHeroSlide, slideTemplateBackground, slideTextColor } from "./hero-slides";
 import { parseTipInputCents, validateTipCents } from "./fees";
 import { parseShopModules } from "./shopModules";
 
@@ -194,5 +194,15 @@ describe("Schaufenster-Slides", () => {
     const dark = sanitizeHeroSlide({ id: "c2", type: "promo", title: "Hallo", href: "/browse", bgColor: "#0d1117", textColor: "#fde68a" }, 1);
     expect(dark?.bgColor).toBe("#0d1117");
     expect(slideTextColor(dark!)).toBe("#fde68a");
+  });
+
+  it("übernimmt Layout, helle Vorlagen und 16 Hintergründe", () => {
+    const centered = sanitizeHeroSlide({ id: "l1", type: "promo", title: "Hallo", href: "/browse", layout: "center" }, 0);
+    expect(centered?.layout).toBe("center");
+    const fallback = sanitizeHeroSlide({ id: "l2", type: "promo", title: "Hallo", href: "/browse", layout: "kaputt" }, 1);
+    expect(fallback?.layout).toBe("bottom_left");
+    const light = sanitizeHeroSlide({ id: "l3", type: "promo", title: "Hallo", href: "/browse", template: "mono_light" }, 2);
+    expect(slideTextColor(light!)).toBe("#0f172a");
+    expect(HERO_SLIDE_TEMPLATES).toHaveLength(16);
   });
 });
