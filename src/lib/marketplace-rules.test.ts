@@ -9,7 +9,15 @@ import {
 import { selectRelated } from "./related-rules";
 import { buildSandboxDoc, sanitizeShopCss } from "./shopCode";
 import { directPublishState, isPublicListing } from "./visibility-rules";
-import { HERO_SLIDE_TEMPLATES, sanitizeHeroSlide, slideTemplateBackground, slideTextColor } from "./hero-slides";
+import {
+  HERO_SLIDE_TEMPLATES,
+  HERO_SLIDE_TYPES,
+  SHOWCASE_STEPS,
+  sanitizeHeroSlide,
+  showcaseFlowFor,
+  slideTemplateBackground,
+  slideTextColor,
+} from "./hero-slides";
 import { parseTipInputCents, validateTipCents } from "./fees";
 import { parseShopModules } from "./shopModules";
 
@@ -204,5 +212,15 @@ describe("Schaufenster-Slides", () => {
     const light = sanitizeHeroSlide({ id: "l3", type: "promo", title: "Hallo", href: "/browse", template: "mono_light" }, 2);
     expect(slideTextColor(light!)).toBe("#0f172a");
     expect(HERO_SLIDE_TEMPLATES).toHaveLength(16);
+  });
+
+  it("blendet im Baukasten nur passende Optionen je Slide-Typ ein", () => {
+    expect(showcaseFlowFor("product")).toMatchObject({ background: true, product: true, shop: false, patch: false, video: false });
+    expect(showcaseFlowFor("shop")).toMatchObject({ product: false, shop: true, patch: false });
+    expect(showcaseFlowFor("patch_note")).toMatchObject({ background: true, product: false, shop: false, patch: true });
+    expect(showcaseFlowFor("video")).toMatchObject({ background: false, product: false, patch: false, video: true });
+    expect(showcaseFlowFor("deco")).toMatchObject({ background: false, product: false, shop: false });
+    expect(HERO_SLIDE_TYPES.every((type) => type.hint.length > 0)).toBe(true);
+    expect(SHOWCASE_STEPS.map((step) => step.label)).toEqual(["Kategorie", "Hintergrund", "Layout", "Inhalt"]);
   });
 });

@@ -48,18 +48,18 @@ export function safeSlideLayout(value: unknown): SlideLayout {
   return SLIDE_LAYOUTS.some((layout) => layout.value === value) ? (value as SlideLayout) : "bottom_left";
 }
 
-export const HERO_SLIDE_TYPES: { value: HeroSlideType; label: string }[] = [
-  { value: "product", label: "Produkt-Spotlight" },
-  { value: "pro_product", label: "Pro-Produkt" },
-  { value: "new", label: "Neuheit" },
-  { value: "shop", label: "Shop-Vorstellung" },
-  { value: "patch_note", label: "Patch Notes / Update" },
-  { value: "pro_offer", label: "Pro-Angebot" },
-  { value: "promo", label: "Werbung / Kampagne" },
-  { value: "free_post", label: "Freier Beitrag" },
-  { value: "sponsor", label: "Sponsor / Werbung" },
-  { value: "deco", label: "Deko-Bild" },
-  { value: "video", label: "Video-Slide" },
+export const HERO_SLIDE_TYPES: { value: HeroSlideType; label: string; hint: string }[] = [
+  { value: "product", label: "Produkt-Spotlight", hint: "Ein Produkt in den Mittelpunkt stellen." },
+  { value: "pro_product", label: "Pro-Produkt", hint: "Ein Produkt mit Pro-Hinweis zeigen." },
+  { value: "new", label: "Neuheit", hint: "Ein neues Produkt vorstellen." },
+  { value: "shop", label: "Shop-Vorstellung", hint: "Einen Creator-Shop vorstellen." },
+  { value: "patch_note", label: "Patch Notes / Update", hint: "Update mit Version, Datum und Punkten." },
+  { value: "pro_offer", label: "Pro-Angebot", hint: "Einen Pro-Vorteil bewerben." },
+  { value: "promo", label: "Werbung / Kampagne", hint: "Eine Aktion oder Kampagne zeigen." },
+  { value: "free_post", label: "Freier Beitrag", hint: "Eigener Text mit Bild und Link." },
+  { value: "sponsor", label: "Sponsor / Werbung", hint: "Gesponserten Beitrag zeigen." },
+  { value: "deco", label: "Deko-Bild", hint: "Nur ein Bild, ohne Hintergrund." },
+  { value: "video", label: "Video-Slide", hint: "Kurzes Video, ohne Hintergrund." },
 ];
 
 export type SlideTemplate = {
@@ -182,6 +182,39 @@ export const PRODUCT_SLIDE_TYPES: HeroSlideType[] = ["product", "pro_product", "
 
 /** Slide-Typen, die automatisch aus einem Shop befüllt werden können. */
 export const SHOP_SLIDE_TYPES: HeroSlideType[] = ["shop"];
+
+export type ShowcaseFlow = {
+  /** Design-Vorlagen und eigene Hintergrundfarbe anbieten. */
+  background: boolean;
+  /** Produkt-Auswahl anbieten. */
+  product: boolean;
+  /** Shop-Auswahl anbieten. */
+  shop: boolean;
+  /** Felder für Patch-Notes anbieten. */
+  patch: boolean;
+  /** Video-URL anbieten. */
+  video: boolean;
+};
+
+/** Welche Optionen ein Slide-Typ braucht. Andere Optionen werden im Baukasten ausgeblendet. */
+export function showcaseFlowFor(type: HeroSlideType): ShowcaseFlow {
+  return {
+    background: type !== "video" && type !== "deco",
+    product: PRODUCT_SLIDE_TYPES.includes(type),
+    shop: SHOP_SLIDE_TYPES.includes(type),
+    patch: type === "patch_note",
+    video: type === "video",
+  };
+}
+
+export const SHOWCASE_STEPS = [
+  { id: "category", label: "Kategorie" },
+  { id: "background", label: "Hintergrund" },
+  { id: "layout", label: "Layout" },
+  { id: "content", label: "Inhalt" },
+] as const;
+
+export type ShowcaseStep = 1 | 2 | 3 | 4;
 
 export const HERO_SLIDE_LIMITS = { slides: 24, badge: 24, title: 80, teaser: 140, ctaLabel: 28, url: 2048, patchVersion: 24, patchChanges: 12 } as const;
 

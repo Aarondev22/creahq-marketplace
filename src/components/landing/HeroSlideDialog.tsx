@@ -96,22 +96,22 @@ export function HeroSlideDialog({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {preview ? (
-              <span className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-3 text-sm font-bold text-primary-foreground">
-                {slide.ctaLabel || "Ansehen"} <ArrowRight className="h-4 w-4" />
-              </span>
-            ) : (
-              <a
-                href={slide.href}
-                {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-3 text-sm font-bold text-primary-foreground transition-transform hover:scale-[1.02]"
-              >
-                {slide.ctaLabel || "Ansehen"}
-                {external ? <ExternalLink className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
-              </a>
-            )}
+            <a
+              href={slide.href}
+              {...(external
+                ? { target: "_blank", rel: "noopener noreferrer" }
+                : { target: "_blank", rel: "noopener" })}
+              className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-3 text-sm font-bold text-primary-foreground transition-transform hover:scale-[1.02]"
+            >
+              {slide.ctaLabel || "Ansehen"}
+              {external ? <ExternalLink className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
+            </a>
             <span className="text-xs text-muted-foreground">
-              {preview ? "Vorschau-Link wird auf der Startseite aktiv." : external ? "Öffnet eine externe Seite." : "Öffnet die verlinkte Seite auf CreaHQ."}
+              {preview
+                ? "Öffnet die Zielseite in einem neuen Tab."
+                : external
+                  ? "Öffnet eine externe Seite."
+                  : "Öffnet die verlinkte Seite auf CreaHQ."}
             </span>
           </div>
         </div>
