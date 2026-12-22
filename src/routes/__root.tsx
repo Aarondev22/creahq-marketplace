@@ -164,7 +164,7 @@ function RootComponent() {
       <I18nProvider>
         <CartProvider>
           <div className={`app-canvas flex min-h-screen flex-col ${isHome ? "is-home" : "is-inner-page"}`}>
-            <Topbar />
+            {!isShopStudio && <Topbar />}
             <main className="relative z-0 flex-1">
               {!isHome && (
                 <div className="theme-scenery" aria-hidden="true">

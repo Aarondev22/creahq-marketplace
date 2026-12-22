@@ -289,8 +289,12 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
             </aside>
           )}
           <main aria-label="Live-Shop" className="min-w-0 flex-1 overflow-y-auto bg-card">
-            <div className={`mx-auto min-h-full ${device === "phone" ? "w-full max-w-[390px] border-x border-border" : "w-full"}`}>
-              <ShopView data={previewData} editingContent={isPro ? <ShopCustomContent code={{ html: liveHtml, css: liveCss }} /> : <></>} />
+            <div className={`mx-auto min-h-full ${device === "phone" ? "w-full max-w-[390px] border-x border-border bg-background shadow-xl" : "w-full"}`}>
+              <ShopView
+                data={previewData}
+                phonePreview={device === "phone"}
+                editingContent={isPro ? <ShopCustomContent code={{ html: liveHtml, css: liveCss }} /> : <></>}
+              />
             </div>
           </main>
         </div>
