@@ -56,7 +56,18 @@ export type AdminContactMessage = {
   sender_id: string | null;
   conversation_id: string | null;
   status: ContactStatus;
+  topic: string | null;
+  priority: string;
 };
+
+export function sortContactMessages<T extends { priority: string; created_at: string }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => {
+    const aHigh = a.priority === "high" ? 1 : 0;
+    const bHigh = b.priority === "high" ? 1 : 0;
+    if (aHigh !== bHigh) return bHigh - aHigh;
+    return Date.parse(b.created_at) - Date.parse(a.created_at);
+  });
+}
 
 export type AdminEscalatedDispute = {
   id: string;
@@ -196,7 +207,7 @@ export const listContactMessages = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("contact_messages")
-      .select("id,name,email,message,handled,created_at,sender_id,conversation_id,status")
+      .select("id,name,email,message,handled,created_at,sender_id,conversation_id,status,topic,priority")
       .order("handled", { ascending: true })
       .order("created_at", { ascending: false })
       .limit(200);
@@ -208,15 +219,23 @@ export const listContactMessages = createServerFn({ method: "GET" })
         .order("created_at", { ascending: false })
         .limit(200);
       if (fallback.error) throw new Error("Kontakt-Nachrichten konnten nicht geladen werden.");
-      return (fallback.data ?? []).map((row) => ({
-        ...row,
-        status: normalizeContactStatus(null, row.handled),
-      })) as AdminContactMessage[];
+      return sortContactMessages(
+        (fallback.data ?? []).map((row) => ({
+          ...row,
+          status: normalizeContactStatus(null, row.handled),
+          topic: null,
+          priority: "normal",
+        })),
+      ) as AdminContactMessage[];
     }
-    return (data ?? []).map((row) => ({
-      ...row,
-      status: normalizeContactStatus(row.status, row.handled),
-    })) as AdminContactMessage[];
+    return sortContactMessages(
+      (data ?? []).map((row) => ({
+        ...row,
+        status: normalizeContactStatus(row.status, row.handled),
+        topic: row.topic ?? null,
+        priority: row.priority === "high" ? "high" : "normal",
+      })),
+    ) as AdminContactMessage[];
   });
 
 export type AdminArchivedConversation = {

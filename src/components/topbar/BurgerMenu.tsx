@@ -1,6 +1,6 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Menu, Palette, Moon, Sun, FileText, Tag, Shield, Store, Ticket, Languages, Crown } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -29,9 +29,23 @@ export function BurgerMenu() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [adminTab, setAdminTab] = useState<"contact" | undefined>(undefined);
   const { isAdmin, isFounder } = useAuth();
   const navigate = useNavigate();
   const close = () => setOpen(false);
+
+  useEffect(() => {
+    function checkHash() {
+      if (window.location.hash !== "#admin-kontakt") return;
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      if (!isAdmin) return;
+      setAdminTab("contact");
+      setAdminOpen(true);
+    }
+    checkHash();
+    window.addEventListener("hashchange", checkHash);
+    return () => window.removeEventListener("hashchange", checkHash);
+  }, [isAdmin]);
 
   return (
     <>
@@ -124,7 +138,7 @@ export function BurgerMenu() {
         )}
       </SheetContent>
     </Sheet>
-    <AdminPanel open={adminOpen} onClose={() => setAdminOpen(false)} />
+    <AdminPanel open={adminOpen} onClose={() => { setAdminOpen(false); setAdminTab(undefined); }} initialTab={adminTab} />
     </>
   );
 }

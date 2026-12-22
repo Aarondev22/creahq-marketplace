@@ -450,7 +450,7 @@ function Dashboard() {
             <div>
               <div className="font-display text-lg font-black text-brand-ink">CreaHQ Pro · 4,99 € / Monat</div>
               <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                10 % Startgebühr plus 0,30 €, 1,5 GB Dateien insgesamt pro Produkt, 10 Uploads pro Tag, visueller Shop-Baukasten und Pro Spotlight.
+                10 % Startgebühr plus 0,30 €, 1 GB Dateien insgesamt pro Produkt, 10 Uploads pro Tag, visueller Shop-Baukasten und Pro Spotlight.
               </p>
             </div>
           </div>

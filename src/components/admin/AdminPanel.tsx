@@ -78,8 +78,11 @@ function formatModerationTime(value: string | null | undefined) {
   return `Moderiert: ${date.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
-export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>("reports");
+export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClose: () => void; initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab ?? "reports");
+  useEffect(() => {
+    if (open && initialTab) setTab(initialTab);
+  }, [open, initialTab]);
   const [reports, setReports] = useState<AdminReport[]>([]);
   const [reportState, setReportState] = useState<"open" | "closed">("open");
   const [queue, setQueue] = useState<AdminListing[]>([]);
@@ -508,16 +511,26 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ) : (
             <ul className="space-y-2">
               {visibleContactMessages.map((message) => (
-                <li key={message.id} className="rounded-2xl border border-border p-3">
-                  <div className="flex items-start gap-2">
+                <li key={message.id} className={`rounded-2xl border p-3 ${message.priority === "high" && !message.handled ? "border-red-300 bg-red-50/50" : "border-border"}`}>
+                  <div className="flex flex-wrap items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-brand-ink">{message.name}</p>
                       <a href={`mailto:${message.email}`} className="break-all text-xs text-brand hover:underline">{message.email}</a>
                     </div>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700"}`}>
-                      {message.handled ? "Erledigt" : "Offen"}
+                    <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                      {message.priority === "high" && (
+                        <span className="rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white">Wichtig</span>
+                      )}
+                      <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700"}`}>
+                        {message.handled ? "Erledigt" : "Offen"}
+                      </span>
                     </span>
                   </div>
+                  {message.topic && (
+                    <p className="mt-2 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                      Anliegen: {message.topic === "anfrage" ? "Tarif / Extras" : message.topic === "bug" ? "Bug" : message.topic === "kooperation" ? "Kooperation" : "Allgemeine Frage"}
+                    </p>
+                  )}
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-5 text-foreground">{message.message}</p>
                   {message.sender_id ? (
                     contactReplyConversations[message.id] ? (

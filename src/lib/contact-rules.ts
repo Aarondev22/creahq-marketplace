@@ -6,16 +6,43 @@ export function normalizeContactStatus(status: unknown, handled: boolean): Conta
   return handled ? "closed" : "new";
 }
 
+export type ContactTopic = "allgemein" | "anfrage" | "bug" | "kooperation";
+export type ContactPriority = "normal" | "high";
+
+export const CONTACT_TOPICS: { value: ContactTopic; label: string }[] = [
+  { value: "anfrage", label: "Anfrage: Tarif, mehr Speicher oder Extras" },
+  { value: "bug", label: "Bug oder technisches Problem" },
+  { value: "kooperation", label: "Kooperation" },
+  { value: "allgemein", label: "Allgemeine Frage" },
+];
+
+export const CONTACT_TOPIC_LABEL: Record<ContactTopic, string> = {
+  allgemein: "Allgemeine Frage",
+  anfrage: "Tarif / Extras",
+  bug: "Bug",
+  kooperation: "Kooperation",
+};
+
+export function normalizeContactTopic(value: unknown): ContactTopic {
+  return value === "anfrage" || value === "bug" || value === "kooperation" ? value : "allgemein";
+}
+
+/** Tarif-Anfragen werden als wichtig markiert und lösen Extra-Benachrichtigungen aus. */
+export function contactPriorityForTopic(topic: ContactTopic): ContactPriority {
+  return topic === "anfrage" ? "high" : "normal";
+}
+
 export type ContactInput = {
   name?: unknown;
   email?: unknown;
   message?: unknown;
+  topic?: unknown;
   website?: unknown;
   startedAt?: unknown;
 };
 
 export type ContactValidationResult =
-  | { ok: true; value: { name: string; email: string; message: string } }
+  | { ok: true; value: { name: string; email: string; message: string; topic: ContactTopic; priority: ContactPriority } }
   | { ok: false; error: string };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -27,6 +54,7 @@ export function validateContactInput(
   const name = String(input.name ?? "").trim();
   const email = String(input.email ?? "").trim().toLowerCase();
   const message = String(input.message ?? "").trim();
+  const topic = normalizeContactTopic(input.topic);
   const honeypot = String(input.website ?? "").trim();
 
   if (honeypot) return { ok: false, error: "Deine Nachricht konnte nicht gesendet werden." };
@@ -50,7 +78,7 @@ export function validateContactInput(
   if (elapsed > 24 * 60 * 60 * 1000) {
     return { ok: false, error: "Das Formular ist abgelaufen. Bitte lade die Seite neu." };
   }
-  return { ok: true, value: { name, email, message } };
+  return { ok: true, value: { name, email, message, topic, priority: contactPriorityForTopic(topic) } };
 }
 
 function hash32(value: string, seed: number): number {

@@ -17,8 +17,21 @@ describe("Kontaktformular", () => {
         name: "Ada",
         email: "ada@example.com",
         message: "Hallo, ich habe eine Frage zum Produkt.",
+        topic: "allgemein",
+        priority: "normal",
       },
     });
+  });
+
+  it("markiert Anfragen zu Tarifen und Extras als wichtig", () => {
+    const result = validateContactInput({ ...base, topic: "anfrage" }, 1_002_000);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.priority).toBe("high");
+      expect(result.value.topic).toBe("anfrage");
+    }
+    const unknown = validateContactInput({ ...base, topic: "hack" }, 1_002_000);
+    expect(unknown.ok && unknown.value.priority).toBe("normal");
   });
 
   it("blockiert Honeypot, zu schnelles Absenden und ungültige E-Mails", () => {
