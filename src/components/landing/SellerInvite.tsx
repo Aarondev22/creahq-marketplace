@@ -107,6 +107,30 @@ export function SellerInvite() {
               </p>
             </div>
 
+            <div className="mt-5 grid gap-2 sm:grid-cols-3">
+              <div className="rounded-2xl border border-border bg-surface/70 p-3">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Etsy</p>
+                <p className="mt-1 text-sm font-bold text-brand-ink">0,20 $ pro Listing</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Einstellgebühr pro Produkt, auch ohne Verkauf. Dazu 6,5 % Transaktion und Zahlungsgebühren.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface/70 p-3">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Gumroad</p>
+                <p className="mt-1 text-sm font-bold text-brand-ink">10 % pauschal</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Plus Zahlungsgebühren. Bei Discover-Verkäufen bis zu 30 %.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-brand/40 bg-brand-soft/60 p-3">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-brand">CreaHQ</p>
+                <p className="mt-1 text-sm font-bold text-brand-ink">0 € Einstellgebühr</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Unbegrenzte Produkte. Die Provision sinkt mit jeder Verkaufsstaffel.
+                </p>
+              </div>
+            </div>
+
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Link
                 to="/auth" search={{ mode: "signup" as const }}

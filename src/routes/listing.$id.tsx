@@ -10,6 +10,8 @@ import {
   Star,
   Package,
   TriangleAlert,
+  ShieldCheck,
+  CheckCircle2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -461,16 +463,37 @@ function ListingView({
         )}
 
         <div className="mt-6 flex flex-wrap gap-2">
-          {l.kind === "digital" && fileInfo.length > 0 && (
-            <div className="w-full rounded-2xl border border-border bg-surface p-3 text-xs text-muted-foreground">
-              <div className="mb-1 font-bold uppercase tracking-widest text-brand">Dateiinformation</div>
-              <div className="flex flex-wrap gap-2">
+          {isDigital && fileInfo.length > 0 && (
+            <div className="w-full rounded-2xl border border-border bg-surface p-4 text-xs">
+              <div className="font-bold uppercase tracking-widest text-brand">Spezifikationen</div>
+              <dl className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dateiformat</dt>
+                  <dd className="mt-0.5 font-semibold text-brand-ink">
+                    {[...new Set(fileInfo.map((file) => file.name.split(".").pop()?.toUpperCase() || "DATEI"))].join(", ")}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dateigröße</dt>
+                  <dd className="mt-0.5 font-semibold text-brand-ink">
+                    {[formatTotalSize(fileInfo), `${fileInfo.length} ${fileInfo.length === 1 ? "Datei" : "Dateien"}`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </dd>
+                </div>
+              </dl>
+              <div className="mt-4 font-bold uppercase tracking-widest text-brand">Das ist im Paket enthalten</div>
+              <ul className="mt-2 flex flex-col gap-1.5">
                 {fileInfo.map((file) => (
-                  <span key={file.name} className="rounded-full border border-border bg-card px-3 py-1.5 text-brand-ink">
-                    {fileExtension(file.name)}{formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
-                  </span>
+                  <li key={file.name} className="flex items-start gap-2 text-brand-ink">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+                    <span className="min-w-0 break-words">
+                      {fileExtension(file.name)}{formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
+                      <span className="block truncate text-[10px] text-muted-foreground">{file.name}</span>
+                    </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
           <button
@@ -528,6 +551,23 @@ function ListingView({
             <Share2 className="h-5 w-5" />
           </button>
         </div>
+
+        {isDigital && (
+          <div className="mt-3 flex items-start gap-3 rounded-2xl border border-brand/30 bg-brand-soft/40 p-3.5">
+            <Download className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+            <div className="min-w-0 text-xs leading-relaxed">
+              <p className="font-bold text-brand-ink">Sofort nach Zahlung verfügbar</p>
+              <p className="text-muted-foreground">Kein Versand · Lebenslanger Zugriff über dein Konto</p>
+            </div>
+          </div>
+        )}
+        <div className="mt-2 flex items-start gap-3 rounded-2xl border border-border bg-card p-3.5">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+          <div className="min-w-0 text-xs leading-relaxed">
+            <p className="font-bold text-brand-ink">10 Tage CreaHQ-Käuferschutz &amp; sichere Stripe-Zahlung</p>
+            <p className="text-muted-foreground">Dein Geld bleibt geschützt, bis du zufrieden bist.</p>
+          </div>
+        </div>
       </div>
 
       <RelatedRails
@@ -562,6 +602,11 @@ function ListingView({
       />
     </div>
   );
+}
+
+function formatTotalSize(files: { size?: number }[]): string {
+  const total = files.reduce((sum, file) => sum + (file.size ?? 0), 0);
+  return total > 0 ? formatFileSize(total) : "";
 }
 
 function previewNotice(l: ListingDetail): string {

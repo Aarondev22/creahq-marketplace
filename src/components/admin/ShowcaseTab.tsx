@@ -103,15 +103,11 @@ export function ShowcaseTab() {
     };
   }, [getPickers]);
 
-  // Beim Bearbeiten steht der Entwurf immer an erster Stelle der Live-Vorschau – auch mit leerem Titel.
+  // Übersicht zeigt nur aktive Slides. Beim Bearbeiten zeigt die Vorschau ausschließlich den Entwurf.
   const previewSlides = useMemo(() => {
     const active = slides.filter((slide) => slide.active && slide.title.trim().length > 0);
-    if (editing) {
-      const draft = editing.slide;
-      return [draft, ...active.filter((slide) => editing.index === null || slide.id !== draft.id)];
-    }
     return active.length > 0 ? active : DEFAULT_HERO_SLIDES;
-  }, [slides, editing]);
+  }, [slides]);
 
   useEffect(() => {
     if (previewIndex > previewSlides.length - 1) setPreviewIndex(Math.max(0, previewSlides.length - 1));
@@ -283,9 +279,42 @@ export function ShowcaseTab() {
         </div>
       </div>
 
-      <div className={editing ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:items-start" : "flex flex-col gap-3"}>
-      {preview && (
-        <div className={editing ? "lg:sticky lg:top-4" : undefined}>
+      {editing && (
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+          <aside className="w-full lg:sticky lg:top-6 lg:w-[380px] lg:self-start xl:w-[420px]">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+              <Eye className="h-3.5 w-3.5 text-brand" /> So könnte es aussehen
+            </div>
+            <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-brand">Live-Vorschau · Entwurf</p>
+            <div className="relative mt-2 aspect-[16/10] w-full overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
+              <ShowcaseSlide slide={editing.slide} density="editor" loading="eager" />
+            </div>
+            <button
+              type="button"
+              onClick={() => setFullscreenSlide(editing.slide)}
+              className="mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-bold text-brand-ink hover:border-brand"
+            >
+              <Maximize2 className="h-3.5 w-3.5" /> Groß ansehen
+            </button>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              Jede Eingabe erscheint sofort. „Übernehmen“ setzt den Entwurf in die Übersicht.
+            </p>
+          </aside>
+          <div className="min-w-0 flex-1">
+            <SlideWizardForm
+              value={editing.slide}
+              onChange={(slide) => setEditing({ ...editing, slide })}
+              onCancel={() => setEditing(null)}
+              onSubmit={commitEdit}
+              pickers={pickers}
+              pickersLoading={pickersLoading}
+            />
+          </div>
+        </div>
+      )}
+
+      {!editing && preview && (
+        <div>
         <div className="overflow-hidden rounded-2xl border border-brand/25 bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -363,18 +392,7 @@ export function ShowcaseTab() {
         </div>
       )}
 
-      {editing && (
-        <SlideWizardForm
-          value={editing.slide}
-          onChange={(slide) => setEditing({ ...editing, slide })}
-          onCancel={() => setEditing(null)}
-          onSubmit={commitEdit}
-          pickers={pickers}
-          pickersLoading={pickersLoading}
-        />
-      )}
-      </div>
-
+      {!editing && (
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Slides auf der Startseite</span>
@@ -389,9 +407,9 @@ export function ShowcaseTab() {
             {slides.map((slide, i) => (
               <li
                 key={slide.id}
-                className={`flex items-center gap-2 rounded-2xl border p-2 transition-colors ${
-                  editing?.index === i ? "border-brand bg-brand-soft/30" : "border-border bg-card"
-                } ${slide.active ? "" : "opacity-60"}`}
+                className={`flex items-center gap-2 rounded-2xl border border-border bg-card p-2 transition-colors ${
+                  slide.active ? "" : "opacity-60"
+                }`}
               >
                 <span className="hidden w-5 shrink-0 text-center text-[10px] font-black text-muted-foreground sm:block">{i + 1}</span>
                 <button
@@ -444,6 +462,7 @@ export function ShowcaseTab() {
           </ul>
         )}
       </div>
+      )}
 
       <HeroSlideDialog
         slide={fullscreenSlide}
