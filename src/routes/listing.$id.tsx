@@ -466,7 +466,7 @@ function ListingView({
           {isDigital && fileInfo.length > 0 && (
             <div className="w-full rounded-2xl border border-border bg-surface p-4 text-xs">
               <div className="font-bold uppercase tracking-widest text-brand">Spezifikationen</div>
-              <dl className="mt-2.5 grid gap-2 sm:grid-cols-2">
+              <dl className="mt-2.5 grid gap-2 sm:grid-cols-3">
                 <div>
                   <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dateiformat</dt>
                   <dd className="mt-0.5 font-semibold text-brand-ink">
@@ -481,6 +481,12 @@ function ListingView({
                       .join(" · ")}
                   </dd>
                 </div>
+                {l.compatibility && (
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Kompatibel mit</dt>
+                    <dd className="mt-0.5 break-words font-semibold text-brand-ink">{l.compatibility}</dd>
+                  </div>
+                )}
               </dl>
               <div className="mt-4 font-bold uppercase tracking-widest text-brand">Das ist im Paket enthalten</div>
               <ul className="mt-2 flex flex-col gap-1.5">

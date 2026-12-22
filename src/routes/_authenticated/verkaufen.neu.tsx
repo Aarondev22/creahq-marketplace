@@ -61,6 +61,7 @@ type WizardData = {
   licenseCommercialText: string;
   orderBumpListingId: string;
   generatesLicenseKey: boolean;
+  compatibility: string;
   kind: Kind;
   shippingMode: "included" | "extra" | "digital";
   shippingPrice: string;
@@ -98,7 +99,7 @@ function NewListingPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [data, setData] = useState<WizardData>({
     title: "", description: "", category: "", price: "9.00", billingInterval: "one_time", kind: "digital",
-    hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false,
+    hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false, compatibility: "",
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
@@ -189,6 +190,7 @@ function NewListingPage() {
           licenseCommercialText: listing.license_commercial_text ?? "",
           orderBumpListingId: listing.order_bump_listing_id ?? "",
           generatesLicenseKey: listing.generates_license_key,
+          compatibility: listing.compatibility ?? "",
           kind: listing.kind,
           shippingMode: listing.shipping_mode,
           shippingPrice: (listing.shipping_price_cents / 100).toFixed(2),
@@ -436,6 +438,7 @@ function NewListingPage() {
           licenseCommercialText: data.licenseCommercialText,
           orderBumpListingId: data.orderBumpListingId || null,
           generatesLicenseKey: data.generatesLicenseKey,
+          compatibility: data.compatibility,
           shippingMode: data.kind === "digital" ? "digital" : data.shippingMode,
           shippingPriceCents: shipping_price_cents,
           location: data.location,
@@ -607,6 +610,15 @@ function NewListingPage() {
                     </button>
                   )}
                 </div>
+              </Field>
+              <Field label="Kompatibel mit (optional)" hint="Zum Beispiel Blender 4.x+, Photoshop, Figma oder Notion.">
+                <input
+                  value={data.compatibility}
+                  onChange={(e) => update("compatibility", e.target.value)}
+                  maxLength={200}
+                  placeholder="z. B. Blender 4.x+, Photoshop, Figma, Notion"
+                  className={inputCls(false)}
+                />
               </Field>
             </div>
           )}

@@ -457,6 +457,7 @@ export type Database = {
         Row: {
           category: string | null
           commercial_price_cents: number
+          compatibility: string | null
           condition: string | null
           cover_url: string | null
           created_at: string
@@ -497,6 +498,7 @@ export type Database = {
         Insert: {
           category?: string | null
           commercial_price_cents?: number
+          compatibility?: string | null
           condition?: string | null
           cover_url?: string | null
           created_at?: string
@@ -536,6 +538,7 @@ export type Database = {
         Update: {
           category?: string | null
           commercial_price_cents?: number
+          compatibility?: string | null
           condition?: string | null
           cover_url?: string | null
           created_at?: string

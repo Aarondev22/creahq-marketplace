@@ -37,7 +37,7 @@ async function fetchPublicShopImprint(supa: ReturnType<typeof serverPublic>, pro
   return data?.shop_imprint ?? null;
 }
 
-const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key/;
+const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility/;
 
 function isMissingListingDetailColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
@@ -704,6 +704,7 @@ export type ListingDetail = ListingCard & {
   license_commercial_text: string | null;
   order_bump_listing_id: string | null;
   generates_license_key: boolean;
+  compatibility: string | null;
   is_public: boolean;
   preview_state: ListingPreviewState | null;
   status: string;
@@ -724,7 +725,7 @@ export type ListingDetail = ListingCard & {
   } | null;
 };
 
-const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key";
+const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility";
 const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note,${DETAIL_EXTRA_COLS}`;
 const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note`;
 
@@ -750,6 +751,7 @@ function normalizeDetailRow(raw: unknown): DetailRow {
     license_commercial_text: typeof row.license_commercial_text === "string" && row.license_commercial_text.trim() ? row.license_commercial_text.trim() : null,
     order_bump_listing_id: typeof row.order_bump_listing_id === "string" && row.order_bump_listing_id ? row.order_bump_listing_id : null,
     generates_license_key: row.generates_license_key === true,
+    compatibility: typeof row.compatibility === "string" && row.compatibility.trim() ? row.compatibility.trim() : null,
   };
 }
 

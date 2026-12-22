@@ -51,6 +51,10 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
   const badges = parseBadges(profile.shop_badges, isPro);
 
   useEffect(() => {
+    setCategoryFilter("all");
+  }, [profile.id, handle]);
+
+  useEffect(() => {
     void recordCreatorAnalytics("shop_view", profile.id).catch((error: unknown) => {
       console.warn("Shop-Aufruf konnte nicht erfasst werden.", error);
     });
