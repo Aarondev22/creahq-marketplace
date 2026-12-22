@@ -31,7 +31,7 @@ function Stars({ value }: { value: number }) {
 
 export type ShopViewData = NonNullable<Awaited<ReturnType<typeof fetchShopByHandle>>>;
 
-export function ShopView({ data, editingContent }: { data: ShopViewData; editingContent?: ReactNode }) {
+export function ShopView({ data, editingContent, phonePreview = false }: { data: ShopViewData; editingContent?: ReactNode; phonePreview?: boolean }) {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [shareOpen, setShareOpen] = useState(false);
@@ -72,7 +72,7 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
           </Link>
         </div>
       ) : (
-        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={`mt-5 grid gap-5 ${phonePreview ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-4"}`}>
           {rest.map((l, i) => (
             <FxCard key={l.id} theme={theme} index={i}>
               <ListingGridCard listing={l} />
@@ -89,9 +89,9 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
       <Link
         to="/listing/$id"
         params={{ id: highlight.id }}
-        className="mt-4 flex flex-col gap-5 overflow-hidden rounded-[2rem] border border-border bg-card p-5 transition hover:-translate-y-0.5 hover:shadow-lg sm:flex-row sm:items-center"
+        className={`mt-4 flex flex-col gap-5 overflow-hidden rounded-[2rem] border border-border bg-card p-5 transition hover:-translate-y-0.5 hover:shadow-lg ${phonePreview ? "" : "sm:flex-row sm:items-center"}`}
       >
-        <div className="grid aspect-[4/3] w-full shrink-0 place-items-center overflow-hidden rounded-3xl bg-brand-soft sm:w-64">
+        <div className={`grid aspect-[4/3] w-full shrink-0 place-items-center overflow-hidden rounded-3xl bg-brand-soft ${phonePreview ? "" : "sm:w-64"}`}>
           {highlight.cover_url ? (
             <img src={highlight.cover_url} alt={highlight.title} className="h-full w-full object-cover" />
           ) : (
@@ -128,7 +128,7 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
         style={{ borderColor: `color-mix(in oklab, ${theme.accent} 35%, transparent)` }}
       >
         <div
-          className="relative h-40 w-full overflow-hidden sm:h-56"
+          className={`relative h-40 w-full overflow-hidden ${phonePreview ? "" : "sm:h-56"}`}
           style={{ background: `linear-gradient(135deg, color-mix(in oklab, ${theme.accent} 35%, var(--card)), var(--brand-soft))` }}
         >
           {profile.banner_url && (
@@ -149,8 +149,8 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
             transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 4, ease: "easeInOut" }}
           />
         </div>
-        <div className="flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:p-8">
-          <div className="-mt-16 grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-[1.75rem] border-4 border-card bg-gradient-to-br from-brand to-brand-ink text-4xl font-black text-primary-foreground shadow-lg sm:-mt-20 sm:h-32 sm:w-32">
+        <div className={`flex flex-col gap-5 p-6 ${phonePreview ? "" : "sm:flex-row sm:items-end sm:p-8"}`}>
+          <div className={`-mt-16 grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-[1.75rem] border-4 border-card bg-gradient-to-br from-brand to-brand-ink text-4xl font-black text-primary-foreground shadow-lg ${phonePreview ? "" : "sm:-mt-20 sm:h-32 sm:w-32"}`}>
             {profile.avatar_url ? (
               <img src={profile.avatar_url} alt={profile.display_name ?? handle} className="h-full w-full object-cover" />
             ) : (
@@ -173,7 +173,7 @@ export function ShopView({ data, editingContent }: { data: ShopViewData; editing
                 </div>
               )}
             </div>
-            <h1 className="mt-1.5 font-display text-3xl font-black text-brand-ink sm:text-4xl">
+            <h1 className={`mt-1.5 font-display font-black text-brand-ink ${phonePreview ? "text-3xl" : "text-3xl sm:text-4xl"}`}>
               {profile.display_name ?? `@${profile.handle}`}
             </h1>
             <p className="text-sm font-medium text-muted-foreground">@{profile.handle}</p>

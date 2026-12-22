@@ -1,46 +1,36 @@
 import { motion } from "motion/react";
-import { Store, ArrowRight, TrendingUp } from "lucide-react";
+import { Store, ArrowRight, TrendingUp, BadgeEuro, CalendarOff, HandCoins, TrendingDown } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { FEES, feeTiers } from "@/lib/fees";
+import { FEES } from "@/lib/fees";
 
 const euroCents = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
 
-function TierLadder({ label, isPro }: { label: string; isPro: boolean }) {
-  const tiers = feeTiers(isPro);
-  const start = tiers[0]!;
-  const best = tiers[tiers.length - 1]!;
-  return (
-    <div className="rounded-2xl border border-border bg-card/80 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</span>
-        <span className="text-xs font-semibold text-muted-foreground">
-          {start.ratePct} % → {best.ratePct} % Provision
-        </span>
-      </div>
-      <ol className="mt-3 grid grid-cols-6 gap-1" aria-label={`Provisionsstufen ${label}`}>
-        {tiers.map((tier) => (
-          <li key={tier.stage} className="flex flex-col items-center gap-1 text-center">
-            <span
-              className={`flex h-9 w-full items-center justify-center rounded-lg text-xs font-black ${
-                tier.stage === tiers.length - 1
-                  ? "bg-brand text-primary-foreground"
-                  : "bg-brand-soft text-brand-ink"
-              }`}
-            >
-              {tier.ratePct} %
-            </span>
-            <span className="text-[10px] leading-tight text-muted-foreground">
-              {tier.minSales === 0 ? "Start" : `${tier.minSales}+`}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-3 text-[11px] text-muted-foreground">
-        Provision in % vom Verkaufspreis · Festanteil {euroCents(isPro ? FEES.proFixedCents : FEES.freeFixedCents)} pro Verkauf
-      </p>
-    </div>
-  );
-}
+const PERKS = [
+  {
+    icon: BadgeEuro,
+    value: "0 €",
+    title: "Einstellgebühr",
+    text: "Unbegrenzt viele digitale Produkte komplett kostenlos hochladen.",
+  },
+  {
+    icon: CalendarOff,
+    value: "0 €",
+    title: "pro Monat im Free-Tarif",
+    text: "Kein Abo, kein Risiko. Im Free-Modus startest du kostenlos.",
+  },
+  {
+    icon: HandCoins,
+    value: "Nur bei Erfolg",
+    title: "CreaHQ verdient mit",
+    text: "CreaHQ verdient nur etwas, wenn du auch wirklich Umsatz machst.",
+  },
+  {
+    icon: TrendingDown,
+    value: "−1 Prozentpunkt",
+    title: `alle ${FEES.tierSize} Verkäufe`,
+    text: "Sinkende Gebührenstaffel: Mit jedem Erfolg wird deine Provision kleiner.",
+  },
+];
 
 export function SellerInvite() {
   return (
@@ -72,20 +62,47 @@ export function SellerInvite() {
             <div className="mt-6 rounded-3xl border border-brand/30 bg-card/90 p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-brand-ink">
-                  <TrendingUp className="h-3.5 w-3.5" /> Provisions-Leiter
+                  <TrendingUp className="h-3.5 w-3.5" /> Faire Gebühren
                 </span>
-                <span className="text-xs font-semibold text-muted-foreground">Je {FEES.tierSize} Verkäufe im Monat</span>
+                <span className="text-xs font-semibold text-muted-foreground">Keine versteckten Kosten</span>
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt – bis zu {FEES.tierStages} Stufen.
-                Free fällt von {FEES.digitalStartPct} % auf {FEES.digitalFloorPct} %, Pro von {FEES.proDigitalStartPct} % auf {FEES.proFloorPct} %.
+              <p className="mt-3 font-display text-2xl font-black leading-tight text-brand-ink sm:text-3xl">
+                Du zahlst nur, wenn du <span className="text-brand">verkaufst.</span>
               </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <TierLadder label="Free" isPro={false} />
-                <TierLadder label="Pro" isPro />
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {PERKS.map(({ icon: Icon, value, title, text }) => (
+                  <div key={title} className="rounded-2xl border border-border bg-surface/70 p-4">
+                    <div className="flex items-start gap-3">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-display text-xl font-black leading-tight text-brand-ink">{value}</p>
+                        <p className="text-[11px] font-bold uppercase tracking-widest text-brand">{title}</p>
+                        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-brand-soft/70 px-4 py-3">
+                  <span className="text-sm font-bold text-brand-ink">Free</span>
+                  <span className="font-display text-lg font-black text-brand-ink">
+                    {FEES.digitalStartPct} % <span className="text-muted-foreground">→</span> {FEES.digitalFloorPct} %
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-amber-100/70 px-4 py-3">
+                  <span className="text-sm font-bold text-brand-ink">Pro</span>
+                  <span className="font-display text-lg font-black text-brand-ink">
+                    {FEES.proDigitalStartPct} % <span className="text-muted-foreground">→</span> {FEES.proFloorPct} %
+                  </span>
+                </div>
               </div>
               <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                Keine monatliche Grundgebühr. Pro: {euroCents(FEES.proFixedCents)} Festanteil, Free: {euroCents(FEES.freeFixedCents)} Festanteil.
+                Provision je Verkauf, zzgl. Festanteil {euroCents(FEES.freeFixedCents)} (Free) bzw. {euroCents(FEES.proFixedCents)} (Pro).
                 Mindestgebühr 0,60 € (Free) bzw. 0,50 € (Pro). Kostenpflichtige Produkte ab 1,00 €.
               </p>
             </div>
