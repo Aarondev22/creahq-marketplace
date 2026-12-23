@@ -13,7 +13,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function isMissingContactColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
-  return (error.code === "42703" || error.code === "PGRST204") && /sender_id|conversation_id/.test(message);
+  return (error.code === "42703" || error.code === "PGRST204") && /sender_id|conversation_id|topic|priority/.test(message);
 }
 
 function requestIp(request: Request): string {
@@ -30,6 +30,7 @@ export const submitContactMessage = createServerFn({ method: "POST" })
     name: d?.name,
     email: d?.email,
     message: d?.message,
+    topic: d?.topic,
     website: d?.website,
     startedAt: d?.startedAt,
     conversationId: d?.conversationId ? String(d.conversationId).slice(0, 80) : "",
@@ -89,22 +90,63 @@ export const submitContactMessage = createServerFn({ method: "POST" })
       email: validation.value.email,
       message: validation.value.message,
     };
+    const topicPayload = {
+      topic: validation.value.topic,
+      priority: validation.value.priority,
+    };
     const extra = { sender_id: senderId, conversation_id: conversationId };
     const first = await supabaseAdmin
       .from("contact_messages")
-      .insert({ ...payload, ...extra })
+      .insert({ ...payload, ...topicPayload, ...extra })
       .select("id")
       .single();
     let inserted = first.data as { id: string } | null;
     let insertError = first.error;
     if (insertError && isMissingContactColumn(insertError)) {
-      const second = await supabaseAdmin.from("contact_messages").insert(payload).select("id").single();
+      const second = await supabaseAdmin
+        .from("contact_messages")
+        .insert({ ...payload, ...extra })
+        .select("id")
+        .single();
       inserted = second.data as { id: string } | null;
       insertError = second.error;
+    }
+    if (insertError && isMissingContactColumn(insertError)) {
+      const third = await supabaseAdmin.from("contact_messages").insert(payload).select("id").single();
+      inserted = third.data as { id: string } | null;
+      insertError = third.error;
     }
     if (insertError || !inserted) {
       console.error("[contact] unable to save message", insertError);
       throw new Error("Deine Nachricht konnte nicht gespeichert werden. Bitte versuche es per E-Mail.");
+    }
+
+    if (validation.value.priority === "high") {
+      // Wichtige Tarif-Anfrage: Admins bekommen eine Extra-Benachrichtigung.
+      try {
+        const { data: roleRows } = await supabaseAdmin
+          .from("user_roles")
+          .select("user_id")
+          .in("role", ["founder", "admin"]);
+        const adminIds = [...new Set((roleRows ?? []).map((role) => role.user_id))].filter(
+          (userId) => userId !== senderId,
+        );
+        if (adminIds.length) {
+          await supabaseAdmin.from("notifications").insert(
+            adminIds.map((userId) => ({
+              user_id: userId,
+              category: "message",
+              title: "Wichtige Anfrage über Tarife",
+              body: `${validation.value.name}: ${validation.value.message.slice(0, 120)}`,
+              link: conversationId
+                ? `/nachrichten?c=${encodeURIComponent(conversationId)}`
+                : "/#admin-kontakt",
+            })),
+          );
+        }
+      } catch (notifyError) {
+        console.warn("[contact] important request notification failed", notifyError);
+      }
     }
 
     return { ok: true, conversationId, messageId: inserted.id };

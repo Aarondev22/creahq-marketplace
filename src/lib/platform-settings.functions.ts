@@ -11,6 +11,11 @@ import {
   type HeroSlide,
   type ModerationMode,
 } from "@/lib/hero-slides";
+import {
+  PLATFORM_TAX_MODE_LABEL,
+  normalizePlatformTaxMode,
+  type PlatformTaxMode,
+} from "@/lib/tax-rules";
 
 const SETTINGS_ID = 1;
 const LISTING_HREF_RE = /^\/listing\/([0-9a-f-]{36})/i;
@@ -78,6 +83,7 @@ export type AdminPlatformSettings = {
   storedModerationMode: ModerationMode;
   apiKeyMasked: string | null;
   migrationMissing: boolean;
+  platformTaxMode: PlatformTaxMode;
 };
 
 export const fetchAdminPlatformSettings = createServerFn({ method: "GET" })
@@ -87,13 +93,13 @@ export const fetchAdminPlatformSettings = createServerFn({ method: "GET" })
     const db = await admin();
     const { data, error } = await db
       .from("platform_settings")
-      .select("hero_slides,moderation_mode,ai_api_key")
+      .select("hero_slides,moderation_mode,ai_api_key,platform_tax_mode")
       .eq("id", SETTINGS_ID)
       .maybeSingle();
     if (error) {
-      return { heroSlides: [], moderationMode: "manual", storedModerationMode: "manual", apiKeyMasked: null, migrationMissing: true };
+      return { heroSlides: [], moderationMode: "manual", storedModerationMode: "manual", apiKeyMasked: null, migrationMissing: true, platformTaxMode: "kleinunternehmer" };
     }
-    const row = (data ?? {}) as { hero_slides?: unknown; moderation_mode?: string | null; ai_api_key?: string | null };
+    const row = (data ?? {}) as { hero_slides?: unknown; moderation_mode?: string | null; ai_api_key?: string | null; platform_tax_mode?: string | null };
     const hasKey = !!row.ai_api_key;
     return {
       heroSlides: await resolveProductSlideImages(sanitizeHeroSlides(row.hero_slides)),
@@ -101,7 +107,44 @@ export const fetchAdminPlatformSettings = createServerFn({ method: "GET" })
       storedModerationMode: row.moderation_mode === "ai_autopilot" ? "ai_autopilot" : "manual",
       apiKeyMasked: maskApiKey(row.ai_api_key),
       migrationMissing: false,
+      platformTaxMode: normalizePlatformTaxMode(row.platform_tax_mode),
     };
+  });
+
+export const PLATFORM_TAX_CONFIRM_PHRASE = "UMSTELLEN";
+
+/** Öffentlich: aktueller Steuerstatus der Plattform (für Preis- und Checkout-Hinweise). */
+export const fetchPlatformTaxMode = createServerFn({ method: "GET" }).handler(
+  async (): Promise<PlatformTaxMode> => {
+    try {
+      const db = await admin();
+      const { data, error } = await db
+        .from("platform_settings")
+        .select("platform_tax_mode")
+        .eq("id", SETTINGS_ID)
+        .maybeSingle();
+      if (error) return "kleinunternehmer";
+      return normalizePlatformTaxMode((data as { platform_tax_mode?: unknown } | null)?.platform_tax_mode);
+    } catch {
+      return "kleinunternehmer";
+    }
+  },
+);
+
+/** Admin: Steuerstatus nur mit ausdrücklicher Bestätigung umstellen. */
+export const savePlatformTaxMode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { mode: unknown; confirm: unknown }) => ({
+    mode: normalizePlatformTaxMode(d?.mode),
+    confirm: String(d?.confirm ?? "").trim(),
+  }))
+  .handler(async ({ data, context }): Promise<{ mode: PlatformTaxMode; label: string }> => {
+    await assertAdmin(context as AdminCtx);
+    if (data.confirm !== PLATFORM_TAX_CONFIRM_PHRASE) {
+      throw new Error(`Bitte bestätige die Umstellung mit „${PLATFORM_TAX_CONFIRM_PHRASE}“.`);
+    }
+    await upsertSettings({ platform_tax_mode: data.mode });
+    return { mode: data.mode, label: PLATFORM_TAX_MODE_LABEL[data.mode] };
   });
 
 export const saveHeroSlides = createServerFn({ method: "POST" })

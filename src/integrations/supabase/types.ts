@@ -54,8 +54,10 @@ export type Database = {
           id: string
           message: string
           name: string
+          priority: string
           sender_id: string | null
           status: string
+          topic: string | null
         }
         ComputedFields: never
         Insert: {
@@ -66,8 +68,10 @@ export type Database = {
           id?: string
           message: string
           name: string
+          priority?: string
           sender_id?: string | null
           status?: string
+          topic?: string | null
         }
         Update: {
           conversation_id?: string | null
@@ -77,8 +81,10 @@ export type Database = {
           id?: string
           message?: string
           name?: string
+          priority?: string
           sender_id?: string | null
           status?: string
+          topic?: string | null
         }
         Relationships: []
       }
@@ -457,6 +463,7 @@ export type Database = {
         Row: {
           category: string | null
           commercial_price_cents: number
+          compatibility: string | null
           condition: string | null
           cover_url: string | null
           created_at: string
@@ -497,6 +504,7 @@ export type Database = {
         Insert: {
           category?: string | null
           commercial_price_cents?: number
+          compatibility?: string | null
           condition?: string | null
           cover_url?: string | null
           created_at?: string
@@ -536,6 +544,7 @@ export type Database = {
         Update: {
           category?: string | null
           commercial_price_cents?: number
+          compatibility?: string | null
           condition?: string | null
           cover_url?: string | null
           created_at?: string
@@ -845,6 +854,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          buyer_country: string | null
           buyer_id: string
           created_at: string
           currency: string
@@ -867,6 +877,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          buyer_country?: string | null
           buyer_id: string
           created_at?: string
           currency?: string
@@ -932,6 +943,7 @@ export type Database = {
           id: number
           moderation_mode: string
           physical_enabled: boolean
+          platform_tax_mode: string
           updated_at: string
         }
         ComputedFields: never
@@ -941,6 +953,7 @@ export type Database = {
           id?: number
           moderation_mode?: string
           physical_enabled?: boolean
+          platform_tax_mode?: string
           updated_at?: string
         }
         Update: {
@@ -949,6 +962,7 @@ export type Database = {
           id?: number
           moderation_mode?: string
           physical_enabled?: boolean
+          platform_tax_mode?: string
           updated_at?: string
         }
         Relationships: []
@@ -1045,6 +1059,7 @@ export type Database = {
           shop_shipping_default: string | null
           shop_theme: NonNullable<Json>
           suspended_until: string | null
+          tax_status: string | null
           theme_color: string | null
           updated_at: string
         }
@@ -1070,6 +1085,7 @@ export type Database = {
           shop_shipping_default?: string | null
           shop_theme?: NonNullable<Json>
           suspended_until?: string | null
+          tax_status?: string | null
           theme_color?: string | null
           updated_at?: string
         }
@@ -1094,6 +1110,7 @@ export type Database = {
           shop_shipping_default?: string | null
           shop_theme?: NonNullable<Json>
           suspended_until?: string | null
+          tax_status?: string | null
           theme_color?: string | null
           updated_at?: string
         }
@@ -1453,6 +1470,7 @@ export type Database = {
       finalize_checkout_order: {
         Args: {
           _amount_total: number
+          _buyer_country?: string | null
           _currency: string
           _order_id: string
           _shipping_address: Json

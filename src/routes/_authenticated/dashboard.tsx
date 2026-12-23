@@ -22,6 +22,8 @@ import { ShopCodes } from "@/components/ShopCodes";
 import { OrderReceiptDialog } from "@/components/OrderReceiptDialog";
 import { fetchSellerStatus, setSellerListingStatus } from "@/lib/seller.functions";
 import { SALES_FOR_LISTING_UPGRADE } from "@/lib/listing-limits";
+import { OperatorDashboard } from "@/components/OperatorDashboard";
+import { dac7Progress, vatLimitProgress } from "@/lib/tax-rules";
 import { fetchCreatorAnalytics, type CreatorAnalyticsEvent } from "@/lib/creator-analytics.functions";
 import {
   cancelListingSubscription,
@@ -80,7 +82,8 @@ type Tab = "overview" | "listings" | "favorites" | "orders" | "sales" | "voucher
 const ROLE_LABELS: Record<string, string> = { buyer: "Käufer", seller: "Verkäufer", admin: "Admin", founder: "Founder" };
 
 function Dashboard() {
-  const { roles } = useAuth();
+  const { roles, isAdmin } = useAuth();
+  const [view, setView] = useState<"operator" | "normal">("operator");
   const [listings, setListings] = useState<MyListing[]>([]);
   const [orders, setOrders] = useState<MyOrder[]>([]);
   const [favorites, setFavorites] = useState<FavRow[]>([]);
@@ -259,6 +262,15 @@ function Dashboard() {
     .filter((sale) => new Date(sale.created_at).getTime() >= monthStart.getTime())
     .reduce((sum, sale) => sum + sale.qty, 0);
   const feeInfo = feeProgress(salesThisMonth, isPro);
+  const currentYear = new Date().getFullYear();
+  const yearSales = sales.filter((sale) => new Date(sale.created_at).getFullYear() === currentYear);
+  const annualGrossCents = yearSales.reduce(
+    (sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents + (sale.creator_tip_cents ?? 0),
+    0,
+  );
+  const annualSalesCount = yearSales.reduce((sum, sale) => sum + sale.qty, 0);
+  const annualVat = vatLimitProgress(annualGrossCents);
+  const annualDac7 = dac7Progress(annualSalesCount, annualGrossCents);
   const feeMotivationText =
     feeInfo.nextRatePct !== null
       ? `Aktuelle Gebührenstufe: ${salesThisMonth} Verkäufe diesen Monat · Noch ${feeInfo.salesToNext} Verkäufe bis zum nächsten Rabatt (-1 % Provision)`
@@ -328,7 +340,7 @@ function Dashboard() {
     ? selectedAnalyticsListing.favorites_count
     : listings.reduce((sum, listing) => sum + listing.favorites_count, 0);
 
-  return (
+  const content = (
     <div className="page-shell py-8 sm:py-10">
       <header className="relative overflow-hidden rounded-[2rem] border border-border bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
         <span aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-brand/10 blur-2xl" />
@@ -401,6 +413,38 @@ function Dashboard() {
         </div>
       </section>
 
+      <section className="mt-4 grid gap-4 rounded-3xl border border-border bg-card p-5 sm:grid-cols-2" aria-label={`Jahresübersicht ${currentYear}`}>
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand-ink">
+            <span>Jahresumsatz {currentYear} · § 19 UStG</span>
+            <span>{(annualGrossCents / 100).toFixed(2)} € / 100.000,00 €</span>
+          </div>
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={Math.round(annualVat.currentYearPercent)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${annualVat.currentYearPercent}%` }} />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Vorjahresgrenze 25.000 € · Jahresgrenze 100.000 €. Keine Steuerberatung.
+          </p>
+          {annualVat.exceedsPrevYearLimit && (
+            <p className="mt-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
+              Die 25.000 €-Grenze des Vorjahres ist überschritten. Bitte steuerlich prüfen.
+            </p>
+          )}
+        </div>
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand-ink">
+            <span>DAC7-Fortschritt {currentYear}</span>
+            <span>{annualDac7.reportable ? "Meldepflicht erreicht" : "Noch keine Meldepflicht"}</span>
+          </div>
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface">
+            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${annualDac7.salesPercent}%` }} />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Verkäufe: {annualSalesCount} / 30 · Vergütung: {(annualGrossCents / 100).toFixed(2)} € / 2.000,00 €
+          </p>
+        </div>
+      </section>
+
       {sales.length > 0 && (
         <section className="mt-4 rounded-3xl border border-border bg-card p-5">
           <h2 className="font-display text-lg font-black text-brand-ink">Einnahmen &amp; 10-Tage-Treuhand</h2>
@@ -450,7 +494,7 @@ function Dashboard() {
             <div>
               <div className="font-display text-lg font-black text-brand-ink">CreaHQ Pro · 4,99 € / Monat</div>
               <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                10 % Startgebühr plus 0,30 €, 1,5 GB Dateien insgesamt pro Produkt, 10 Uploads pro Tag, visueller Shop-Baukasten und Pro Spotlight.
+                10 % Startgebühr plus 0,30 €, 1 GB Dateien insgesamt pro Produkt, 10 Uploads pro Tag, visueller Shop-Baukasten und Pro Spotlight.
               </p>
             </div>
           </div>
@@ -806,6 +850,45 @@ function Dashboard() {
         />
       )}
     </div>
+  );
+
+  if (!isAdmin) return content;
+  return (
+    <>
+      <div className="page-shell pb-0 pt-8">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-border bg-card p-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Admin &amp; Founder</p>
+            <h1 className="font-display text-lg font-black text-brand-ink">Betreiber-Ansicht</h1>
+          </div>
+          <div role="group" aria-label="Ansicht wählen" className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={view === "operator"}
+              onClick={() => setView("operator")}
+              className={`min-h-10 rounded-full px-4 text-xs font-bold transition ${view === "operator" ? "bg-brand text-primary-foreground" : "border border-border bg-card text-brand-ink hover:border-brand/50"}`}
+            >
+              Betreiber-Ansicht
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "normal"}
+              onClick={() => setView("normal")}
+              className={`min-h-10 rounded-full px-4 text-xs font-bold transition ${view === "normal" ? "bg-brand text-primary-foreground" : "border border-border bg-card text-brand-ink hover:border-brand/50"}`}
+            >
+              Normale Ansicht
+            </button>
+          </div>
+        </section>
+      </div>
+      {view === "operator" ? (
+        <div className="page-shell py-8">
+          <OperatorDashboard />
+        </div>
+      ) : (
+        content
+      )}
+    </>
   );
 }
 

@@ -23,6 +23,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Landmark,
+  Percent,
 } from "lucide-react";
 import {
   listReports,
@@ -65,8 +67,11 @@ import { ShowcaseTab } from "@/components/admin/ShowcaseTab";
 import { AiAutopilotSettings } from "@/components/admin/AiAutopilotSettings";
 import { BroadcastTab } from "@/components/admin/BroadcastTab";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { TaxSettingsTab } from "@/components/admin/TaxSettingsTab";
+import { Dac7Tab } from "@/components/admin/Dac7Tab";
+import { fetchDac7Report, type Dac7SellerRow } from "@/lib/admin-dashboard.functions";
 
-type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post";
+type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post" | "tax" | "dac7";
 const POS_KEY = "creahq.adminPanel.pos";
 const SIZE_KEY = "creahq.adminPanel.size";
 const PRODUCT_PAGE_SIZE = 25;
@@ -78,8 +83,11 @@ function formatModerationTime(value: string | null | undefined) {
   return `Moderiert: ${date.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
-export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>("reports");
+export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClose: () => void; initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab ?? "reports");
+  useEffect(() => {
+    if (open && initialTab) setTab(initialTab);
+  }, [open, initialTab]);
   const [reports, setReports] = useState<AdminReport[]>([]);
   const [reportState, setReportState] = useState<"open" | "closed">("open");
   const [queue, setQueue] = useState<AdminListing[]>([]);
@@ -103,6 +111,7 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
   const [queueQ, setQueueQ] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [dac7Rows, setDac7Rows] = useState<Dac7SellerRow[]>([]);
   const [dpq, setDpq] = useState("");
   const [loadedOnce, setLoadedOnce] = useState(false);
   const filteredQueue = queue.filter((listing) => {
@@ -300,6 +309,21 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
     if (open) void load();
   }, [open, load]);
 
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    fetchDac7Report()
+      .then((rows) => {
+        if (active) setDac7Rows(rows);
+      })
+      .catch(() => {
+        if (active) setDac7Rows([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
   function startDrag(clientX: number, clientY: number) {
     drag.current = { dx: clientX - pos.x, dy: clientY - pos.y };
   }
@@ -441,7 +465,11 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ["contact", "Kontakt", <MessageSquare key="m" className="h-4 w-4" />],
           ["post", "Post", <Mail key="p" className="h-4 w-4" />],
           ["disputes", "Bestellfälle", <ShoppingBag key="o" className="h-4 w-4" />],
-        ] as [Tab, string, React.ReactNode][]).map(([key, label, icon]) => (
+          ["tax", "Steuern", <Percent key="s" className="h-4 w-4" />],
+          ["dac7", `Finanzamt (DAC7) (${dac7Rows.length})`, <Landmark key="f" className="h-4 w-4" />],
+        ] as [Tab, string, React.ReactNode][])
+          .filter(([key]) => key !== "dac7" || dac7Rows.length > 0)
+          .map(([key, label, icon]) => (
           <button
             key={key}
             type="button"
@@ -474,6 +502,10 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
               <div key={i} className="h-16 animate-pulse rounded-2xl bg-brand-soft/50" />
             ))}
           </div>
+        ) : tab === "dac7" ? (
+          <Dac7Tab rows={dac7Rows} />
+        ) : tab === "tax" ? (
+          <TaxSettingsTab />
         ) : tab === "contact" ? (
           <>
             <div className="mb-3 flex flex-wrap gap-2">
@@ -508,16 +540,26 @@ export function AdminPanel({ open, onClose }: { open: boolean; onClose: () => vo
           ) : (
             <ul className="space-y-2">
               {visibleContactMessages.map((message) => (
-                <li key={message.id} className="rounded-2xl border border-border p-3">
-                  <div className="flex items-start gap-2">
+                <li key={message.id} className={`rounded-2xl border p-3 ${message.priority === "high" && !message.handled ? "border-red-300 bg-red-50/50" : "border-border"}`}>
+                  <div className="flex flex-wrap items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-brand-ink">{message.name}</p>
                       <a href={`mailto:${message.email}`} className="break-all text-xs text-brand hover:underline">{message.email}</a>
                     </div>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700"}`}>
-                      {message.handled ? "Erledigt" : "Offen"}
+                    <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                      {message.priority === "high" && (
+                        <span className="rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white">Wichtig</span>
+                      )}
+                      <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700"}`}>
+                        {message.handled ? "Erledigt" : "Offen"}
+                      </span>
                     </span>
                   </div>
+                  {message.topic && (
+                    <p className="mt-2 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                      Anliegen: {message.topic === "anfrage" ? "Tarif / Extras" : message.topic === "bug" ? "Bug" : message.topic === "kooperation" ? "Kooperation" : "Allgemeine Frage"}
+                    </p>
+                  )}
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-5 text-foreground">{message.message}</p>
                   {message.sender_id ? (
                     contactReplyConversations[message.id] ? (

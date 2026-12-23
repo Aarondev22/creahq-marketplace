@@ -35,6 +35,7 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [shareOpen, setShareOpen] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const handle = data.profile.handle ?? "";
   const { profile, listings, rating } = data;
   const initial = (profile.display_name ?? profile.handle ?? "?").slice(0, 1).toUpperCase();
@@ -50,10 +51,21 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
   const badges = parseBadges(profile.shop_badges, isPro);
 
   useEffect(() => {
+    setCategoryFilter("all");
+  }, [profile.id, handle]);
+
+  useEffect(() => {
     void recordCreatorAnalytics("shop_view", profile.id).catch((error: unknown) => {
       console.warn("Shop-Aufruf konnte nicht erfasst werden.", error);
     });
   }, [profile.id]);
+
+  const listingCategories = [...new Set(rest.map((l) => l.category).filter((c): c is string => Boolean(c)))];
+  const filteredRest = categoryFilter === "all" ? rest : rest.filter((l) => l.category === categoryFilter);
+  const categoryTabCls = (active: boolean) =>
+    `inline-flex min-h-9 items-center rounded-full border px-3.5 text-xs font-bold transition-colors ${
+      active ? "border-brand bg-brand text-primary-foreground" : "border-border bg-card text-brand-ink hover:border-brand"
+    }`;
 
   const listingsBlock = (
     <section key="listings" data-shop-protected="listings">
@@ -72,13 +84,39 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
           </Link>
         </div>
       ) : (
-        <div className={`mt-5 grid gap-5 ${phonePreview ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-4"}`}>
-          {rest.map((l, i) => (
-            <FxCard key={l.id} theme={theme} index={i}>
-              <ListingGridCard listing={l} />
-            </FxCard>
-          ))}
-        </div>
+        <>
+        {listingCategories.length > 1 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setCategoryFilter("all")} aria-pressed={categoryFilter === "all"} className={categoryTabCls(categoryFilter === "all")}>
+              Alle ({rest.length})
+            </button>
+            {listingCategories.map((category) => (
+              <button
+                key={category}
+                type="button"
+                onClick={() => setCategoryFilter(category)}
+                aria-pressed={categoryFilter === category}
+                className={categoryTabCls(categoryFilter === category)}
+              >
+                {category} ({rest.filter((l) => l.category === category).length})
+              </button>
+            ))}
+          </div>
+        )}
+        {filteredRest.length === 0 ? (
+          <p className="mt-5 rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+            Keine Produkte in dieser Kategorie.
+          </p>
+        ) : (
+          <div className={`mt-5 grid gap-5 ${phonePreview ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-4"}`}>
+            {filteredRest.map((l, i) => (
+              <FxCard key={l.id} theme={theme} index={i}>
+                <ListingGridCard listing={l} />
+              </FxCard>
+            ))}
+          </div>
+        )}
+        </>
       )}
     </section>
   );

@@ -143,6 +143,7 @@ export async function POST(request: Request) {
       _amount_total: session.amount_total ?? -1,
       _currency: session.currency ?? "",
       _shipping_address: shippingAddress,
+      _buyer_country: session.customer_details?.address?.country ?? null,
     });
     if (error) throw error;
     if (!finalized) {

@@ -1,5 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Crown, Sparkles, Store } from "lucide-react";
+import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
+import { taxNotice } from "@/lib/tax-rules";
 
 export const Route = createFileRoute("/pro")({
   head: () => ({
@@ -25,7 +28,7 @@ const plans = [
       "15 % + 0,40 € Provision pro Verkauf",
       "Bis zu 20 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 40",
       "Bis zu 5 neue Produkte pro Kalendertag",
-      "Dateien bis 250 MB insgesamt pro Produkt (alle Dateien zusammen)",
+      "Dateien bis 75 MB insgesamt pro Produkt (alle Dateien zusammen)",
       "Fünf Verkaufsstufen bis zur Mindestprovision von 10 %",
       "Bis zu 8 Produktbilder",
       "Schaufenster mit Profilbild, Banner, Bio und Produkten",
@@ -43,7 +46,7 @@ const plans = [
       "10 % + 0,30 € Provision pro Verkauf",
       "Bis zu 50 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 70",
       "Bis zu 10 neue Produkte pro Kalendertag",
-      "Dateien bis 1,5 GB insgesamt pro Produkt (alle Dateien zusammen)",
+      "Dateien bis 1 GB insgesamt pro Produkt (alle Dateien zusammen)",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
       "Bis zu 15 Produktbilder",
       "HTML/CSS-Code-Editor und Live-Vorschau",
@@ -58,6 +61,11 @@ const plans = [
 ];
 
 function ProPage() {
+  const { data: taxMode = "kleinunternehmer" } = useQuery({
+    queryKey: ["platform-tax-mode"],
+    queryFn: () => fetchPlatformTaxMode(),
+    staleTime: 5 * 60 * 1000,
+  });
   return (
     <main className="page-shell py-12 sm:py-16">
       <header className="mx-auto max-w-2xl text-center">
@@ -86,6 +94,7 @@ function ProPage() {
                 {plan.price}
                 {plan.period && <span className="ml-2 text-sm font-medium text-muted-foreground">{plan.period}</span>}
               </p>
+              <p className="mt-1 text-xs text-muted-foreground">{taxNotice(taxMode)}</p>
               <ul className="mt-6 space-y-3">
                 {plan.features.map((feature) => (
                   <li key={feature} className="flex gap-2 text-sm text-brand-ink">
@@ -107,6 +116,23 @@ function ProPage() {
         })}
       </section>
 
+      <section className="mt-8 rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-amber-100/40 p-6 sm:p-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-black text-brand-ink sm:text-2xl">Mehr Speicher oder individuelle Extras?</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              Größere Dateien, mehrere Shops oder eine eigene Lösung: Schreib uns über das Kontaktformular. Tarif-Anfragen werden als wichtig markiert.
+            </p>
+          </div>
+          <Link
+            to="/kontakt"
+            search={{ topic: "anfrage" }}
+            className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground transition hover:bg-brand/90"
+          >
+            Anfrage schreiben
+          </Link>
+        </div>
+      </section>
     </main>
   );
 }

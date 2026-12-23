@@ -1,5 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/PageShell";
+import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
+import { taxNotice } from "@/lib/tax-rules";
 
 export const Route = createFileRoute("/agb")({
   head: () => ({
@@ -12,7 +15,16 @@ export const Route = createFileRoute("/agb")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: () => (
+  component: AgbPage,
+});
+
+function AgbPage() {
+  const { data: taxMode = "kleinunternehmer" } = useQuery({
+    queryKey: ["platform-tax-mode"],
+    queryFn: () => fetchPlatformTaxMode(),
+    staleTime: 5 * 60 * 1000,
+  });
+  return (
     <PageShell title="Allgemeine Geschäftsbedingungen" lead="Stand: Dezember 2026.">
       <h2>§ 1 Geltungsbereich & Rolle von CreaHQ</h2>
       <p>CreaHQ betreibt einen Online-Marktplatz für digitale Produkte und stellt Funktionen zur Präsentation, Kommunikation und Abwicklung von Käufen bereit. Soweit ein Kauf zustande kommt, wird der Vertrag über das jeweilige Produkt grundsätzlich zwischen Käufer und Verkäufer geschlossen. CreaHQ ist nicht Hersteller des angebotenen Produkts.</p>
@@ -22,6 +34,7 @@ export const Route = createFileRoute("/agb")({
       <p>Sofern der Checkout verfügbar ist, wird die Zahlung über den eingebundenen Zahlungsdienstleister abgewickelt. Das Verkäufer-Dashboard zeigt den berechneten Auszahlungsstatus und eine vorgesehene Haltefrist von zehn Tagen. Diese Statusanzeige ist keine Bestätigung einer tatsächlichen Bankauszahlung. Die tatsächliche Auszahlung ist derzeit wegen Wartungsarbeiten nicht verfügbar. Offene Vorgänge können den angezeigten Status beeinflussen.</p>
       <h2>§ 4 Gebühren</h2>
       <p>Die jeweils angezeigten Verkaufsgebühren ergeben sich aus dem gewählten Tarif und der aktuellen Verkaufsstufe; Details stehen auf der <a href="/gebuehren">Gebührenseite</a>. Pro kostet, sofern der Abschluss verfügbar ist, 4,99 € pro Monat und ist monatlich kündbar. Der direkte Abschluss des Pro-Abos ist derzeit wegen Wartungsarbeiten nicht verfügbar.</p>
+      <p>Alle angezeigten Preise sind Brutto-Endpreise. Aktueller Steuerstatus der Plattform: {taxNotice(taxMode)}{taxMode === "regular" ? " Die gesetzliche Umsatzsteuer ist im Bruttopreis enthalten und wird herausgerechnet." : ""}</p>
       <h2>§ 5 Digitale Produkte & Widerruf</h2>
       <p>Für digitale Inhalte können besondere gesetzliche Regeln zum Widerruf gelten. Im Checkout wird eine ausdrückliche Zustimmung zum Beginn der Bereitstellung vor Ablauf der Widerrufsfrist sowie die Bestätigung über mögliche Folgen abgefragt. Einzelheiten und gesetzliche Ausnahmen findest du in den <a href="/widerruf">Widerrufsinformationen</a>.</p>
       <h2>§ 6 Meldungen und Streitfälle</h2>
@@ -35,5 +48,5 @@ export const Route = createFileRoute("/agb")({
       <h2>§ 10 Schlussbestimmungen</h2>
       <p>Es gilt deutsches Recht. Zwingende Verbraucherschutzvorschriften des Wohnsitzstaates bleiben unberührt.</p>
     </PageShell>
-  ),
-});
+  );
+}

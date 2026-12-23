@@ -6,17 +6,24 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { sendMessage, startSupportConversation } from "@/lib/chat.functions";
 import { submitContactMessage } from "@/lib/contact.functions";
+import { CONTACT_TOPICS, normalizeContactTopic, type ContactTopic } from "@/lib/contact-rules";
 import { runContactAiReply } from "@/lib/ai.functions";
 
 const SUPPORT_EMAIL = "supportcreahq@gmail.com";
 
 export const Route = createFileRoute("/kontakt")({
+  validateSearch: (search: Record<string, unknown>): { topic?: string } => {
+    const topic = typeof search.topic === "string" ? search.topic : undefined;
+    return topic ? { topic } : {};
+  },
   head: () => ({ meta: [{ title: "Kontakt — CreaHQ" }, { name: "description", content: "Schreib uns." }] }),
   component: ContactPage,
 });
 
 function ContactPage() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
+  const [topic, setTopic] = useState<ContactTopic>(() => normalizeContactTopic(search.topic));
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState("");
@@ -86,6 +93,7 @@ function ContactPage() {
       name: accountName,
       email: authEmail,
       message: message.trim(),
+      topic,
     };
     if (!payload.name || !payload.email || !payload.message) {
       toast.error(loggedIn ? "Bitte eine Nachricht schreiben." : "Bitte Name, E-Mail und Nachricht ausfüllen.");
@@ -213,6 +221,27 @@ function ContactPage() {
               <Field label="E-Mail" name="email" type="email" required value={email} onChange={setEmail} />
             </>
           )}
+          <div>
+            <label htmlFor="topic" className="mb-1 block text-sm font-semibold text-brand-ink">Anliegen</label>
+            <select
+              id="topic"
+              name="topic"
+              value={topic}
+              onChange={(event) => setTopic(normalizeContactTopic(event.target.value))}
+              className="w-full rounded-2xl border border-border bg-card px-4 py-3 text-sm focus:border-brand focus:outline-none"
+            >
+              {CONTACT_TOPICS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+            {topic === "anfrage" && (
+              <p className="mt-2 rounded-2xl bg-brand-soft/60 px-3 py-2 text-xs text-brand-ink">
+                Tarif- und Extra-Anfragen werden bei uns als wichtig markiert und schneller bearbeitet.
+              </p>
+            )}
+          </div>
           <div>
             <label htmlFor="message" className="mb-1 block text-sm font-semibold text-brand-ink">Nachricht</label>
             <textarea

@@ -11,7 +11,8 @@ import type { ListingCard } from "@/lib/listings.functions";
 import { ShareDialog } from "@/components/ShareDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, resendConfirmationEmail, updateListing } from "@/lib/seller.functions";
+import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, resendConfirmationEmail, saveSellerTaxStatus, updateListing } from "@/lib/seller.functions";
+import { SELLER_TAX_STATUS_LABEL, parseStockInput, type SellerTaxStatus } from "@/lib/tax-rules";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
 import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
 import {
@@ -61,6 +62,7 @@ type WizardData = {
   licenseCommercialText: string;
   orderBumpListingId: string;
   generatesLicenseKey: boolean;
+  compatibility: string;
   kind: Kind;
   shippingMode: "included" | "extra" | "digital";
   shippingPrice: string;
@@ -98,7 +100,7 @@ function NewListingPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [data, setData] = useState<WizardData>({
     title: "", description: "", category: "", price: "9.00", billingInterval: "one_time", kind: "digital",
-    hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false,
+    hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false, compatibility: "",
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
@@ -117,6 +119,7 @@ function NewListingPage() {
   const [bumpOptions, setBumpOptions] = useState<{ id: string; title: string; price_cents: number }[]>([]);
   const [bumpOptionsLoading, setBumpOptionsLoading] = useState(true);
   const [sellerStatus, setSellerStatus] = useState<Awaited<ReturnType<typeof fetchSellerStatus>> | null>(null);
+  const [taxStatusChoice, setTaxStatusChoice] = useState<SellerTaxStatus | null>(null);
   const [shopImprint, setShopImprint] = useState("");
   const [savingImprint, setSavingImprint] = useState(false);
   const [imprintSaved, setImprintSaved] = useState(false);
@@ -134,6 +137,7 @@ function NewListingPage() {
     fetchSellerStatus()
       .then((status) => {
         setSellerStatus(status);
+        setTaxStatusChoice(status.taxStatus ?? null);
         setShopImprint(status.shopImprint);
         setImprintSaved(!!status.shopImprint.trim());
       })
@@ -189,6 +193,7 @@ function NewListingPage() {
           licenseCommercialText: listing.license_commercial_text ?? "",
           orderBumpListingId: listing.order_bump_listing_id ?? "",
           generatesLicenseKey: listing.generates_license_key,
+          compatibility: listing.compatibility ?? "",
           kind: listing.kind,
           shippingMode: listing.shipping_mode,
           shippingPrice: (listing.shipping_price_cents / 100).toFixed(2),
@@ -293,6 +298,13 @@ function NewListingPage() {
     return e;
   }
 
+  function validateStock() {
+    const e: Record<string, string> = {};
+    const parsed = parseStockInput(data.stock);
+    if (!parsed.ok) e.stock = parsed.error;
+    return e;
+  }
+
   function validateStep(id: WizardStepId) {
     const e = id === "basics"
       ? validateBasics()
@@ -301,7 +313,7 @@ function NewListingPage() {
         : id === "commercialSurcharge"
           ? validateCommercialSurcharge()
           : id === "files"
-            ? validateFiles()
+            ? { ...validateFiles(), ...validateStock() }
             : {};
     setErrors(e);
     return e;
@@ -313,6 +325,7 @@ function NewListingPage() {
       ...validatePrice(),
       ...validateCommercialSurcharge(),
       ...validateFiles(),
+      ...validateStock(),
     };
     setErrors(e);
     return e;
@@ -369,7 +382,7 @@ function NewListingPage() {
             ? (data.hasCommercialLicense ? "commercialSurcharge" : "commercial")
             : validationErrors.title
               ? "basics"
-              : validationErrors.file
+              : validationErrors.file || validationErrors.stock
                 ? "files"
                 : editId ? "basics" : "kind";
         if (steps.some((item) => item.id === target)) setStep(target);
@@ -399,8 +412,28 @@ function NewListingPage() {
       toast.error("Bitte bestätige zuerst deine E-Mail-Adresse.");
       return;
     }
+    if (
+      !editId &&
+      sellerStatus &&
+      sellerStatus.taxStatusColumnAvailable &&
+      !sellerStatus.taxStatus &&
+      !taxStatusChoice
+    ) {
+      toast.error("Bitte wähle deinen Steuerstatus (Kleinunternehmer oder gewerblicher Verkäufer).");
+      setStep("images");
+      return;
+    }
     setSaving(true);
     try {
+      if (
+        sellerStatus &&
+        sellerStatus.taxStatusColumnAvailable &&
+        taxStatusChoice &&
+        taxStatusChoice !== sellerStatus.taxStatus
+      ) {
+        await saveSellerTaxStatus({ data: { status: taxStatusChoice } });
+        setSellerStatus((status) => (status ? { ...status, taxStatus: taxStatusChoice } : status));
+      }
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Nicht eingeloggt");
 
@@ -417,7 +450,8 @@ function NewListingPage() {
 
       const price_cents = Math.round(parseFloat(data.price.replace(",", ".")) * 100);
       const shipping_price_cents = Math.round(parseFloat(data.shippingPrice.replace(",", ".") || "0") * 100);
-      const stock = data.stock.trim() ? Math.max(0, parseInt(data.stock, 10)) : null;
+      const parsedStock = parseStockInput(data.stock);
+      const stock = parsedStock.ok ? parsedStock.stock : null;
       const commercial_price_cents = data.hasCommercialLicense
         ? Math.round(parseFloat(data.commercialSurcharge.replace(",", ".")) * 100)
         : 0;
@@ -436,6 +470,7 @@ function NewListingPage() {
           licenseCommercialText: data.licenseCommercialText,
           orderBumpListingId: data.orderBumpListingId || null,
           generatesLicenseKey: data.generatesLicenseKey,
+          compatibility: data.compatibility,
           shippingMode: data.kind === "digital" ? "digital" : data.shippingMode,
           shippingPriceCents: shipping_price_cents,
           location: data.location,
@@ -607,6 +642,15 @@ function NewListingPage() {
                     </button>
                   )}
                 </div>
+              </Field>
+              <Field label="Kompatibel mit (optional)" hint="Zum Beispiel Blender 4.x+, Photoshop, Figma oder Notion.">
+                <input
+                  value={data.compatibility}
+                  onChange={(e) => update("compatibility", e.target.value)}
+                  maxLength={200}
+                  placeholder="z. B. Blender 4.x+, Photoshop, Figma, Notion"
+                  className={inputCls(false)}
+                />
               </Field>
             </div>
           )}
@@ -861,6 +905,27 @@ function NewListingPage() {
                       {totalDownloadError ? ` – Limit überschritten. ${totalDownloadError}` : " (alle Dateien zusammen)"}
                     </p>
                   </Field>
+                  <Field
+                    label="Verfügbarkeit / Stückzahl"
+                    hint="Unbegrenzt für normale Downloads oder begrenzte Stückzahl (z. B. 1 für ein Einzelstück, 5, 10)."
+                    error={errors.stock}
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <ChoiceChip active={!data.stock} onClick={() => update("stock", "")} label="Unbegrenzt" />
+                      <ChoiceChip active={!!data.stock} onClick={() => update("stock", data.stock || "1")} label="Begrenzte Stückzahl" />
+                    </div>
+                    {!!data.stock && (
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={data.stock}
+                        onChange={(e) => update("stock", e.target.value)}
+                        placeholder="z. B. 1 für Einzelstück, 5, 10"
+                        className={`mt-3 ${inputCls(!!errors.stock)}`}
+                      />
+                    )}
+                  </Field>
                   <Field label="Order-Bump (optional) – Empfohlenes Zusatzprodukt an der Kasse" hint="Erscheint im Warenkorb als „Häufig dazu gekauft“ – nur für deine eigenen aktiven Produkte.">
                     <select
                       value={data.orderBumpListingId}
@@ -1053,6 +1118,31 @@ function NewListingPage() {
                   >
                     {resending ? "Sende \u2026" : "Bestätigungsmail erneut senden"}
                   </button>
+                </div>
+              )}
+
+              {sellerStatus && sellerStatus.taxStatusColumnAvailable && (!editId || !sellerStatus.taxStatus) && (
+                <div className="rounded-3xl border border-border bg-surface p-5">
+                  <p className="font-display text-lg font-black text-brand-ink">Steuerstatus</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Wähle einmalig, wie du steuerlich auftrittst. Du bist selbst für deine Steuern verantwortlich. Preise bleiben für Käufer brutto.
+                  </p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {(["kleinunternehmer", "business"] as SellerTaxStatus[]).map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        aria-pressed={taxStatusChoice === status}
+                        onClick={() => setTaxStatusChoice(status)}
+                        className={`rounded-2xl border-2 p-4 text-left text-sm font-bold transition-colors ${taxStatusChoice === status ? "border-brand bg-brand-soft/60 text-brand-ink" : "border-border bg-card text-brand-ink hover:border-brand/50"}`}
+                      >
+                        {SELLER_TAX_STATUS_LABEL[status]}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Gespeichert: {sellerStatus.taxStatus ? SELLER_TAX_STATUS_LABEL[sellerStatus.taxStatus] : "noch nicht gewählt"}
+                  </p>
                 </div>
               )}
 

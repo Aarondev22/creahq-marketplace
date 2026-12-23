@@ -10,6 +10,8 @@ import {
   Star,
   Package,
   TriangleAlert,
+  ShieldCheck,
+  CheckCircle2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,6 +34,7 @@ import {
   type LicenseType,
 } from "@/lib/license-pricing";
 import { formatFileSize } from "@/lib/format";
+import { stockStatus } from "@/lib/tax-rules";
 import { ListingGallery } from "@/components/listing/Gallery";
 import { ListingReviews } from "@/components/listing/ListingReviews";
 import { SellerBox } from "@/components/listing/SellerBox";
@@ -134,6 +137,8 @@ function ListingView({
     ? buyerProtectionFeeCents(subscriptionPriceCents)
     : 0;
   const isFreeOffer = l.billing_interval !== "monthly" && selectedPriceCents === 0 && l.kind === "digital";
+  const stock = stockStatus(l.stock);
+  const soldOut = !stock.canBuy;
   const clarity = paymentClarity(l.price_model, l.billing_interval);
 
   useEffect(() => {
@@ -183,6 +188,10 @@ function ListingView({
   }, [l.id]);
 
   function handleAddToCart(priceCents = selectedPriceCents, selectedLicense: LicenseType = licenseType) {
+    if (soldOut) {
+      toast.error("Dieses Produkt ist ausverkauft.");
+      return;
+    }
     void recordCreatorAnalytics("cart_add", l.id).catch((error: unknown) => {
       console.warn("Warenkorb-Aktion konnte nicht erfasst werden.", error);
     });
@@ -201,6 +210,10 @@ function ListingView({
   }
 
   async function handleSubscribe() {
+    if (soldOut) {
+      toast.error("Dieses Produkt ist ausverkauft.");
+      return;
+    }
     if (buyerPriceError) {
       toast.error(buyerPriceError);
       return;
@@ -397,9 +410,11 @@ function ListingView({
           {!isDigital && l.processing_time && <Detail icon={<Package className="h-3.5 w-3.5" />} label="Bearbeitungszeit" value={l.processing_time} />}
           {l.location && <Detail icon={<Package className="h-3.5 w-3.5" />} label="Ort" value={l.location} />}
           {l.condition && <Detail icon={<Star className="h-3.5 w-3.5" />} label="Zustand" value={l.condition} />}
-          {typeof l.stock === "number" && (
-            <Detail icon={<Package className="h-3.5 w-3.5" />} label="Verfügbar" value={`${l.stock} Stück`} />
-          )}
+          <Detail
+            icon={<Package className="h-3.5 w-3.5" />}
+            label="Verfügbarkeit"
+            value={stock.label}
+          />
         </dl>
 
         <div className="mt-8 flex items-end gap-4">
@@ -461,16 +476,43 @@ function ListingView({
         )}
 
         <div className="mt-6 flex flex-wrap gap-2">
-          {l.kind === "digital" && fileInfo.length > 0 && (
-            <div className="w-full rounded-2xl border border-border bg-surface p-3 text-xs text-muted-foreground">
-              <div className="mb-1 font-bold uppercase tracking-widest text-brand">Dateiinformation</div>
-              <div className="flex flex-wrap gap-2">
+          {isDigital && fileInfo.length > 0 && (
+            <div className="w-full rounded-2xl border border-border bg-surface p-4 text-xs">
+              <div className="font-bold uppercase tracking-widest text-brand">Spezifikationen</div>
+              <dl className="mt-2.5 grid gap-2 sm:grid-cols-3">
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dateiformat</dt>
+                  <dd className="mt-0.5 font-semibold text-brand-ink">
+                    {[...new Set(fileInfo.map((file) => file.name.split(".").pop()?.toUpperCase() || "DATEI"))].join(", ")}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dateigröße</dt>
+                  <dd className="mt-0.5 font-semibold text-brand-ink">
+                    {[formatTotalSize(fileInfo), `${fileInfo.length} ${fileInfo.length === 1 ? "Datei" : "Dateien"}`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </dd>
+                </div>
+                {l.compatibility && (
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Kompatibel mit</dt>
+                    <dd className="mt-0.5 break-words font-semibold text-brand-ink">{l.compatibility}</dd>
+                  </div>
+                )}
+              </dl>
+              <div className="mt-4 font-bold uppercase tracking-widest text-brand">Das ist im Paket enthalten</div>
+              <ul className="mt-2 flex flex-col gap-1.5">
                 {fileInfo.map((file) => (
-                  <span key={file.name} className="rounded-full border border-border bg-card px-3 py-1.5 text-brand-ink">
-                    {fileExtension(file.name)}{formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
-                  </span>
+                  <li key={file.name} className="flex items-start gap-2 text-brand-ink">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+                    <span className="min-w-0 break-words">
+                      {fileExtension(file.name)}{formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
+                      <span className="block truncate text-[10px] text-muted-foreground">{file.name}</span>
+                    </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
           <button
@@ -485,11 +527,13 @@ function ListingView({
                 handleAddToCart(selectedPriceCents, licenseType);
               }
             }}
-            disabled={!l.is_public || subscriptionBusy || Boolean(buyerPriceError)}
+            disabled={!l.is_public || subscriptionBusy || Boolean(buyerPriceError) || soldOut}
              className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {!l.is_public
               ? "Vorschau – nicht käuflich"
+              : soldOut
+                ? "Ausverkauft"
               : subscriptionBusy
                 ? "Abo wird vorbereitet …"
                 : l.billing_interval === "monthly"
@@ -528,6 +572,23 @@ function ListingView({
             <Share2 className="h-5 w-5" />
           </button>
         </div>
+
+        {isDigital && (
+          <div className="mt-3 flex items-start gap-3 rounded-2xl border border-brand/30 bg-brand-soft/40 p-3.5">
+            <Download className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+            <div className="min-w-0 text-xs leading-relaxed">
+              <p className="font-bold text-brand-ink">Sofort nach Zahlung verfügbar</p>
+              <p className="text-muted-foreground">Kein Versand · Lebenslanger Zugriff über dein Konto</p>
+            </div>
+          </div>
+        )}
+        <div className="mt-2 flex items-start gap-3 rounded-2xl border border-border bg-card p-3.5">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+          <div className="min-w-0 text-xs leading-relaxed">
+            <p className="font-bold text-brand-ink">10 Tage CreaHQ-Käuferschutz &amp; sichere Stripe-Zahlung</p>
+            <p className="text-muted-foreground">Dein Geld bleibt geschützt, bis du zufrieden bist.</p>
+          </div>
+        </div>
       </div>
 
       <RelatedRails
@@ -562,6 +623,11 @@ function ListingView({
       />
     </div>
   );
+}
+
+function formatTotalSize(files: { size?: number }[]): string {
+  const total = files.reduce((sum, file) => sum + (file.size ?? 0), 0);
+  return total > 0 ? formatFileSize(total) : "";
 }
 
 function previewNotice(l: ListingDetail): string {
