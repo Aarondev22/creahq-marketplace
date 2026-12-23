@@ -1,7 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/PageShell";
 import { FEES, feeForSale, feeProgress, feeTiers } from "@/lib/fees";
+import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
+import { taxNotice } from "@/lib/tax-rules";
 import { Store, ArrowRight, TrendingDown, BadgePercent } from "lucide-react";
 
 export const Route = createFileRoute("/gebuehren")({
@@ -15,6 +18,11 @@ export const Route = createFileRoute("/gebuehren")({
 });
 
 function FeesPage() {
+  const { data: taxMode = "kleinunternehmer" } = useQuery({
+    queryKey: ["platform-tax-mode"],
+    queryFn: () => fetchPlatformTaxMode(),
+    staleTime: 5 * 60 * 1000,
+  });
   const [sales, setSales] = useState(0);
   const [isPro, setIsPro] = useState(false);
   const rate = feeForSale({ kind: "digital", salesThisMonth: sales, isPro, priceCents: 2000 }).feeRate;
@@ -46,6 +54,10 @@ function FeesPage() {
           </div>
         </div>
       </div>
+
+      <p className="not-prose mb-4 rounded-2xl border border-border bg-card px-4 py-3 text-xs font-semibold text-muted-foreground">
+        Alle Preise sind Brutto-Endpreise. {taxNotice(taxMode)}{taxMode === "regular" ? " Die MwSt. ist im Bruttopreis enthalten und wird herausgerechnet." : ""}
+      </p>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-3xl border border-brand/30 bg-brand-soft/50 p-6">

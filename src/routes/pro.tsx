@@ -1,5 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Crown, Sparkles, Store } from "lucide-react";
+import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
+import { taxNotice } from "@/lib/tax-rules";
 
 export const Route = createFileRoute("/pro")({
   head: () => ({
@@ -58,6 +61,11 @@ const plans = [
 ];
 
 function ProPage() {
+  const { data: taxMode = "kleinunternehmer" } = useQuery({
+    queryKey: ["platform-tax-mode"],
+    queryFn: () => fetchPlatformTaxMode(),
+    staleTime: 5 * 60 * 1000,
+  });
   return (
     <main className="page-shell py-12 sm:py-16">
       <header className="mx-auto max-w-2xl text-center">
@@ -86,6 +94,7 @@ function ProPage() {
                 {plan.price}
                 {plan.period && <span className="ml-2 text-sm font-medium text-muted-foreground">{plan.period}</span>}
               </p>
+              <p className="mt-1 text-xs text-muted-foreground">{taxNotice(taxMode)}</p>
               <ul className="mt-6 space-y-3">
                 {plan.features.map((feature) => (
                   <li key={feature} className="flex gap-2 text-sm text-brand-ink">

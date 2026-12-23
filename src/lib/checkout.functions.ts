@@ -6,6 +6,7 @@ import { applyDiscountToLines, calculateCheckoutTotals } from "@/lib/checkout-pr
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { buyerProtectionFeeCents, calculateTipSplit, validateTipCents } from "@/lib/fees";
 import { generateUniqueLicenseKey } from "@/lib/license-keys";
+import { stockPurchaseError } from "@/lib/tax-rules";
 import {
   licenseTypeLabel,
   normalizeLicenseType,
@@ -83,7 +84,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const { data: listings, error } = await supabase
       .from("listings")
       .select(
-        "id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key,order_bump_listing_id",
+        "id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key,order_bump_listing_id,stock",
       )
       .in(
         "id",
@@ -110,6 +111,13 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       return { error: "Mindestens ein Produkt ist nicht mehr verfügbar." };
     if (lines.some((line) => line.listing.kind !== "digital")) {
       return { error: "CreaHQ unterstützt derzeit nur digitale Produkte." };
+    }
+    for (const line of lines) {
+      const stockError = stockPurchaseError(
+        (line.listing as { stock?: number | null }).stock,
+        line.listing.title,
+      );
+      if (stockError) return { error: stockError };
     }
     for (const line of lines) {
       const tipError = validateTipCents(line.item.tip_cents ?? 0);

@@ -13,6 +13,50 @@ import {
   getTotalFileSizeError,
   sumFileSizes,
 } from "@/lib/listing-limits";
+import { normalizeSellerTaxStatus, type SellerTaxStatus } from "@/lib/tax-rules";
+
+const SELLER_TAX_STATUS_MESSAGE =
+  "Bitte wähle zuerst deinen Steuerstatus (Kleinunternehmer oder gewerblicher Verkäufer), bevor du dein erstes Produkt veröffentlichst.";
+
+/** Liest profiles.tax_status und toleriert eine noch fehlende Spalte. */
+async function fetchSellerTaxStatus(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<{ status: SellerTaxStatus | null; columnAvailable: boolean }> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("tax_status")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) {
+    if (error.code === "42703" || error.code === "PGRST204") {
+      return { status: null, columnAvailable: false };
+    }
+    throw new Error("Dein Steuerstatus konnte nicht geladen werden.");
+  }
+  return {
+    status: normalizeSellerTaxStatus((data as { tax_status?: unknown } | null)?.tax_status),
+    columnAvailable: true,
+  };
+}
+
+export const saveSellerTaxStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { status: unknown }) => ({ status: normalizeSellerTaxStatus(d?.status) }))
+  .handler(async ({ data, context }): Promise<{ status: SellerTaxStatus }> => {
+    if (!data.status) throw new Error("Bitte wähle deinen Steuerstatus aus.");
+    const { error } = await context.supabase
+      .from("profiles")
+      .update({ tax_status: data.status })
+      .eq("id", context.userId);
+    if (error) {
+      if (error.code === "42703" || error.code === "PGRST204") {
+        throw new Error("Die Datenbankspalte für den Steuerstatus fehlt. Bitte führe die neueste Migration aus.");
+      }
+      throw new Error("Dein Steuerstatus konnte nicht gespeichert werden.");
+    }
+    return { status: data.status };
+  });
 
 async function fetchListingQuota(userId: string, isPro: boolean) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -388,6 +432,10 @@ export const createListing = createServerFn({ method: "POST" })
     const { profile: plan } = await fetchSellerProfile(supabase, userId);
     if (!plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
     await ensureShopImprint(supabase, userId, data.shopImprint);
+    const taxStatus = await fetchSellerTaxStatus(supabase, userId);
+    if (taxStatus.columnAvailable && taxStatus.status === null) {
+      throw new Error(SELLER_TAX_STATUS_MESSAGE);
+    }
     const isPro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
     validateDigitalFile(data, isPro);
 
@@ -559,6 +607,7 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
     ]);
     const { count } = todayResult;
     const { profile } = sellerProfileResult;
+    const taxStatus = await fetchSellerTaxStatus(context.supabase, context.userId);
     const { data: soldItems, error: salesError } = salesResult;
     if (salesError) throw new Error("Deine Verkäufe für die Gebührenvorschau konnten nicht geladen werden.");
     const orderIds = [...new Set((soldItems ?? []).map((item) => item.order_id))];
@@ -587,6 +636,8 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
       activeListings: quota.activeListings,
       completedSales: quota.completedSales,
       listingLimit: quota.listingLimit,
+      taxStatus: taxStatus.status,
+      taxStatusColumnAvailable: taxStatus.columnAvailable,
     };
   });
 

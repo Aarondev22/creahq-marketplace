@@ -34,6 +34,7 @@ import {
   type LicenseType,
 } from "@/lib/license-pricing";
 import { formatFileSize } from "@/lib/format";
+import { stockStatus } from "@/lib/tax-rules";
 import { ListingGallery } from "@/components/listing/Gallery";
 import { ListingReviews } from "@/components/listing/ListingReviews";
 import { SellerBox } from "@/components/listing/SellerBox";
@@ -136,6 +137,8 @@ function ListingView({
     ? buyerProtectionFeeCents(subscriptionPriceCents)
     : 0;
   const isFreeOffer = l.billing_interval !== "monthly" && selectedPriceCents === 0 && l.kind === "digital";
+  const stock = stockStatus(l.stock);
+  const soldOut = !stock.canBuy;
   const clarity = paymentClarity(l.price_model, l.billing_interval);
 
   useEffect(() => {
@@ -185,6 +188,10 @@ function ListingView({
   }, [l.id]);
 
   function handleAddToCart(priceCents = selectedPriceCents, selectedLicense: LicenseType = licenseType) {
+    if (soldOut) {
+      toast.error("Dieses Produkt ist ausverkauft.");
+      return;
+    }
     void recordCreatorAnalytics("cart_add", l.id).catch((error: unknown) => {
       console.warn("Warenkorb-Aktion konnte nicht erfasst werden.", error);
     });
@@ -203,6 +210,10 @@ function ListingView({
   }
 
   async function handleSubscribe() {
+    if (soldOut) {
+      toast.error("Dieses Produkt ist ausverkauft.");
+      return;
+    }
     if (buyerPriceError) {
       toast.error(buyerPriceError);
       return;
@@ -399,9 +410,11 @@ function ListingView({
           {!isDigital && l.processing_time && <Detail icon={<Package className="h-3.5 w-3.5" />} label="Bearbeitungszeit" value={l.processing_time} />}
           {l.location && <Detail icon={<Package className="h-3.5 w-3.5" />} label="Ort" value={l.location} />}
           {l.condition && <Detail icon={<Star className="h-3.5 w-3.5" />} label="Zustand" value={l.condition} />}
-          {typeof l.stock === "number" && (
-            <Detail icon={<Package className="h-3.5 w-3.5" />} label="Verfügbar" value={`${l.stock} Stück`} />
-          )}
+          <Detail
+            icon={<Package className="h-3.5 w-3.5" />}
+            label="Verfügbarkeit"
+            value={stock.label}
+          />
         </dl>
 
         <div className="mt-8 flex items-end gap-4">
@@ -514,11 +527,13 @@ function ListingView({
                 handleAddToCart(selectedPriceCents, licenseType);
               }
             }}
-            disabled={!l.is_public || subscriptionBusy || Boolean(buyerPriceError)}
+            disabled={!l.is_public || subscriptionBusy || Boolean(buyerPriceError) || soldOut}
              className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {!l.is_public
               ? "Vorschau – nicht käuflich"
+              : soldOut
+                ? "Ausverkauft"
               : subscriptionBusy
                 ? "Abo wird vorbereitet …"
                 : l.billing_interval === "monthly"

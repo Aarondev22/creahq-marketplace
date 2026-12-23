@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Trash2, Minus, Plus, ShoppingBag, Lock, Loader2, Heart, ChevronDown, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
@@ -9,6 +10,8 @@ import { fetchCartOrderBumps, fetchCartRecommendations, fetchShippingEstimate, t
 import { DOWNLOAD_CONSENT_TEXT } from "@/lib/checkout-rules";
 import { buyerProtectionFeeCents, parseTipInputCents, validateTipCents } from "@/lib/fees";
 import { licenseTypeLabel } from "@/lib/license-pricing";
+import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
+import { taxNotice } from "@/lib/tax-rules";
 
 const QUICK_TIPS = [0, 200, 500, 1000] as const;
 
@@ -41,6 +44,11 @@ export const Route = createFileRoute("/warenkorb")({
 function CartPage() {
   const { items, addItem, removeItem, setQty, setItemTip, totalCents } = useCart();
   const { user, loading: authLoading } = useAuth();
+  const { data: taxMode = "kleinunternehmer" } = useQuery({
+    queryKey: ["platform-tax-mode"],
+    queryFn: () => fetchPlatformTaxMode(),
+    staleTime: 5 * 60 * 1000,
+  });
   const [bumps, setBumps] = useState<CartOrderBump[]>([]);
   const [recommendations, setRecommendations] = useState<(ListingCard & { seller_handle?: string | null })[]>([]);
   const cartIdsKey = items.map((item) => item.id).join(",");
@@ -520,6 +528,7 @@ function CartPage() {
                 {formatEuro(totalCents + protectionFeeCents + totalTipCents + (shippingCents ?? 0))}
               </strong>
             </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">{taxNotice(taxMode)}</p>
 
             <details className="mt-4 rounded-2xl border border-border px-3.5 py-3">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-brand-ink [&::-webkit-details-marker]:hidden">

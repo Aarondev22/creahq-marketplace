@@ -23,6 +23,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Landmark,
+  Percent,
 } from "lucide-react";
 import {
   listReports,
@@ -65,8 +67,11 @@ import { ShowcaseTab } from "@/components/admin/ShowcaseTab";
 import { AiAutopilotSettings } from "@/components/admin/AiAutopilotSettings";
 import { BroadcastTab } from "@/components/admin/BroadcastTab";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { TaxSettingsTab } from "@/components/admin/TaxSettingsTab";
+import { Dac7Tab } from "@/components/admin/Dac7Tab";
+import { fetchDac7Report, type Dac7SellerRow } from "@/lib/admin-dashboard.functions";
 
-type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post";
+type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post" | "tax" | "dac7";
 const POS_KEY = "creahq.adminPanel.pos";
 const SIZE_KEY = "creahq.adminPanel.size";
 const PRODUCT_PAGE_SIZE = 25;
@@ -106,6 +111,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
   const [queueQ, setQueueQ] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [dac7Rows, setDac7Rows] = useState<Dac7SellerRow[]>([]);
   const [dpq, setDpq] = useState("");
   const [loadedOnce, setLoadedOnce] = useState(false);
   const filteredQueue = queue.filter((listing) => {
@@ -303,6 +309,21 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
     if (open) void load();
   }, [open, load]);
 
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    fetchDac7Report()
+      .then((rows) => {
+        if (active) setDac7Rows(rows);
+      })
+      .catch(() => {
+        if (active) setDac7Rows([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
   function startDrag(clientX: number, clientY: number) {
     drag.current = { dx: clientX - pos.x, dy: clientY - pos.y };
   }
@@ -444,7 +465,11 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
           ["contact", "Kontakt", <MessageSquare key="m" className="h-4 w-4" />],
           ["post", "Post", <Mail key="p" className="h-4 w-4" />],
           ["disputes", "Bestellfälle", <ShoppingBag key="o" className="h-4 w-4" />],
-        ] as [Tab, string, React.ReactNode][]).map(([key, label, icon]) => (
+          ["tax", "Steuern", <Percent key="s" className="h-4 w-4" />],
+          ["dac7", `Finanzamt (DAC7) (${dac7Rows.length})`, <Landmark key="f" className="h-4 w-4" />],
+        ] as [Tab, string, React.ReactNode][])
+          .filter(([key]) => key !== "dac7" || dac7Rows.length > 0)
+          .map(([key, label, icon]) => (
           <button
             key={key}
             type="button"
@@ -477,6 +502,10 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
               <div key={i} className="h-16 animate-pulse rounded-2xl bg-brand-soft/50" />
             ))}
           </div>
+        ) : tab === "dac7" ? (
+          <Dac7Tab rows={dac7Rows} />
+        ) : tab === "tax" ? (
+          <TaxSettingsTab />
         ) : tab === "contact" ? (
           <>
             <div className="mb-3 flex flex-wrap gap-2">
