@@ -30,6 +30,9 @@ export type OperatorDashboardData = {
   activeProCount: number;
   proSubscriptionCents: number;
   yearRevenueCents: number;
+  monthRevenueCents: number;
+  monthOrderCount: number;
+  yearOrderCount: number;
   platformTaxMode: PlatformTaxMode;
   orders: OperatorOrderRow[];
 };
@@ -126,7 +129,12 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       itemsByOrder.set(item.order_id, list);
     }
 
-    const currentYear = new Date().getFullYear();
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonthStart = new Date(currentYear, now.getMonth(), 1).getTime();
+    let monthOrderFeesCents = 0;
+    let monthOrderCount = 0;
+    let yearOrderCount = 0;
     let commissionCents = 0;
     let tipFeeCents = 0;
     let protectionCents = 0;
@@ -158,9 +166,15 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       protectionCents += orderProtection;
       gmvCents += productsCents + tipsCents;
 
-      const createdYear = new Date(order.paid_at ?? order.created_at).getFullYear();
+      const paidDate = new Date(order.paid_at ?? order.created_at);
+      const createdYear = paidDate.getFullYear();
       if (createdYear === currentYear) {
         yearRevenueCents += orderCommission + orderTipFees + orderProtection;
+        yearOrderCount += 1;
+      }
+      if (paidDate.getTime() >= currentMonthStart) {
+        monthOrderFeesCents += orderCommission + orderTipFees + orderProtection;
+        monthOrderCount += 1;
       }
 
       const escrow = escrowState(order.created_at, false).state;
@@ -191,6 +205,9 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       activeProCount,
       proSubscriptionCents,
       yearRevenueCents,
+      monthRevenueCents: proSubscriptionCents + monthOrderFeesCents,
+      monthOrderCount,
+      yearOrderCount,
       platformTaxMode,
       orders: csvOrders,
     };

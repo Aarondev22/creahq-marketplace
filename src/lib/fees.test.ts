@@ -74,22 +74,50 @@ describe("calculateTipSplit", () => {
     });
   });
 
-  it("splits tips 80/20 without buyer protection fees", () => {
+  it("nutzt die gestaffelte Verkaufsgebühr inklusive Festanteil und Mindestgebühr", () => {
     expect(calculateTipSplit(200)).toEqual({
-      creatorShareCents: 160,
-      creahqShareCents: 40,
+      creatorShareCents: 130,
+      creahqShareCents: 70,
       buyerProtectionFeeCents: 0,
     });
     expect(calculateTipSplit(251)).toEqual({
-      creatorShareCents: 200,
-      creahqShareCents: 51,
+      creatorShareCents: 173,
+      creahqShareCents: 78,
+      buyerProtectionFeeCents: 0,
+    });
+    expect(calculateTipSplit(200, { isPro: true })).toEqual({
+      creatorShareCents: 150,
+      creahqShareCents: 50,
+      buyerProtectionFeeCents: 0,
+    });
+    expect(calculateTipSplit(1000, { isPro: true })).toEqual({
+      creatorShareCents: 870,
+      creahqShareCents: 130,
+      buyerProtectionFeeCents: 0,
+    });
+  });
+
+  it("sinkt mit den Verkaufsstufen des Verkäufers", () => {
+    expect(calculateTipSplit(1000, { salesThisMonth: 25 })).toEqual({
+      creatorShareCents: 820,
+      creahqShareCents: 180,
+      buyerProtectionFeeCents: 0,
+    });
+    expect(calculateTipSplit(1000, { salesThisMonth: 125 })).toEqual({
+      creatorShareCents: 860,
+      creahqShareCents: 140,
+      buyerProtectionFeeCents: 0,
+    });
+    expect(calculateTipSplit(1000, { isPro: true, salesThisMonth: 125 })).toEqual({
+      creatorShareCents: 920,
+      creahqShareCents: 80,
       buyerProtectionFeeCents: 0,
     });
   });
 });
 
 describe("Order-Bump-Aufteilung", () => {
-  it("nimmt pauschal 20 Prozent CreaHQ-Anteil wie beim Trinkgeld", () => {
+  it("nimmt pauschal 20 Prozent CreaHQ-Anteil", () => {
     expect(calculateOrderBumpSplit(1000)).toEqual({ creatorShareCents: 800, creahqShareCents: 200 });
     expect(calculateOrderBumpSplit(251)).toEqual({ creatorShareCents: 200, creahqShareCents: 51 });
     expect(calculateOrderBumpSplit(0)).toEqual({ creatorShareCents: 0, creahqShareCents: 0 });

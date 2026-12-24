@@ -81,26 +81,86 @@ export function dac7Progress(salesCount: number, revenueCents: number): Dac7Prog
   };
 }
 
+export type VatLimitStatus = "ok" | "warn" | "exceeded";
+
 export type VatLimitProgress = {
   annualCents: number;
   prevYearLimitCents: number;
   currentYearLimitCents: number;
+  activeLimitCents: number;
+  firstYear: boolean;
   currentYearPercent: number;
   remainingCurrentYearCents: number;
+  status: VatLimitStatus;
   exceedsPrevYearLimit: boolean;
   exceedsCurrentYearLimit: boolean;
 };
 
-export function vatLimitProgress(annualCents: number): VatLimitProgress {
+/**
+ * § 19 UStG: Im Gründungsjahr gilt die aktive Grenze 25.000 €,
+ * danach 100.000 €. Die Ampel warnt ab 80 % und ist rot ab 100 %.
+ */
+export function vatLimitProgress(
+  annualCents: number,
+  options?: { foundingYear?: number | null; currentYear?: number },
+): VatLimitProgress {
   const annual = Math.max(0, Math.round(Number(annualCents) || 0));
+  const currentYear = options?.currentYear ?? new Date().getFullYear();
+  const firstYear = options?.foundingYear === currentYear;
+  const activeLimit = firstYear
+    ? KLEINUNTERNEHMER_PREV_YEAR_LIMIT_CENTS
+    : KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS;
+  const rawPercent = (annual / activeLimit) * 100;
+  const status: VatLimitStatus = rawPercent >= 100 ? "exceeded" : rawPercent >= 80 ? "warn" : "ok";
   return {
     annualCents: annual,
     prevYearLimitCents: KLEINUNTERNEHMER_PREV_YEAR_LIMIT_CENTS,
-    currentYearLimitCents: KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS,
-    currentYearPercent: Math.min(100, (annual / KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS) * 100),
-    remainingCurrentYearCents: Math.max(0, KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS - annual),
+    currentYearLimitCents: activeLimit,
+    activeLimitCents: activeLimit,
+    firstYear,
+    currentYearPercent: Math.min(100, rawPercent),
+    remainingCurrentYearCents: Math.max(0, activeLimit - annual),
+    status,
     exceedsPrevYearLimit: annual > KLEINUNTERNEHMER_PREV_YEAR_LIMIT_CENTS,
-    exceedsCurrentYearLimit: annual > KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS,
+    exceedsCurrentYearLimit: annual > activeLimit,
+  };
+}
+
+export const STRIPE_WORST_CASE_PERCENT = 2.9;
+export const STRIPE_WORST_CASE_FIXED_CENTS = 25;
+
+export type TaxOverviewEstimate = {
+  grossCents: number;
+  netCents: number;
+  vatCents: number;
+  stripeWorstCaseCents: number;
+  remainingCents: number;
+};
+
+/**
+ * Grobe Steuer-Schätzung: MwSt. aus Brutto herausgerechnet, Stripe im
+ * Worst Case (2,9 % + 0,25 € je Zahlung), Rest vor ESt./GewSt.
+ * Keine Steuerberatung.
+ */
+export function estimateTaxOverview(
+  grossCents: number,
+  paymentsCount: number,
+  mode: PlatformTaxMode,
+): TaxOverviewEstimate {
+  const gross = Math.max(0, Math.round(Number(grossCents) || 0));
+  const payments = Math.max(0, Math.floor(Number(paymentsCount) || 0));
+  const { netCents, vatCents } = splitGrossForTax(gross, mode);
+  const stripeWorstCaseCents =
+    gross === 0 || payments === 0
+      ? 0
+      : Math.round((gross * STRIPE_WORST_CASE_PERCENT) / 100) +
+        STRIPE_WORST_CASE_FIXED_CENTS * payments;
+  return {
+    grossCents: gross,
+    netCents,
+    vatCents,
+    stripeWorstCaseCents,
+    remainingCents: netCents - stripeWorstCaseCents,
   };
 }
 

@@ -4,6 +4,7 @@ import {
   DAC7_SALES_THRESHOLD,
   buildCsv,
   dac7Progress,
+  estimateTaxOverview,
   isDac7Reportable,
   normalizePlatformTaxMode,
   normalizeSellerTaxStatus,
@@ -66,6 +67,58 @@ describe("Umsatzgrenzen Kleinunternehmer", () => {
     expect(vatLimitProgress(2_500_001).exceedsPrevYearLimit).toBe(true);
     expect(vatLimitProgress(5_000_000).currentYearPercent).toBe(50);
     expect(vatLimitProgress(10_000_001).exceedsCurrentYearLimit).toBe(true);
+  });
+
+  it("nutzt im Gründungsjahr 25.000 € als aktive Grenze", () => {
+    const start = vatLimitProgress(0, { foundingYear: 2026, currentYear: 2026 });
+    expect(start).toMatchObject({
+      firstYear: true,
+      activeLimitCents: 2_500_000,
+      currentYearLimitCents: 2_500_000,
+      status: "ok",
+    });
+    expect(vatLimitProgress(1_999_999, { foundingYear: 2026, currentYear: 2026 }).status).toBe("ok");
+    expect(vatLimitProgress(2_000_000, { foundingYear: 2026, currentYear: 2026 }).status).toBe("warn");
+    const exceeded = vatLimitProgress(2_500_000, { foundingYear: 2026, currentYear: 2026 });
+    expect(exceeded.status).toBe("exceeded");
+    expect(exceeded.currentYearPercent).toBe(100);
+    expect(vatLimitProgress(2_500_001, { foundingYear: 2026, currentYear: 2026 }).status).toBe("exceeded");
+  });
+
+  it("wechselt nach dem Gründungsjahr auf 100.000 € und warnt ab 80 %", () => {
+    const secondYear = { foundingYear: 2025, currentYear: 2026 };
+    expect(vatLimitProgress(7_999_999, secondYear)).toMatchObject({ firstYear: false, activeLimitCents: 10_000_000, status: "ok" });
+    expect(vatLimitProgress(8_000_000, secondYear).status).toBe("warn");
+    expect(vatLimitProgress(10_000_000, secondYear).status).toBe("exceeded");
+  });
+});
+
+describe("Steuer-Überblick (Schätzung)", () => {
+  it("rechnet MwSt. heraus und zieht Stripe im Worst Case ab", () => {
+    expect(estimateTaxOverview(11_900, 10, "regular")).toEqual({
+      grossCents: 11_900,
+      netCents: 10_000,
+      vatCents: 1_900,
+      stripeWorstCaseCents: 595,
+      remainingCents: 9_405,
+    });
+  });
+
+  it("lässt bei Kleinunternehmern die MwSt. bei 0 und rechnet pauschal Stripe", () => {
+    expect(estimateTaxOverview(19_900, 2, "kleinunternehmer")).toEqual({
+      grossCents: 19_900,
+      netCents: 19_900,
+      vatCents: 0,
+      stripeWorstCaseCents: 627,
+      remainingCents: 19_273,
+    });
+    expect(estimateTaxOverview(0, 5, "regular")).toEqual({
+      grossCents: 0,
+      netCents: 0,
+      vatCents: 0,
+      stripeWorstCaseCents: 0,
+      remainingCents: 0,
+    });
   });
 });
 

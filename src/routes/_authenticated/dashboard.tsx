@@ -23,7 +23,7 @@ import { OrderReceiptDialog } from "@/components/OrderReceiptDialog";
 import { fetchSellerStatus, setSellerListingStatus } from "@/lib/seller.functions";
 import { SALES_FOR_LISTING_UPGRADE } from "@/lib/listing-limits";
 import { OperatorDashboard } from "@/components/OperatorDashboard";
-import { dac7Progress, vatLimitProgress } from "@/lib/tax-rules";
+import { buildCsv, dac7Progress, vatLimitProgress } from "@/lib/tax-rules";
 import { fetchCreatorAnalytics, type CreatorAnalyticsEvent } from "@/lib/creator-analytics.functions";
 import {
   cancelListingSubscription,
@@ -838,7 +838,7 @@ function Dashboard() {
       )}
 
       {tab === "orders" && <OrdersTab orders={orders} />}
-      {tab === "sales" && <SalesTab sales={sales} onUpdated={load} />}
+      {tab === "sales" && <SalesTab sales={sales} salesThisMonth={salesThisMonth} onUpdated={load} />}
       {tab === "vouchers" && (
         <ShopCodes
           creator={
@@ -1413,7 +1413,7 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
   );
 }
 
-function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void }) {
+function SalesTab({ sales, salesThisMonth, onUpdated }: { sales: MySale[]; salesThisMonth: number; onUpdated: () => void }) {
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [carrier, setCarrier] = useState("DHL");
   const [tracking, setTracking] = useState("");
@@ -1464,16 +1464,68 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
   }
   const eur = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " €";
 
+  function exportSalesCsv() {
+    const money = (c: number) => (c / 100).toFixed(2).replace(".", ",");
+    const rows = sales.map((s) => {
+      const grossCents = s.unit_price_cents * s.qty;
+      const fee = feeForSale({
+        kind: "digital",
+        priceCents: grossCents,
+        salesThisMonth,
+        isPro: s.seller_is_pro,
+      });
+      const bumpSplit = s.order_bump_source_listing_id ? calculateOrderBumpSplit(grossCents) : null;
+      const feeCents = s.platform_fee_cents ?? (bumpSplit ? bumpSplit.creahqShareCents : fee.feeCents);
+      const payoutCents = s.payout_cents ?? (bumpSplit ? bumpSplit.creatorShareCents : grossCents - feeCents);
+      const state = escrowState(s.created_at, s.report?.status === "open").state;
+      const status = state === "held"
+        ? "In 10-Tage-Treuhand"
+        : state === "frozen"
+          ? "Treuhand pausiert"
+          : "Auszahlungsbereit";
+      return [
+        new Date(s.created_at).toLocaleDateString("de-DE"),
+        s.listing_title,
+        s.qty,
+        money(grossCents),
+        money(s.creator_tip_cents),
+        money(feeCents),
+        money(payoutCents + s.shipping_cents),
+        status,
+      ];
+    });
+    const csv = buildCsv(
+      ["Datum", "Produkt", "Menge", "Brutto-Erlös", "Trinkgeld-Anteil", "Gebühr", "Dein Anteil", "Status"],
+      rows,
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `creahq-verkaufseinnahmen-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <section className="mt-8">
-      <div className="mb-5">
-        <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
-          <TrendingUp className="h-5 w-5 text-brand" /> Deine Verkäufe
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">Verkäufe, Gebühren und Auszahlungsstatus auf einen Blick.</p>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
+            <TrendingUp className="h-5 w-5 text-brand" /> Deine Verkäufe
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">Verkäufe, Gebühren und Auszahlungsstatus auf einen Blick.</p>
+        </div>
+        <button
+          type="button"
+          onClick={exportSalesCsv}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-bold text-brand-ink transition-colors hover:border-brand hover:text-brand"
+        >
+          <Download className="h-4 w-4" /> Einnahmen als CSV exportieren
+        </button>
       </div>
-      <div className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 text-sm text-amber-950">
-        Die angezeigten Beträge sind dein Anteil nach CreaHQ-Gebühr, so wie sie beim Verkauf festgehalten wurde. Die 10-Tage-Frist ist eine vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
+      <div className="mb-4 rounded-2xl border border-border bg-surface p-4 text-sm text-brand-ink">
+        Die angezeigten Beträge sind dein Anteil nach CreaHQ-Gebühr, so wie sie beim Verkauf festgehalten wurde. Die 10-Tage-Frist ist ein vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
       </div>
       {bumpSales.length > 0 && (
         <div className="mb-4 rounded-3xl border border-brand/25 bg-brand-soft/30 p-4 sm:p-5">
@@ -1498,14 +1550,14 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
             </div>
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Für verkaufte Zusatz-Empfehlungen gelten pauschal 20 % CreaHQ-Anteil – wie beim Trinkgeld.
+            Für verkaufte Zusatz-Empfehlungen gelten pauschal 20 % CreaHQ-Anteil.
           </p>
         </div>
       )}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-amber-700">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
-        <div className="rounded-3xl border border-red-200 bg-red-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-red-700">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
-        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
+        <div className="rounded-3xl border border-gold/40 bg-gold/10 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
+        <div className="rounded-3xl border border-destructive/30 bg-destructive/10 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
+        <div className="rounded-3xl border border-success/30 bg-success/10 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
       </div>
       <ul className="space-y-3">
         {sales.map((s) => (
@@ -1525,7 +1577,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                   const fee = feeForSale({
                     kind: "digital",
                     priceCents: grossCents,
-                    salesThisMonth: 0,
+                    salesThisMonth,
                     isPro: s.seller_is_pro,
                   });
                   const bumpSplit = s.order_bump_source_listing_id
@@ -1536,10 +1588,10 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                   const escrow = escrowState(s.created_at, s.report?.status === "open");
                   const releaseDate = new Date(new Date(s.created_at).getTime() + 10 * 86_400_000).toLocaleDateString("de-DE");
                   const status = escrow.state === "held"
-                    ? { label: "In 10-Tage-Treuhand", detail: `Bis ${releaseDate} · noch ${escrow.daysLeft} Tag${escrow.daysLeft === 1 ? "" : "e"}`, className: "border-amber-300 bg-amber-500/10 text-amber-700" }
+                                          ? { label: "In 10-Tage-Treuhand", detail: `Bis ${releaseDate} · noch ${escrow.daysLeft} Tag${escrow.daysLeft === 1 ? "" : "e"}`, className: "border-gold/40 bg-gold/15 text-gold-foreground" }
                     : escrow.state === "frozen"
-                      ? { label: "Treuhand pausiert", detail: "Offene Meldung", className: "border-red-300 bg-red-500/10 text-red-700" }
-                      : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-emerald-300 bg-emerald-500/10 text-emerald-700" };
+                      ? { label: "Treuhand pausiert", detail: "Offene Meldung", className: "border-destructive/30 bg-destructive/10 text-destructive" }
+                      : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-success/30 bg-success/10 text-brand-ink" };
                   return (
                     <>
                     {s.order_bump_source_listing_id && (
@@ -1548,8 +1600,8 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                       </p>
                     )}
                     {s.creator_tip_cents > 0 && (
-                      <p className="mt-2 text-xs font-semibold text-emerald-700">
-                        Verkaufserlös: {eur(grossCents)} · Trinkgeld: +{eur(s.creator_tip_cents)} (80 %)
+                      <p className="mt-2 text-xs font-semibold text-brand-ink">
+                        Verkaufserlös: {eur(grossCents)} · Trinkgeld (dein Anteil): +{eur(s.creator_tip_cents)}
                       </p>
                     )}
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border/70 pt-3 text-xs sm:grid-cols-4">

@@ -19,7 +19,7 @@ export function DiscoverRail({ title, subtitle, items, slug }: Props) {
   const Header = (
     <div className="min-w-0">
       <div className="flex items-center gap-2">
-        <h2 className="truncate font-display text-3xl font-black text-brand-ink transition-colors group-hover/rail:text-brand sm:text-4xl">
+        <h2 className="truncate pb-1 font-display text-3xl font-black leading-[1.18] text-brand-ink transition-colors group-hover/rail:text-brand sm:text-4xl">
           {t(title)}
         </h2>
         {slug && <ArrowRight className="h-4 w-4 shrink-0 text-brand opacity-0 transition-all group-hover/rail:translate-x-1 group-hover/rail:opacity-100" />}

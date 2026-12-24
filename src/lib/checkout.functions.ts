@@ -7,6 +7,7 @@ import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { buyerProtectionFeeCents, calculateTipSplit, validateTipCents } from "@/lib/fees";
 import { generateUniqueLicenseKey } from "@/lib/license-keys";
 import { stockPurchaseError } from "@/lib/tax-rules";
+import { isProActive } from "@/lib/shopTheme";
 import {
   licenseTypeLabel,
   normalizeLicenseType,
@@ -331,9 +332,35 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       licenseKeys.push(key);
     }
 
+    // Trinkgeld nutzt dieselbe gestaffelte Gebühr wie ein Verkauf. Trinkgeld zählt nicht als Verkauf.
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+    const sellerPro = new Map<string, boolean>();
+    const sellerPaidSales = new Map<string, number>();
+    const { data: sellerProfiles } = await supabaseAdmin
+      .from("profiles")
+      .select("id,is_pro,pro_expires_at")
+      .in("id", sellerIds);
+    for (const profile of sellerProfiles ?? []) {
+      sellerPro.set(profile.id, isProActive(!!profile.is_pro, profile.pro_expires_at));
+    }
+    const { data: monthSaleRows } = await supabaseAdmin
+      .from("order_items")
+      .select("seller_id,orders!inner(status,paid_at)")
+      .in("seller_id", sellerIds)
+      .in("orders.status", ["paid", "fulfilled"])
+      .gte("orders.paid_at", monthStart.toISOString());
+    for (const row of (monthSaleRows ?? []) as unknown as { seller_id: string }[]) {
+      sellerPaidSales.set(row.seller_id, (sellerPaidSales.get(row.seller_id) ?? 0) + 1);
+    }
+
     const { error: itemsError } = await supabaseAdmin.from("order_items").insert(
       lines.map((line, index) => {
-        const tipSplit = calculateTipSplit(line.item.tip_cents ?? 0);
+        const tipSplit = calculateTipSplit(line.item.tip_cents ?? 0, {
+          isPro: sellerPro.get(line.listing.seller_id) ?? false,
+          salesThisMonth: sellerPaidSales.get(line.listing.seller_id) ?? 0,
+        });
         return {
           order_id: orderId,
           listing_id: line.listing.id,

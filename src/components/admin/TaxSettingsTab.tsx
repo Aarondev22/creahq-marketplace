@@ -97,10 +97,11 @@ export function TaxSettingsTab() {
 
       <p className="text-xs text-muted-foreground">
         Beispiel Pro-Abo 4,99 €: netto {(example.netCents / 100).toFixed(2)} €, MwSt. {(example.vatCents / 100).toFixed(2)} €.
+        Das Gründungsjahr für die 25.000 €-Grenze stellst du in der Betreiber-Ansicht des Dashboards ein.
       </p>
 
       {changed && (
-        <div className="space-y-2 rounded-2xl border border-amber-300/60 bg-amber-100/40 p-3 text-xs text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+        <div className="space-y-2 rounded-2xl border border-gold/50 bg-gold/15 p-3 text-xs text-brand-ink">
           <p className="flex items-start gap-2 font-semibold">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
             Du änderst den Steuerstatus für alle Hinweise auf der Plattform. Bitte vorher steuerlich prüfen.
