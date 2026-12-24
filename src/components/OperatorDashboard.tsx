@@ -124,8 +124,12 @@ export function OperatorDashboard() {
   }
 
   const vat = vatLimitProgress(data.yearRevenueCents, { foundingYear, currentYear });
-  const monthEstimate = estimateTaxOverview(data.monthRevenueCents, data.monthOrderCount, data.platformTaxMode);
-  const yearEstimate = estimateTaxOverview(data.yearRevenueCents, data.yearOrderCount, data.platformTaxMode);
+  const monthEstimate = estimateTaxOverview(data.monthRevenueCents, data.monthOrderCount, data.platformTaxMode, {
+    paymentVolumeCents: data.monthPaymentVolumeCents,
+  });
+  const yearEstimate = estimateTaxOverview(data.yearRevenueCents, data.yearOrderCount, data.platformTaxMode, {
+    paymentVolumeCents: data.yearPaymentVolumeCents,
+  });
   const progressTone =
     vat.status === "exceeded"
       ? "bg-destructive"
@@ -208,7 +212,7 @@ export function OperatorDashboard() {
           <div>
             <h2 className="font-display text-xl font-black text-brand-ink">Steuer-Überblick (Richtwert)</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Umsatz aus Provisionen, Käuferschutz und Pro-Abos. Stripe im Worst Case ({STRIPE_WORST_CASE_PERCENT.toLocaleString("de-DE")} % + {(STRIPE_WORST_CASE_FIXED_CENTS / 100).toFixed(2).replace(".", ",")} € je Zahlung) geschätzt.
+              Umsatz aus Provisionen, Käuferschutz und Pro-Abos. Stripe im Worst Case ({STRIPE_WORST_CASE_PERCENT.toLocaleString("de-DE")} % + {(STRIPE_WORST_CASE_FIXED_CENTS / 100).toFixed(2).replace(".", ",")} € je Zahlung) auf den vollen Zahlbetrag inklusive Verkäuferanteil geschätzt.
             </p>
           </div>
         </div>
@@ -238,6 +242,7 @@ function TaxEstimateCard({ title, estimate, payments }: { title: string; estimat
       <dl className="mt-3 space-y-2 text-sm">
         <Row label="Umsatz (brutto)" value={euro(estimate.grossCents)} />
         <Row label="davon MwSt." value={euro(estimate.vatCents)} />
+        <Row label="Zahlbetrag an Stripe (brutto)" value={euro(estimate.paymentVolumeCents)} />
         <Row label="Stripe (Worst Case, Schätzung)" value={`− ${euro(estimate.stripeWorstCaseCents)}`} />
         <div className="flex items-center justify-between gap-3 border-t border-border pt-2 font-bold text-brand-ink">
           <dt>Verbleibend vor ESt./GewSt.</dt>

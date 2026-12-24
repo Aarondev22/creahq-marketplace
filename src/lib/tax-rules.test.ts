@@ -99,9 +99,21 @@ describe("Steuer-Überblick (Schätzung)", () => {
       grossCents: 11_900,
       netCents: 10_000,
       vatCents: 1_900,
+      paymentVolumeCents: 11_900,
       stripeWorstCaseCents: 595,
       remainingCents: 9_405,
     });
+  });
+
+  it("berechnet Stripe auf den vollen Zahlbetrag inklusive Verkäuferanteil", () => {
+    const estimate = estimateTaxOverview(1_000, 3, "regular", { paymentVolumeCents: 30_000 });
+    expect(estimate.grossCents).toBe(1_000);
+    expect(estimate.netCents).toBe(840);
+    expect(estimate.vatCents).toBe(160);
+    expect(estimate.paymentVolumeCents).toBe(30_000);
+    // 2,9 % von 300,00 € + 3 × 0,25 €
+    expect(estimate.stripeWorstCaseCents).toBe(945);
+    expect(estimate.remainingCents).toBe(-105);
   });
 
   it("lässt bei Kleinunternehmern die MwSt. bei 0 und rechnet pauschal Stripe", () => {
@@ -109,6 +121,7 @@ describe("Steuer-Überblick (Schätzung)", () => {
       grossCents: 19_900,
       netCents: 19_900,
       vatCents: 0,
+      paymentVolumeCents: 19_900,
       stripeWorstCaseCents: 627,
       remainingCents: 19_273,
     });
@@ -116,6 +129,7 @@ describe("Steuer-Überblick (Schätzung)", () => {
       grossCents: 0,
       netCents: 0,
       vatCents: 0,
+      paymentVolumeCents: 0,
       stripeWorstCaseCents: 0,
       remainingCents: 0,
     });

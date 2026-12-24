@@ -133,32 +133,40 @@ export type TaxOverviewEstimate = {
   grossCents: number;
   netCents: number;
   vatCents: number;
+  paymentVolumeCents: number;
   stripeWorstCaseCents: number;
   remainingCents: number;
 };
 
 /**
  * Grobe Steuer-Schätzung: MwSt. aus Brutto herausgerechnet, Stripe im
- * Worst Case (2,9 % + 0,25 € je Zahlung), Rest vor ESt./GewSt.
+ * Worst Case (2,9 % + 0,25 € je Zahlung) auf den vollen Zahlbetrag
+ * inklusive Verkäuferanteil, Rest vor ESt./GewSt.
  * Keine Steuerberatung.
  */
 export function estimateTaxOverview(
   grossCents: number,
   paymentsCount: number,
   mode: PlatformTaxMode,
+  options?: { paymentVolumeCents?: number },
 ): TaxOverviewEstimate {
   const gross = Math.max(0, Math.round(Number(grossCents) || 0));
   const payments = Math.max(0, Math.floor(Number(paymentsCount) || 0));
+  const paymentVolume =
+    options?.paymentVolumeCents === undefined
+      ? gross
+      : Math.max(0, Math.round(Number(options.paymentVolumeCents) || 0));
   const { netCents, vatCents } = splitGrossForTax(gross, mode);
   const stripeWorstCaseCents =
-    gross === 0 || payments === 0
+    paymentVolume === 0 || payments === 0
       ? 0
-      : Math.round((gross * STRIPE_WORST_CASE_PERCENT) / 100) +
+      : Math.round((paymentVolume * STRIPE_WORST_CASE_PERCENT) / 100) +
         STRIPE_WORST_CASE_FIXED_CENTS * payments;
   return {
     grossCents: gross,
     netCents,
     vatCents,
+    paymentVolumeCents: paymentVolume,
     stripeWorstCaseCents,
     remainingCents: netCents - stripeWorstCaseCents,
   };

@@ -31,6 +31,8 @@ export type OperatorDashboardData = {
   proSubscriptionCents: number;
   yearRevenueCents: number;
   monthRevenueCents: number;
+  monthPaymentVolumeCents: number;
+  yearPaymentVolumeCents: number;
   monthOrderCount: number;
   yearOrderCount: number;
   platformTaxMode: PlatformTaxMode;
@@ -135,6 +137,8 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
     let monthOrderFeesCents = 0;
     let monthOrderCount = 0;
     let yearOrderCount = 0;
+    let monthOrderPaymentCents = 0;
+    let yearOrderPaymentCents = 0;
     let commissionCents = 0;
     let tipFeeCents = 0;
     let protectionCents = 0;
@@ -171,10 +175,12 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       if (createdYear === currentYear) {
         yearRevenueCents += orderCommission + orderTipFees + orderProtection;
         yearOrderCount += 1;
+        yearOrderPaymentCents += order.total_cents;
       }
       if (paidDate.getTime() >= currentMonthStart) {
         monthOrderFeesCents += orderCommission + orderTipFees + orderProtection;
         monthOrderCount += 1;
+        monthOrderPaymentCents += order.total_cents;
       }
 
       const escrow = escrowState(order.created_at, false).state;
@@ -206,6 +212,10 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       proSubscriptionCents,
       yearRevenueCents,
       monthRevenueCents: proSubscriptionCents + monthOrderFeesCents,
+      // Stripe belastet den vollen Zahlbetrag inklusive Verkäuferanteil.
+      // Pro-Abos werden wie im Umsatz pauschal mit 4,99 € je aktivem Abo gerechnet.
+      monthPaymentVolumeCents: proSubscriptionCents + monthOrderPaymentCents,
+      yearPaymentVolumeCents: proSubscriptionCents + yearOrderPaymentCents,
       monthOrderCount,
       yearOrderCount,
       platformTaxMode,
