@@ -916,7 +916,7 @@ export const setUserPro = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("profiles")
-      .update({ is_pro: data.pro, pro_expires_at: null })
+      .update({ is_pro: data.pro, pro_expires_at: null, pro_source: data.pro ? "admin" : null })
       .eq("id", data.userId);
     if (error) throw new Error(error.message);
     return { ok: true };

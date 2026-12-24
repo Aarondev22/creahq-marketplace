@@ -129,6 +129,13 @@ export function vatLimitProgress(
 export const STRIPE_WORST_CASE_PERCENT = 2.9;
 export const STRIPE_WORST_CASE_FIXED_CENTS = 25;
 
+/** Herkunft von Pro: nur bezahlte Abos ('paid') zählen als Umsatz. */
+export type ProSource = "paid" | "code" | "admin";
+
+export function isPaidProSource(source: unknown): boolean {
+  return source === "paid";
+}
+
 export type TaxOverviewEstimate = {
   grossCents: number;
   netCents: number;

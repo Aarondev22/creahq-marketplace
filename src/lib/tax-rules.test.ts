@@ -6,6 +6,7 @@ import {
   dac7Progress,
   estimateTaxOverview,
   isDac7Reportable,
+  isPaidProSource,
   normalizePlatformTaxMode,
   normalizeSellerTaxStatus,
   parseStockInput,
@@ -133,6 +134,16 @@ describe("Steuer-Überblick (Schätzung)", () => {
       stripeWorstCaseCents: 0,
       remainingCents: 0,
     });
+  });
+});
+
+describe("Pro-Herkunft", () => {
+  it("zählt nur bezahlte Pro-Abos als Umsatz", () => {
+    expect(isPaidProSource("paid")).toBe(true);
+    expect(isPaidProSource("code")).toBe(false);
+    expect(isPaidProSource("admin")).toBe(false);
+    expect(isPaidProSource(null)).toBe(false);
+    expect(isPaidProSource(undefined)).toBe(false);
   });
 });
 

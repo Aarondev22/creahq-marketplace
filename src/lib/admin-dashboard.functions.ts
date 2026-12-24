@@ -7,6 +7,7 @@ import { isProActive } from "@/lib/shopTheme";
 import {
   PRO_MONTHLY_PRICE_CENTS,
   isDac7Reportable,
+  isPaidProSource,
   normalizePlatformTaxMode,
   normalizeSellerTaxStatus,
   type PlatformTaxMode,
@@ -119,10 +120,19 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
 
     const { data: proProfiles } = await db
       .from("profiles")
-      .select("is_pro,pro_expires_at")
+      .select("id,is_pro,pro_expires_at,pro_source")
       .eq("is_pro", true);
-    const activeProCount = (proProfiles ?? []).filter((profile) =>
-      isProActive(!!profile.is_pro, profile.pro_expires_at),
+    const { data: staffRoles } = await db
+      .from("user_roles")
+      .select("user_id")
+      .in("role", ["admin", "founder"]);
+    const staffIds = new Set((staffRoles ?? []).map((row) => row.user_id));
+    // Nur bezahlte Pro-Abos zählen. Codes, Admin-Vergaben und Admin-/Founder-Konten zählen nicht.
+    const activeProCount = (proProfiles ?? []).filter(
+      (profile) =>
+        isProActive(!!profile.is_pro, profile.pro_expires_at) &&
+        isPaidProSource(profile.pro_source) &&
+        !staffIds.has(profile.id),
     ).length;
     const proSubscriptionCents = activeProCount * PRO_MONTHLY_PRICE_CENTS;
 

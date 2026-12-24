@@ -1053,6 +1053,7 @@ export type Database = {
           is_verified: boolean
           onboarding_completed: boolean
           pro_expires_at: string | null
+          pro_source: string | null
           shop_badges: NonNullable<Json>
           shop_imprint: string | null
           shop_sections: string[]
@@ -1079,6 +1080,7 @@ export type Database = {
           is_verified?: boolean
           onboarding_completed?: boolean
           pro_expires_at?: string | null
+          pro_source?: string | null
           shop_badges?: NonNullable<Json>
           shop_imprint?: string | null
           shop_sections?: string[]
@@ -1104,6 +1106,7 @@ export type Database = {
           is_verified?: boolean
           onboarding_completed?: boolean
           pro_expires_at?: string | null
+          pro_source?: string | null
           shop_badges?: NonNullable<Json>
           shop_imprint?: string | null
           shop_sections?: string[]

@@ -142,7 +142,7 @@ export function OperatorDashboard() {
       <section aria-label="Betreiber-Kennzahlen" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Metric icon={<Wallet className="h-5 w-5" />} label="Provisionen" value={euro(data.commissionCents)} hint={`davon ${euro(data.tipFeeCents)} Trinkgeld-Gebühren`} />
         <Metric icon={<ShieldCheck className="h-5 w-5" />} label="Käuferschutzgebühren gesamt" value={euro(data.protectionCents)} />
-        <Metric icon={<Receipt className="h-5 w-5" />} label="Pro-Abo-Umsätze" value={euro(data.proSubscriptionCents)} hint={`${data.activeProCount} aktive Abos × 4,99 €`} />
+        <Metric icon={<Receipt className="h-5 w-5" />} label="Pro-Abo-Umsätze" value={euro(data.proSubscriptionCents)} hint={`${data.activeProCount} zahlende Abos × 4,99 € · Codes und Admin-Vergaben zählen nicht`} />
         <Metric icon={<TrendingUp className="h-5 w-5" />} label="Brutto-Gesamtvolumen (GMV)" value={euro(data.gmvCents)} hint="Produkte, Versand und Trinkgeld" />
         <Metric icon={<Landmark className="h-5 w-5" />} label="Offene Treuhand" value={euro(data.openEscrowCents)} hint="noch nicht freigegebene Bestellungen" />
         <Metric icon={<Wallet className="h-5 w-5" />} label={`Umsatz ${currentYear}`} value={euro(data.yearRevenueCents)} hint="Provisionen, Käuferschutz und Pro-Abos" />
@@ -212,7 +212,7 @@ export function OperatorDashboard() {
           <div>
             <h2 className="font-display text-xl font-black text-brand-ink">Steuer-Überblick (Richtwert)</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Umsatz aus Provisionen, Käuferschutz und Pro-Abos. Stripe im Worst Case ({STRIPE_WORST_CASE_PERCENT.toLocaleString("de-DE")} % + {(STRIPE_WORST_CASE_FIXED_CENTS / 100).toFixed(2).replace(".", ",")} € je Zahlung) auf den vollen Zahlbetrag inklusive Verkäuferanteil geschätzt. Als Zahlungen zählen Bestellungen und je aktives Pro-Abo eine Zahlung mit 4,99 €.
+              Umsatz aus Provisionen, Käuferschutz und Pro-Abos. Stripe im Worst Case ({STRIPE_WORST_CASE_PERCENT.toLocaleString("de-DE")} % + {(STRIPE_WORST_CASE_FIXED_CENTS / 100).toFixed(2).replace(".", ",")} € je Zahlung) auf den vollen Zahlbetrag inklusive Verkäuferanteil geschätzt. Als Zahlungen zählen Bestellungen und je zahlendes Pro-Abo eine Zahlung mit 4,99 €. Pro aus Codes oder Admin-Vergaben zählen nicht.
             </p>
           </div>
         </div>
