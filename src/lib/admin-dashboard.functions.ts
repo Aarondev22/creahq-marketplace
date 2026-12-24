@@ -35,6 +35,8 @@ export type OperatorDashboardData = {
   yearPaymentVolumeCents: number;
   monthOrderCount: number;
   yearOrderCount: number;
+  monthPaymentCount: number;
+  yearPaymentCount: number;
   platformTaxMode: PlatformTaxMode;
   orders: OperatorOrderRow[];
 };
@@ -218,6 +220,9 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       yearPaymentVolumeCents: proSubscriptionCents + yearOrderPaymentCents,
       monthOrderCount,
       yearOrderCount,
+      // Je aktives Pro-Abo eine Stripe-Zahlung, wie bei der Zahlbetrags-Schätzung.
+      monthPaymentCount: monthOrderCount + activeProCount,
+      yearPaymentCount: yearOrderCount + activeProCount,
       platformTaxMode,
       orders: csvOrders,
     };

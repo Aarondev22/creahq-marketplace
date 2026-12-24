@@ -124,10 +124,10 @@ export function OperatorDashboard() {
   }
 
   const vat = vatLimitProgress(data.yearRevenueCents, { foundingYear, currentYear });
-  const monthEstimate = estimateTaxOverview(data.monthRevenueCents, data.monthOrderCount, data.platformTaxMode, {
+  const monthEstimate = estimateTaxOverview(data.monthRevenueCents, data.monthPaymentCount, data.platformTaxMode, {
     paymentVolumeCents: data.monthPaymentVolumeCents,
   });
-  const yearEstimate = estimateTaxOverview(data.yearRevenueCents, data.yearOrderCount, data.platformTaxMode, {
+  const yearEstimate = estimateTaxOverview(data.yearRevenueCents, data.yearPaymentCount, data.platformTaxMode, {
     paymentVolumeCents: data.yearPaymentVolumeCents,
   });
   const progressTone =
@@ -212,7 +212,7 @@ export function OperatorDashboard() {
           <div>
             <h2 className="font-display text-xl font-black text-brand-ink">Steuer-Überblick (Richtwert)</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Umsatz aus Provisionen, Käuferschutz und Pro-Abos. Stripe im Worst Case ({STRIPE_WORST_CASE_PERCENT.toLocaleString("de-DE")} % + {(STRIPE_WORST_CASE_FIXED_CENTS / 100).toFixed(2).replace(".", ",")} € je Zahlung) auf den vollen Zahlbetrag inklusive Verkäuferanteil geschätzt.
+              Umsatz aus Provisionen, Käuferschutz und Pro-Abos. Stripe im Worst Case ({STRIPE_WORST_CASE_PERCENT.toLocaleString("de-DE")} % + {(STRIPE_WORST_CASE_FIXED_CENTS / 100).toFixed(2).replace(".", ",")} € je Zahlung) auf den vollen Zahlbetrag inklusive Verkäuferanteil geschätzt. Als Zahlungen zählen Bestellungen und je aktives Pro-Abo eine Zahlung mit 4,99 €.
             </p>
           </div>
         </div>
@@ -220,9 +220,9 @@ export function OperatorDashboard() {
           <TaxEstimateCard
             title={`Monat ${new Date().toLocaleDateString("de-DE", { month: "long", year: "numeric" })}`}
             estimate={monthEstimate}
-            payments={data.monthOrderCount}
+            payments={data.monthPaymentCount}
           />
-          <TaxEstimateCard title={`Jahr ${currentYear}`} estimate={yearEstimate} payments={data.yearOrderCount} />
+          <TaxEstimateCard title={`Jahr ${currentYear}`} estimate={yearEstimate} payments={data.yearPaymentCount} />
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
           Richtwert zur Orientierung, keine Steuerberatung. Einkommen- und Gewerbesteuer sind nicht enthalten.
