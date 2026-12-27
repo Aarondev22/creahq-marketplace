@@ -1,17 +1,30 @@
 import { useEffect, useState } from "react";
 import { Download, Landmark, Receipt, ShieldCheck, TrendingUp, Wallet } from "lucide-react";
-import { fetchOperatorDashboard, type OperatorDashboardData } from "@/lib/admin-dashboard.functions";
+import {
+  fetchOperatorDashboard,
+  savePlatformFoundingYear,
+  type OperatorDashboardData,
+} from "@/lib/admin-dashboard.functions";
 import {
   KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS,
+  KLEINUNTERNEHMER_FOUNDING_YEAR_LIMIT_CENTS,
   KLEINUNTERNEHMER_PREV_YEAR_LIMIT_CENTS,
   PLATFORM_TAX_MODE_LABEL,
+  STRIPE_WORST_CASE_FIXED_CENTS,
+  STRIPE_WORST_CASE_PERCENT,
   buildCsv,
+  estimateTaxCents,
+  splitGrossForTax,
   taxNotice,
   vatLimitProgress,
 } from "@/lib/tax-rules";
 
 function euro(cents: number) {
   return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
+}
+
+function euroDecimal(cents: number) {
+  return (cents / 100).toFixed(2).replace(".", ",");
 }
 
 function dateLabel(iso: string) {
@@ -23,12 +36,17 @@ export function OperatorDashboard() {
   const [data, setData] = useState<OperatorDashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [foundingYear, setFoundingYear] = useState<string>("");
+  const [savingYear, setSavingYear] = useState(false);
+  const [yearMessage, setYearMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     fetchOperatorDashboard()
       .then((result) => {
-        if (active) setData(result);
+        if (!active) return;
+        setData(result);
+        setFoundingYear(result.foundingYear ? String(result.foundingYear) : "");
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : "Betreiber-Daten konnten nicht geladen werden.");
@@ -41,19 +59,50 @@ export function OperatorDashboard() {
     };
   }, []);
 
+  async function saveYear(value: string) {
+    setSavingYear(true);
+    setYearMessage(null);
+    try {
+      const result = await savePlatformFoundingYear({ data: { foundingYear: value === "" ? null : Number(value) } });
+      setData((current) => (current ? { ...current, foundingYear: result.foundingYear } : current));
+      setYearMessage(result.foundingYear ? "Gründungsjahr gespeichert." : "Gründungsjahr entfernt.");
+    } catch (err) {
+      setYearMessage(err instanceof Error ? err.message : "Gründungsjahr konnte nicht gespeichert werden.");
+    } finally {
+      setSavingYear(false);
+    }
+  }
+
   function exportCsv() {
     if (!data) return;
-    const rows = data.orders.map((order) => [
-      dateLabel(order.paidAt),
-      order.orderId,
-      "Digitalverkauf",
-      (order.grossCents / 100).toFixed(2).replace(".", ","),
-      (order.feeCents / 100).toFixed(2).replace(".", ","),
-      order.buyerCountry ?? "",
-      taxNotice(data.platformTaxMode),
-    ]);
+    const rows = data.orders.map((order) => {
+      const tax = splitGrossForTax(order.grossCents, data.platformTaxMode);
+      return [
+        dateLabel(order.paidAt),
+        order.orderId,
+        "Digitalverkauf",
+        euroDecimal(order.grossCents),
+        euroDecimal(order.protectionCents),
+        euroDecimal(order.feeCents),
+        euroDecimal(tax.netCents),
+        euroDecimal(tax.vatCents),
+        order.buyerCountry ?? "",
+        taxNotice(data.platformTaxMode),
+      ];
+    });
     const csv = buildCsv(
-      ["Zeitraum", "Bestell-ID", "Typ", "Brutto in EUR", "Gebühr in EUR", "Käuferland", "Steuerstatus"],
+      [
+        "Zeitraum",
+        "Bestell-ID",
+        "Typ",
+        "Brutto in EUR",
+        "Käuferschutz in EUR",
+        "Gebühr in EUR",
+        "Netto in EUR",
+        "MwSt. in EUR",
+        "Käuferland",
+        "Steuerstatus",
+      ],
       rows,
     );
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -76,8 +125,27 @@ export function OperatorDashboard() {
     );
   }
 
-  const vat = vatLimitProgress(data.yearRevenueCents);
   const year = new Date().getFullYear();
+  const parsedFoundingYear = foundingYear === "" ? null : Number(foundingYear);
+  const vat = vatLimitProgress(data.yearRevenueCents, { foundingYear: parsedFoundingYear, currentYear: year });
+  const activeLimit = vat.activeLimitCents;
+  const monthTax = estimateTaxCents({
+    revenueCents: data.monthRevenueCents,
+    paymentVolumeCents: data.monthPaymentVolumeCents,
+    paymentCount: data.monthPayments,
+    mode: data.platformTaxMode,
+  });
+  const yearTax = estimateTaxCents({
+    revenueCents: data.yearRevenueCents,
+    paymentVolumeCents: data.yearPaymentVolumeCents,
+    paymentCount: data.yearPayments,
+    mode: data.platformTaxMode,
+  });
+  const yearOptions = Array.from({ length: 12 }, (_, index) => year - index);
+  if (parsedFoundingYear && !yearOptions.includes(parsedFoundingYear)) yearOptions.push(parsedFoundingYear);
+
+  const barTone =
+    vat.status === "exceeded" ? "bg-destructive" : vat.status === "warn" ? "bg-gold" : "bg-brand";
 
   return (
     <div className="mt-6 space-y-6">
@@ -105,23 +173,113 @@ export function OperatorDashboard() {
             <Download className="h-4 w-4" /> CSV für Buchhaltung
           </button>
         </div>
-        <div className="mt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand-ink">
-            <span>§ 19 UStG · laufendes Jahr {year}</span>
-            <span>{euro(data.yearRevenueCents)} / {euro(KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS)}</span>
-          </div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={Math.round(vat.currentYearPercent)} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${vat.currentYearPercent}%` }} />
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Vorjahresgrenze {euro(KLEINUNTERNEHMER_PREV_YEAR_LIMIT_CENTS)} · Jahresgrenze {euro(KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS)}. Bei Überschreiten Regelbesteuerung prüfen.
-          </p>
-          {vat.exceedsCurrentYearLimit && (
-            <p className="mt-2 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">
-              Die 100.000 €-Grenze für das laufende Jahr ist überschritten. Bitte Steuerstatus fachlich prüfen.
+
+        <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand-ink">
+              <span>
+                § 19 UStG · laufendes Jahr {year}
+                {vat.isFoundingYear ? " · Gründungsjahr" : ""}
+              </span>
+              <span>{euro(data.yearRevenueCents)} / {euro(activeLimit)}</span>
+            </div>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={Math.round(vat.currentYearPercent)} aria-valuemin={0} aria-valuemax={100}>
+              <div className={`h-full rounded-full transition-all ${barTone}`} style={{ width: `${vat.currentYearPercent}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {vat.isFoundingYear
+                ? `Gründungsjahr: aktive Grenze ${euro(KLEINUNTERNEHMER_FOUNDING_YEAR_LIMIT_CENTS)}.`
+                : `Aktive Grenze ${euro(KLEINUNTERNEHMER_CURRENT_YEAR_LIMIT_CENTS)}.`}
+              {" "}Vorjahresgrenze {euro(KLEINUNTERNEHMER_PREV_YEAR_LIMIT_CENTS)}. Ein Wechsel auf Regelbesteuerung erfolgt nur manuell im Admin-Tab „Steuerstatus“.
             </p>
-          )}
+            {vat.status === "warn" && (
+              <p className="mt-2 rounded-2xl border border-gold/50 bg-gold/15 px-4 py-3 text-sm font-semibold text-gold-foreground">
+                Achtung: {Math.round(vat.currentYearPercent)} % der aktiven § 19-Grenze erreicht. Bitte steuerlich prüfen und den Wechsel im Admin-Tab „Steuerstatus“ vorbereiten.
+              </p>
+            )}
+            {vat.status === "exceeded" && (
+              <p className="mt-2 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">
+                Die aktive Grenze von {euro(activeLimit)} ist überschritten. Bitte den Steuerstatus fachlich prüfen und im Admin-Tab „Steuerstatus“ manuell umschalten.
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-border bg-surface p-4">
+            <label htmlFor="founding-year" className="block text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              Gründungsjahr
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <select
+                id="founding-year"
+                value={foundingYear}
+                onChange={(event) => setFoundingYear(event.target.value)}
+                className="min-h-10 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-brand-ink"
+              >
+                <option value="">Kein Gründungsjahr</option>
+                {yearOptions.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void saveYear(foundingYear)}
+                disabled={savingYear}
+                className="min-h-10 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
+              >
+                {savingYear ? "Speichert …" : "Speichern"}
+              </button>
+            </div>
+            <p className="mt-2 max-w-56 text-[11px] text-muted-foreground">
+              Im Gründungsjahr gilt 25.000 €, danach 100.000 €. Kein automatischer Umschalter.
+            </p>
+            {yearMessage && <p className="mt-2 text-[11px] font-semibold text-brand-ink">{yearMessage}</p>}
+          </div>
         </div>
+      </section>
+
+      <section className="rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="Steuer-Überblick">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-xl font-black text-brand-ink">Steuer-Überblick (Richtwert)</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Schätzung aus Provisionen, Käuferschutz und Pro-Abos. Keine Steuerberatung.
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                <th className="py-2 pr-3">Zeitraum</th>
+                <th className="py-2 pr-3 text-right">Umsatz</th>
+                <th className="py-2 pr-3 text-right">davon MwSt.</th>
+                <th className="py-2 pr-3 text-right">Stripe (Worst Case)</th>
+                <th className="py-2 text-right">Verbleibend vor ESt./GewSt.</th>
+              </tr>
+            </thead>
+            <tbody className="text-brand-ink">
+              <tr className="border-b border-border/60">
+                <td className="py-2.5 pr-3 font-semibold">Dieser Monat</td>
+                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(monthTax.grossCents)}</td>
+                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(monthTax.vatCents)}</td>
+                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(monthTax.stripeFeeCents)}</td>
+                <td className="py-2.5 text-right font-bold tabular-nums">{euro(monthTax.remainingCents)}</td>
+              </tr>
+              <tr>
+                <td className="py-2.5 pr-3 font-semibold">Laufendes Jahr {year}</td>
+                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(yearTax.grossCents)}</td>
+                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(yearTax.vatCents)}</td>
+                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(yearTax.stripeFeeCents)}</td>
+                <td className="py-2.5 text-right font-bold tabular-nums">{euro(yearTax.remainingCents)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Stripe-Gebühren als Puffer mit {String(STRIPE_WORST_CASE_PERCENT).replace(".", ",")} % + {euroDecimal(STRIPE_WORST_CASE_FIXED_CENTS)} € je Zahlung auf den vollen Zahlbetrag inklusive Verkäuferanteil. Pro-Abos zählen als eigene Zahlung.
+          {data.platformTaxMode === "kleinunternehmer" ? " Aktuell Kleinunternehmer: keine MwSt. ausgewiesen." : " Aktuell regelbesteuert: MwSt. ist im Umsatz enthalten und herausgerechnet."}
+          {" "}Keine Steuerberatung.
+        </p>
       </section>
     </div>
   );

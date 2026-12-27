@@ -2,10 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/PageShell";
-import { FEES, feeForSale, feeProgress, feeTiers } from "@/lib/fees";
+import { FEES, MIN_FEE_CENTS, MIN_TIP_CENTS, PRO_MIN_FEE_CENTS, feeForSale, feeProgress, feeTiers } from "@/lib/fees";
 import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
 import { taxNotice } from "@/lib/tax-rules";
-import { Store, ArrowRight, TrendingDown, BadgePercent } from "lucide-react";
+import { Store, ArrowRight, TrendingDown, BadgePercent, ShieldCheck, Coins, Wallet, Percent } from "lucide-react";
 
 export const Route = createFileRoute("/gebuehren")({
   head: () => ({
@@ -17,6 +17,19 @@ export const Route = createFileRoute("/gebuehren")({
   component: FeesPage,
 });
 
+const QUICK_PRICES_CENTS = [500, 1000, 2000, 5000] as const;
+
+function euro(cents: number) {
+  return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
+}
+
+function parsePriceCents(raw: string): number | null {
+  const normalized = raw.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
+  const cents = Math.round(Number(normalized) * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
 function FeesPage() {
   const { data: taxMode = "kleinunternehmer" } = useQuery({
     queryKey: ["platform-tax-mode"],
@@ -25,18 +38,46 @@ function FeesPage() {
   });
   const [sales, setSales] = useState(0);
   const [isPro, setIsPro] = useState(false);
-  const rate = feeForSale({ kind: "digital", salesThisMonth: sales, isPro, priceCents: 2000 }).feeRate;
-  const price = 2000; // 20 €
-  const fee = feeForSale({ kind: "digital", salesThisMonth: sales, isPro, priceCents: price }).feeCents;
+  const [priceCents, setPriceCents] = useState(2000);
+  const [priceInput, setPriceInput] = useState("20,00");
+  const [priceError, setPriceError] = useState<string | null>(null);
+
+  const tierFixedCents = isPro ? FEES.proFixedCents : FEES.freeFixedCents;
+  const sale = feeForSale({ kind: "digital", salesThisMonth: sales, isPro, priceCents });
   const progress = feeProgress(sales, isPro);
   const tiers = feeTiers(isPro);
-  const maxPayoutPct = 100 - FEES.proFloorPct;
+  const nextFixedCents = isPro ? FEES.proFixedCents : FEES.freeFixedCents;
+  const nextFloorPct = isPro ? FEES.proFloorPct : FEES.digitalFloorPct;
+
+  function choosePrice(cents: number) {
+    setPriceCents(cents);
+    setPriceInput((cents / 100).toFixed(2).replace(".", ","));
+    setPriceError(null);
+  }
+
+  function updatePriceInput(raw: string) {
+    setPriceInput(raw);
+    const parsed = parsePriceCents(raw);
+    if (parsed === null || parsed < 100) {
+      setPriceError("Bitte einen Preis ab 1,00 € eingeben (z. B. 12,50).");
+      return;
+    }
+    setPriceError(null);
+    setPriceCents(parsed);
+  }
+
+  const progressWidth = Math.min(
+    100,
+    ((progress.stage + (progress.nextRatePct !== null ? 1 - progress.salesToNext / FEES.tierSize : 1)) /
+      (FEES.tierStages + 1)) *
+      100,
+  );
 
   return (
     <PageShell
       eyebrow="Gebühren"
       title="Transparente Gebühren. Keine Grundgebühr."
-      lead="Der Free-Tarif hat keine monatliche Grundgebühr. Bei Verkäufen wird eine transparente Provision berechnet, die mit deinen bezahlten Verkäufen im Monat sinkt."
+      lead="Der Free-Tarif hat keine monatliche Grundgebühr. Pro Verkauf wird eine Provision plus Festanteil berechnet. Die Provision sinkt mit deinen bezahlten Verkäufen im Monat."
     >
       <div className="not-prose mb-6 overflow-hidden rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
         <div className="flex items-start gap-4">
@@ -45,60 +86,181 @@ function FeesPage() {
           </span>
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-brand">Mehr Verkäufe, weniger Gebühr</p>
-            <p className="mt-2 font-display text-3xl font-black leading-tight tracking-tight text-brand-ink sm:text-4xl">
-              Bis zu {maxPayoutPct} % Auszahlung für erfolgreiche Creator
+            <p className="mt-2 font-display text-3xl font-black leading-[1.18] pb-1 tracking-tight text-brand-ink sm:text-4xl">
+              Bis auf {FEES.proFloorPct} % Provision (+ {euro(FEES.proFixedCents)} Festanteil)
             </p>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt. Free startet bei {FEES.digitalStartPct} %, Pro bei {FEES.proDigitalStartPct} % – die Stufe bleibt bis zum Monatsende.
+              Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt. Free startet bei{" "}
+              {FEES.digitalStartPct} % (+ {euro(FEES.freeFixedCents)} Festanteil), Pro bei {FEES.proDigitalStartPct} % (+{" "}
+              {euro(FEES.proFixedCents)} Festanteil). Die Stufe bleibt bis zum Monatsende. Zusätzlich gilt pro Verkauf eine Mindestgebühr.
             </p>
           </div>
         </div>
       </div>
 
-      <p className="not-prose mb-4 rounded-2xl border border-border bg-card px-4 py-3 text-xs font-semibold text-muted-foreground">
-        Alle Preise sind Brutto-Endpreise. {taxNotice(taxMode)}{taxMode === "regular" ? " Die MwSt. ist im Bruttopreis enthalten und wird herausgerechnet." : ""}
+      <p className="not-prose mb-6 rounded-2xl border border-border bg-card px-4 py-3 text-xs font-semibold text-muted-foreground">
+        Alle Preise sind Brutto-Endpreise. {taxNotice(taxMode)}
+        {taxMode === "regular" ? " Die MwSt. ist im Bruttopreis enthalten und wird herausgerechnet." : ""}
       </p>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-3xl border border-brand/30 bg-brand-soft/50 p-6">
-          <div className="text-xs font-bold uppercase tracking-widest text-brand">Free</div>
-          <div className="mt-2 font-display text-5xl font-black text-brand-ink">{FEES.digitalStartPct}<span className="text-2xl">%</span></div>
-          <div className="text-sm text-muted-foreground">15 % Provision · 0,40 € Festanteil · mindestens 0,60 €</div>
-        </div>
-        <div className="rounded-3xl border border-amber-300/60 bg-amber-100/40 p-6">
-          <div className="text-xs font-bold uppercase tracking-widest text-amber-700">Pro · 4,99 € / Monat</div>
-          <div className="mt-2 font-display text-5xl font-black text-brand-ink">{FEES.proDigitalStartPct}<span className="text-2xl">%</span></div>
-          <div className="text-sm text-muted-foreground">10 % Provision · 0,30 € Festanteil · mindestens 0,50 €</div>
-        </div>
+      <div className="not-prose grid gap-4 sm:grid-cols-3">
+        <CoreBenefit icon={<Coins className="h-5 w-5" />} title="0 € Einstellgebühr" text="Shop eröffnen und loslegen, ohne Startkosten." />
+        <CoreBenefit icon={<Store className="h-5 w-5" />} title="0 € monatliche Grundgebühr (Free)" text="Im Free-Tarif zahlst du nur bei Verkäufen." />
+        <CoreBenefit
+          icon={<TrendingDown className="h-5 w-5" />}
+          title="Provision sinkt alle 25 Verkäufe um 1 Prozentpunkt"
+          text={`Free bis ${FEES.digitalFloorPct} %, Pro bis ${FEES.proFloorPct} % – automatisch pro Monat.`}
+        />
       </div>
 
-      <h2>So sinkt deine Gebühr</h2>
-      <p>
-        Mit jeweils <strong>{FEES.tierSize} bezahlten Verkäufen</strong> sinkt die Provision um <strong>{FEES.reductionPerTier} Prozentpunkt</strong>. Es gibt bis zu fünf Stufen. Free fällt auf mindestens 10 %, Pro auf mindestens 5 %. Am ersten Tag jedes Monats beginnt die Zählung neu.
+      <div className="not-prose mt-6 grid items-stretch gap-4 sm:grid-cols-2">
+        <TariffCard
+          name="Free"
+          price="0 € / Monat"
+          accent={false}
+          rows={[
+            `${FEES.digitalStartPct} % → ${FEES.digitalFloorPct} % Provision`,
+            `+ ${euro(FEES.freeFixedCents)} Festanteil pro Verkauf`,
+            "Mindestgebühr 0,60 € pro Verkauf",
+          ]}
+        />
+        <TariffCard
+          name="Pro"
+          price="4,99 € / Monat"
+          accent
+          rows={[
+            `${FEES.proDigitalStartPct} % → ${FEES.proFloorPct} % Provision`,
+            `+ ${euro(FEES.proFixedCents)} Festanteil pro Verkauf`,
+            "Mindestgebühr 0,50 € pro Verkauf",
+          ]}
+        />
+      </div>
+
+      <h2 className="mt-10">Rechne nach</h2>
+      <p className="text-muted-foreground">
+        Wähle Tarif, Produktpreis und Anzahl der bezahlten Verkäufe in diesem Monat. Der Festanteil und die Mindestgebühr sind immer enthalten.
       </p>
 
-      <div className="not-prose rounded-3xl border border-border bg-card p-5">
-        <div className="mb-3 text-xs font-bold uppercase tracking-widest text-brand">Rechne nach</div>
-        <div className="flex flex-wrap gap-2">
+      <div className="not-prose rounded-3xl border border-border bg-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
+            aria-pressed={!isPro}
             onClick={() => setIsPro(false)}
-            className={`rounded-full px-4 py-2 text-sm font-bold ${!isPro ? "bg-brand text-primary-foreground" : "border border-border bg-card text-brand-ink"}`}
+            className={`min-h-10 rounded-full px-4 py-2 text-sm font-bold transition-colors ${
+              !isPro ? "bg-brand text-primary-foreground" : "border border-border bg-card text-brand-ink hover:border-brand/50"
+            }`}
           >
             Free
           </button>
           <button
+            type="button"
+            aria-pressed={isPro}
             onClick={() => setIsPro(true)}
-            className={`rounded-full px-4 py-2 text-sm font-bold ${isPro ? "bg-gold text-gold-foreground" : "border border-border bg-card text-brand-ink"}`}
+            className={`min-h-10 rounded-full px-4 py-2 text-sm font-bold transition-colors ${
+              isPro ? "bg-gold text-gold-foreground" : "border border-border bg-card text-brand-ink hover:border-brand/50"
+            }`}
           >
-            Pro
+            Pro · 4,99 € / Monat
           </button>
         </div>
-        <label className="mt-5 block text-sm font-semibold text-brand-ink">
-          Verkäufe diesen Monat: <span className="text-brand">{sales}</span>
-        </label>
-        <input
-          type="range" min={0} max={300} step={1} value={sales} onChange={(e) => setSales(Number(e.target.value))} className="mt-2 w-full accent-[oklch(var(--brand))]"
-        />
+
+        <div className="mt-5 grid gap-5 lg:grid-cols-2">
+          <div>
+            <label className="block text-sm font-semibold text-brand-ink" htmlFor="product-price">
+              Produktpreis
+            </label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {QUICK_PRICES_CENTS.map((cents) => (
+                <button
+                  key={cents}
+                  type="button"
+                  onClick={() => choosePrice(cents)}
+                  aria-pressed={priceCents === cents}
+                  className={`min-h-9 rounded-full border px-3.5 text-xs font-bold transition-colors ${
+                    priceCents === cents
+                      ? "border-brand bg-brand-soft text-brand-ink"
+                      : "border-border bg-card text-muted-foreground hover:border-brand/50 hover:text-brand-ink"
+                  }`}
+                >
+                  {cents / 100} €
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-muted-foreground">Eigene Zahl ab 1,00 €:</span>
+              <div className="relative">
+                <input
+                  id="product-price"
+                  type="text"
+                  inputMode="decimal"
+                  value={priceInput}
+                  onChange={(event) => updatePriceInput(event.target.value)}
+                  className="min-h-10 w-28 rounded-xl border border-border bg-background pl-3 pr-7 text-sm font-semibold text-brand-ink"
+                  placeholder="20,00"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">€</span>
+              </div>
+            </div>
+            {priceError && <p className="mt-2 text-xs font-semibold text-destructive">{priceError}</p>}
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-brand-ink" htmlFor="sales-range">
+              Verkäufe diesen Monat: <span className="text-brand">{sales}{sales >= 150 ? "+" : ""}</span>
+            </label>
+            <input
+              id="sales-range"
+              type="range"
+              min={0}
+              max={150}
+              step={1}
+              value={sales}
+              onChange={(event) => setSales(Number(event.target.value))}
+              className="mt-3 w-full accent-[oklch(var(--brand))]"
+            />
+            <div className="mt-1 flex justify-between text-[11px] font-semibold text-muted-foreground">
+              <span>0</span>
+              <span>25</span>
+              <span>50</span>
+              <span>75</span>
+              <span>100</span>
+              <span>125</span>
+              <span>150+</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat icon={<Percent className="h-4 w-4" />} label="Provision" value={`${sale.feeRate} %`} />
+          <Stat
+            icon={<BadgePercent className="h-4 w-4" />}
+            label="Gebühr gesamt"
+            value={euro(sale.feeCents)}
+            hint={`inkl. ${euro(tierFixedCents)} Festanteil / Mindestgebühr`}
+          />
+          <Stat
+            icon={<Wallet className="h-4 w-4" />}
+            label="Dein Auszahlungsguthaben"
+            value={euro(sale.payoutCents)}
+            hint={`bei ${euro(priceCents)} Produktpreis`}
+          />
+          <Stat
+            icon={<TrendingDown className="h-4 w-4" />}
+            label="Nächste Stufe"
+            value={
+              progress.nextRatePct !== null
+                ? `Noch ${progress.salesToNext} Verkäufe`
+                : "Höchste Stufe"
+            }
+            hint={
+              progress.nextRatePct !== null
+                ? `danach ${progress.nextRatePct} % Provision`
+                : `${progress.ratePct} % Provision erreicht`
+            }
+          />
+        </div>
+
         <div className="mt-6">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-muted-foreground">
@@ -114,9 +276,16 @@ function FeesPage() {
             {tiers.map((tier) => {
               const reached = tier.stage <= progress.stage;
               const active = tier.stage === progress.stage;
-              const range = tier.maxSales === null
-                ? `ab ${tier.minSales} Verkäufe`
-                : `${tier.minSales}–${tier.maxSales} Verkäufe`;
+              const range =
+                tier.maxSales === null
+                  ? `ab ${tier.minSales} Verkäufen`
+                  : `${tier.minSales}–${tier.maxSales} Verkäufe`;
+              const example = feeForSale({
+                kind: "digital",
+                priceCents,
+                salesThisMonth: tier.minSales,
+                isPro,
+              });
               return (
                 <li key={tier.stage} className="flex items-center gap-3">
                   <span
@@ -131,7 +300,7 @@ function FeesPage() {
                     {tier.stage + 1}
                   </span>
                   <div
-                    className={`flex flex-1 flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 transition-colors ${
+                    className={`flex flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl border px-4 py-2.5 transition-colors ${
                       active
                         ? "border-brand bg-brand-soft/60"
                         : reached
@@ -139,12 +308,13 @@ function FeesPage() {
                           : "border-border bg-card"
                     }`}
                   >
-                    <span className="text-xs font-semibold text-muted-foreground">{range}</span>
+                    <span className="min-w-28 text-xs font-semibold text-muted-foreground">{range}</span>
                     <span className={`font-display text-lg font-black tabular-nums ${active ? "text-brand" : "text-brand-ink"}`}>
                       {tier.ratePct} % Provision
                     </span>
-                    <span className="w-full text-[11px] font-semibold text-muted-foreground sm:w-auto">
-                      {100 - tier.ratePct} % Auszahlung
+                    <span className="text-xs font-semibold text-muted-foreground">+ {euro(nextFixedCents)} Festanteil</span>
+                    <span className="text-xs font-semibold text-brand-ink">
+                      Beispiel bei {euro(priceCents)}: {euro(example.feeCents)} Gebühr
                     </span>
                   </div>
                 </li>
@@ -152,51 +322,124 @@ function FeesPage() {
             })}
           </ol>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface">
-            <div
-              className="h-full rounded-full bg-brand transition-all"
-              style={{ width: `${Math.min(100, ((progress.stage + (progress.nextRatePct !== null ? 1 - progress.salesToNext / FEES.tierSize : 1)) / (FEES.tierStages + 1)) * 100)}%` }}
-            />
+            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${progressWidth}%` }} />
           </div>
-        </div>
-
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Stat label="Aktueller Satz" value={`${rate} %`} />
-          <Stat label="Bei 20 € Produkt" value={`${(fee / 100).toFixed(2)} € Gebühr`} />
-          <Stat label="Dein Auszahlungsguthaben" value={`${((price - fee) / 100).toFixed(2)} €`} />
+          <p className="mt-2 text-xs text-muted-foreground">
+            Höchste Stufe: {nextFloorPct} % Provision (+ {euro(tierFixedCents)} Festanteil). Es greift immer die Mindestgebühr von{" "}
+            {euro(isPro ? PRO_MIN_FEE_CENTS : MIN_FEE_CENTS)} pro Verkauf.
+          </p>
         </div>
       </div>
 
-      <h2>Beispielstaffeln</h2>
-      <ul>
-        <li>Free: 0–24 Verkäufe 15 %, 25–49 14 %, 50–74 13 %, 75–99 12 %, 100–124 11 %, ab 125 10 % plus 0,40 €.</li>
-        <li>Pro: 0–24 Verkäufe 10 %, 25–49 9 %, 50–74 8 %, 75–99 7 %, 100–124 6 %, ab 125 5 % plus 0,30 €.</li>
-        <li>Mindestgebühr pro Verkauf: Free 0,60 €, Pro 0,50 €.</li>
-        <li>Mindestpreis: kostenpflichtige Produkte ab 1,00 €, Gratis-Downloads ab 0,00 €.</li>
-        <li>Am 1. des nächsten Monats startet die Staffel wieder bei 0 Verkäufen.</li>
-      </ul>
+      <h2 className="mt-10">Gut zu wissen</h2>
+      <div className="not-prose grid gap-4 sm:grid-cols-2">
+        <InfoCard
+          icon={<ShieldCheck className="h-5 w-5" />}
+          title="Käuferschutz"
+          text="3,2 % + 0,30 € des Produktwerts. Bei einem Produktwert von 0 € (Gratis-Download) ist der Käuferschutz gratis."
+        />
+        <InfoCard
+          icon={<Coins className="h-5 w-5" />}
+          title="Trinkgeld"
+          text={`Trinkgeld nutzt dieselbe gestaffelte Gebühr wie ein Verkauf (Prozent + Festanteil + Mindestgebühr). Möglich ab ${euro(MIN_TIP_CENTS)}.`}
+        />
+        <InfoCard
+          icon={<Store className="h-5 w-5" />}
+          title="Mindestpreis"
+          text="Kostenpflichtige Produkte starten ab 1,00 €. Gratis-Downloads sind ab 0,00 € möglich."
+        />
+        <InfoCard
+          icon={<TrendingDown className="h-5 w-5" />}
+          title="Monatlicher Reset"
+          text="Am 1. jedes Monats startet die Zählung der bezahlten Verkäufe wieder bei 0. Trinkgeld zählt nicht als Verkauf für die Stufen."
+        />
+      </div>
 
-      <h2>Weitere Kosten</h2>
-      <ul>
-        <li>Die feste Gebühr und die Prozentprovision werden pro Verkauf gemeinsam berechnet.</li>
-        <li>Keine CreaHQ-Setup- oder Listinggebühr für den Standard-Shop.</li>
-      </ul>
+      <p className="not-prose mt-4 rounded-2xl border border-border bg-surface px-4 py-3 text-xs font-semibold text-muted-foreground">
+        Steuerhinweis: {taxNotice(taxMode)} Keine Steuerberatung.
+      </p>
 
       <div className="not-prose mt-10 flex flex-wrap items-center gap-3">
-        <Link to="/auth" search={{ mode: "signin" as const }} className="group inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground transition-colors hover:bg-brand/90">
+        <Link
+          to="/auth"
+          search={{ mode: "signin" as const }}
+          className="group inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground transition-colors hover:bg-brand/90"
+        >
           <Store className="h-4 w-4" /> Shop kostenlos eröffnen
           <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
         </Link>
-        <Link to="/hilfe" className="text-sm font-semibold text-brand hover:underline">Noch Fragen? →</Link>
+        <Link to="/hilfe" className="text-sm font-semibold text-brand hover:underline">
+          Noch Fragen?
+        </Link>
       </div>
     </PageShell>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function CoreBenefit({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
   return (
-    <div className="rounded-2xl border border-border bg-surface-warm p-3">
-      <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
-      <div className="font-display text-lg font-black text-brand-ink">{value}</div>
+    <div className="rounded-3xl border border-border bg-card p-5">
+      <span className="grid h-10 w-10 place-items-center rounded-2xl bg-brand-soft text-brand">{icon}</span>
+      <div className="mt-3 font-display text-base font-black text-brand-ink">{title}</div>
+      <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+    </div>
+  );
+}
+
+function TariffCard({
+  name,
+  price,
+  rows,
+  accent,
+}: {
+  name: string;
+  price: string;
+  rows: string[];
+  accent?: boolean;
+}) {
+  return (
+    <div
+      className={`flex h-full flex-col rounded-3xl border p-6 ${
+        accent ? "border-gold/60 bg-gold/10" : "border-brand/30 bg-brand-soft/50"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className={`text-xs font-bold uppercase tracking-widest ${accent ? "text-gold-foreground" : "text-brand"}`}>{name}</span>
+        <span className="rounded-full bg-card px-3 py-1 text-xs font-bold text-brand-ink">{price}</span>
+      </div>
+      <ul className="mt-4 space-y-2 text-sm text-brand-ink">
+        {rows.map((row) => (
+          <li key={row} className="flex items-start gap-2">
+            <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${accent ? "bg-gold-foreground" : "bg-brand"}`} />
+            <span>{row}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Stat({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-2xl border border-border bg-surface-warm p-4">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+        <span className="text-brand">{icon}</span>
+        {label}
+      </div>
+      <div className="mt-1 font-display text-lg font-black text-brand-ink">{value}</div>
+      {hint && <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>}
+    </div>
+  );
+}
+
+function InfoCard({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <div className="rounded-3xl border border-border bg-card p-5">
+      <div className="flex items-center gap-2">
+        <span className="grid h-9 w-9 place-items-center rounded-2xl bg-brand-soft text-brand">{icon}</span>
+        <span className="font-display text-base font-black text-brand-ink">{title}</span>
+      </div>
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
     </div>
   );
 }

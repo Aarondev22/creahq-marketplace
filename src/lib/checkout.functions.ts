@@ -7,6 +7,7 @@ import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { buyerProtectionFeeCents, calculateTipSplit, validateTipCents } from "@/lib/fees";
 import { generateUniqueLicenseKey } from "@/lib/license-keys";
 import { stockPurchaseError } from "@/lib/tax-rules";
+import { isProActive } from "@/lib/shopTheme";
 import {
   licenseTypeLabel,
   normalizeLicenseType,
@@ -162,6 +163,26 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const sellerIds = [...new Set(lines.map(line => line.listing.seller_id))];
+    const monthStart = new Date();
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const [sellerPlansResult, monthSalesResult] = await Promise.all([
+      supabaseAdmin.from("profiles").select("id,is_pro,pro_expires_at").in("id", sellerIds),
+      supabaseAdmin
+        .from("order_items")
+        .select("seller_id,qty,orders!inner(status)")
+        .in("seller_id", sellerIds)
+        .gte("created_at", monthStart.toISOString())
+        .in("orders.status", ["paid", "fulfilled"]),
+    ]);
+    const sellerProThisMonth = new Map<string, boolean>();
+    for (const plan of sellerPlansResult.data ?? []) {
+      sellerProThisMonth.set(plan.id, isProActive(!!plan.is_pro, plan.pro_expires_at));
+    }
+    const sellerSalesThisMonth = new Map<string, number>();
+    for (const row of (monthSalesResult.data ?? []) as { seller_id: string; qty: number }[]) {
+      sellerSalesThisMonth.set(row.seller_id, (sellerSalesThisMonth.get(row.seller_id) ?? 0) + (row.qty ?? 0));
+    }
     const { data: blocks, error: blocksError } = await supabaseAdmin.from("user_blocks").select("blocker_id,blocked_id").eq("blocked_id", userId).in("blocker_id", sellerIds);
     if (blocksError) return { error: "Die Kauferlaubnis konnte nicht geprüft werden." };
     if (sellerBlocksBuyer(blocks ?? [], sellerIds, userId)) return { error: "Ein oder mehrere Verkäufer in deinem Warenkorb akzeptieren keine Bestellungen von deinem Konto." };
@@ -333,7 +354,10 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
     const { error: itemsError } = await supabaseAdmin.from("order_items").insert(
       lines.map((line, index) => {
-        const tipSplit = calculateTipSplit(line.item.tip_cents ?? 0);
+        const tipSplit = calculateTipSplit(line.item.tip_cents ?? 0, {
+          isPro: sellerProThisMonth.get(line.listing.seller_id) ?? false,
+          salesThisMonth: sellerSalesThisMonth.get(line.listing.seller_id) ?? 0,
+        });
         return {
           order_id: orderId,
           listing_id: line.listing.id,

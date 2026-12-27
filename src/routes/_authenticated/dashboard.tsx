@@ -23,7 +23,7 @@ import { OrderReceiptDialog } from "@/components/OrderReceiptDialog";
 import { fetchSellerStatus, setSellerListingStatus } from "@/lib/seller.functions";
 import { SALES_FOR_LISTING_UPGRADE } from "@/lib/listing-limits";
 import { OperatorDashboard } from "@/components/OperatorDashboard";
-import { dac7Progress, vatLimitProgress } from "@/lib/tax-rules";
+import { buildCsv, dac7Progress, vatLimitProgress } from "@/lib/tax-rules";
 import { fetchCreatorAnalytics, type CreatorAnalyticsEvent } from "@/lib/creator-analytics.functions";
 import {
   cancelListingSubscription,
@@ -494,7 +494,7 @@ function Dashboard() {
             <div>
               <div className="font-display text-lg font-black text-brand-ink">CreaHQ Pro · 4,99 € / Monat</div>
               <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                10 % Startgebühr plus 0,30 €, 1 GB Dateien insgesamt pro Produkt, 10 Uploads pro Tag, visueller Shop-Baukasten und Pro Spotlight.
+                Startgebühr 10 % + 0,30 €, sinkt bis auf 5 %. Dazu 1 GB Dateien pro Produkt, 10 Uploads pro Tag, Shop-Baukasten und Pro Spotlight.
               </p>
             </div>
           </div>
@@ -1451,6 +1451,12 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
     const gross = sale.unit_price_cents * sale.qty;
     return sum + (sale.platform_fee_cents ?? calculateOrderBumpSplit(gross).creahqShareCents);
   }, 0);
+  const currentMonthStartDate = new Date();
+  currentMonthStartDate.setDate(1);
+  currentMonthStartDate.setHours(0, 0, 0, 0);
+  const salesThisMonth = sales
+    .filter((sale) => new Date(sale.created_at).getTime() >= currentMonthStartDate.getTime())
+    .reduce((sum, sale) => sum + sale.qty, 0);
   const sums = { held: 0, frozen: 0, released: 0 };
   for (const s of sales) {
     const st = escrowState(s.created_at, s.report?.status === "open").state;
@@ -1464,42 +1470,93 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
   }
   const eur = (c: number) => (c / 100).toFixed(2).replace(".", ",") + " €";
 
+  function exportSalesCsv() {
+    const rows = sales.map((sale) => {
+      const grossCents = sale.unit_price_cents * sale.qty;
+      const fee = feeForSale({
+        kind: "digital",
+        priceCents: grossCents,
+        salesThisMonth,
+        isPro: sale.seller_is_pro,
+      });
+      const bumpSplit = sale.order_bump_source_listing_id ? calculateOrderBumpSplit(grossCents) : null;
+      const platformFeeCents = sale.platform_fee_cents ?? (bumpSplit ? bumpSplit.creahqShareCents : fee.feeCents);
+      const payoutCents = sale.payout_cents ?? (bumpSplit ? bumpSplit.creatorShareCents : grossCents - platformFeeCents);
+      const escrow = escrowState(sale.created_at, sale.report?.status === "open");
+      const status = escrow.state === "held"
+        ? "In 10-Tage-Treuhand"
+        : escrow.state === "frozen"
+          ? "Treuhand pausiert"
+          : "Auszahlungsbereit";
+      const decimal = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+      return [
+        new Date(sale.created_at).toLocaleDateString("de-DE"),
+        sale.listing_title,
+        sale.qty,
+        decimal(grossCents + sale.shipping_cents),
+        decimal(sale.creator_tip_cents),
+        decimal(platformFeeCents),
+        decimal(payoutCents + sale.shipping_cents + sale.creator_tip_cents),
+        status,
+      ];
+    });
+    const csv = buildCsv(
+      ["Datum", "Produkt", "Menge", "Brutto-Erlös", "Trinkgeld-Anteil", "Gebühr", "Dein Anteil", "Status"],
+      rows,
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `creahq-einnahmen-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <section className="mt-8">
-      <div className="mb-5">
-        <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
-          <TrendingUp className="h-5 w-5 text-brand" /> Deine Verkäufe
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">Verkäufe, Gebühren und Auszahlungsstatus auf einen Blick.</p>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink">
+            <TrendingUp className="h-5 w-5 text-brand" /> Deine Verkäufe
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">Verkäufe, Gebühren und Auszahlungsstatus auf einen Blick.</p>
+        </div>
+        <button
+          type="button"
+          onClick={exportSalesCsv}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-xs font-bold text-brand-ink transition-colors hover:border-brand hover:text-brand"
+        >
+          <Download className="h-4 w-4" /> Einnahmen als CSV exportieren
+        </button>
       </div>
-      <div className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 text-sm text-amber-950">
-        Die angezeigten Beträge sind dein Anteil nach CreaHQ-Gebühr, so wie sie beim Verkauf festgehalten wurde. Die 10-Tage-Frist ist eine vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
+      <div className="mb-4 rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
+        Die angezeigten Beträge sind dein Anteil nach CreaHQ-Gebühr, so wie sie beim Verkauf festgehalten wurde. Die 10-Tage-Frist ist ein vorgesehenes Auszahlungssystem und nicht mit einer tatsächlichen Auszahlung verbunden, solange Stripe Connect noch nicht eingerichtet ist.
       </div>
       {bumpSales.length > 0 && (
         <div className="mb-4 rounded-3xl border border-brand/25 bg-brand-soft/30 p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-lg font-black text-brand-ink">Order-Bumps</h3>
+            <div>
+              <h3 className="font-display text-lg font-black text-brand-ink">Order-Bumps</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Pauschal 20 % CreaHQ-Anteil, 80 % dein Anteil.
+              </p>
+            </div>
             <span className="rounded-full bg-card px-3 py-1 text-[11px] font-bold text-brand-ink">
               {bumpSales.length} verkaufte Zusatz-Empfehlung{bumpSales.length === 1 ? "" : "en"}
             </span>
           </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="rounded-2xl bg-card p-3">
               <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Verkaufserlös</div>
               <strong className="mt-1 block font-display text-xl font-black text-brand-ink">{eur(bumpGrossCents)}</strong>
-            </div>
-            <div className="rounded-2xl bg-card p-3">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">CreaHQ-Anteil (20 %)</div>
-              <strong className="mt-1 block font-display text-xl font-black text-brand-ink">{eur(bumpCreahqCents)}</strong>
+              <div className="mt-0.5 text-[11px] text-muted-foreground">CreaHQ-Anteil: {eur(bumpCreahqCents)}</div>
             </div>
             <div className="rounded-2xl bg-card p-3">
               <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dein Anteil (80 %)</div>
               <strong className="mt-1 block font-display text-xl font-black text-brand">{eur(bumpGrossCents - bumpCreahqCents)}</strong>
             </div>
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            Für verkaufte Zusatz-Empfehlungen gelten pauschal 20 % CreaHQ-Anteil – wie beim Trinkgeld.
-          </p>
         </div>
       )}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
@@ -1525,7 +1582,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                   const fee = feeForSale({
                     kind: "digital",
                     priceCents: grossCents,
-                    salesThisMonth: 0,
+                    salesThisMonth,
                     isPro: s.seller_is_pro,
                   });
                   const bumpSplit = s.order_bump_source_listing_id
@@ -1549,7 +1606,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                     )}
                     {s.creator_tip_cents > 0 && (
                       <p className="mt-2 text-xs font-semibold text-emerald-700">
-                        Verkaufserlös: {eur(grossCents)} · Trinkgeld: +{eur(s.creator_tip_cents)} (80 %)
+                        Verkaufserlös: {eur(grossCents)} · Trinkgeld (dein Anteil): +{eur(s.creator_tip_cents)}
                       </p>
                     )}
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border/70 pt-3 text-xs sm:grid-cols-4">
