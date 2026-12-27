@@ -29,10 +29,20 @@ export type OperatorDashboardData = {
   openEscrowCents: number;
   activeProCount: number;
   proSubscriptionCents: number;
+  monthRevenueCents: number;
+  monthOrders: number;
   yearRevenueCents: number;
+  yearOrders: number;
+  foundingYear: number | null;
   platformTaxMode: PlatformTaxMode;
   orders: OperatorOrderRow[];
 };
+
+function normalizeFoundingYear(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const year = Number(value);
+  return Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : null;
+}
 
 type PaidOrder = {
   id: string;
@@ -101,14 +111,28 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       }
     }
 
-    const { data: settingsRow } = await db
+    let platformTaxMode: PlatformTaxMode = "kleinunternehmer";
+    let foundingYear: number | null = null;
+    const settingsResult = await db
       .from("platform_settings")
-      .select("platform_tax_mode")
+      .select("platform_tax_mode,founding_year")
       .eq("id", 1)
       .maybeSingle();
-    const platformTaxMode = normalizePlatformTaxMode(
-      (settingsRow as { platform_tax_mode?: unknown } | null)?.platform_tax_mode,
-    );
+    if (settingsResult.error) {
+      // Fallback, falls die Migration für founding_year noch nicht angewendet ist.
+      const fallback = await db
+        .from("platform_settings")
+        .select("platform_tax_mode")
+        .eq("id", 1)
+        .maybeSingle();
+      platformTaxMode = normalizePlatformTaxMode(
+        (fallback.data as { platform_tax_mode?: unknown } | null)?.platform_tax_mode,
+      );
+    } else {
+      const row = settingsResult.data as { platform_tax_mode?: unknown; founding_year?: unknown } | null;
+      platformTaxMode = normalizePlatformTaxMode(row?.platform_tax_mode);
+      foundingYear = normalizeFoundingYear(row?.founding_year);
+    }
 
     const { data: proProfiles } = await db
       .from("profiles")
@@ -126,13 +150,18 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       itemsByOrder.set(item.order_id, list);
     }
 
-    const currentYear = new Date().getFullYear();
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
     let commissionCents = 0;
     let tipFeeCents = 0;
     let protectionCents = 0;
     let gmvCents = 0;
     let openEscrowCents = 0;
+    let monthRevenueCents = proSubscriptionCents;
     let yearRevenueCents = proSubscriptionCents;
+    let monthOrders = 0;
+    let yearOrders = 0;
     const csvOrders: OperatorOrderRow[] = [];
 
     for (const order of orders) {
@@ -158,9 +187,16 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       protectionCents += orderProtection;
       gmvCents += productsCents + tipsCents;
 
-      const createdYear = new Date(order.paid_at ?? order.created_at).getFullYear();
+      const paidDate = new Date(order.paid_at ?? order.created_at);
+      const createdYear = paidDate.getFullYear();
       if (createdYear === currentYear) {
-        yearRevenueCents += orderCommission + orderTipFees + orderProtection;
+        const revenue = orderCommission + orderTipFees + orderProtection;
+        yearRevenueCents += revenue;
+        yearOrders += 1;
+        if (paidDate.getMonth() === currentMonth) {
+          monthRevenueCents += revenue;
+          monthOrders += 1;
+        }
       }
 
       const escrow = escrowState(order.created_at, false).state;
@@ -190,10 +226,38 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       openEscrowCents,
       activeProCount,
       proSubscriptionCents,
+      monthRevenueCents,
+      monthOrders,
       yearRevenueCents,
+      yearOrders,
+      foundingYear,
       platformTaxMode,
       orders: csvOrders,
     };
+  });
+
+/** Betreiber: Gründungsjahr für die § 19 UStG-Grenze speichern (leer = kein Gründungsjahr). */
+export const savePlatformFoundingYear = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { foundingYear: unknown }) => ({ foundingYear: d?.foundingYear ?? null }))
+  .handler(async ({ data, context }): Promise<{ foundingYear: number | null }> => {
+    await assertAdmin(context as AdminCtx);
+    let foundingYear: number | null = null;
+    if (data.foundingYear !== null && data.foundingYear !== "") {
+      const year = Number(data.foundingYear);
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+        throw new Error("Bitte ein gültiges Gründungsjahr zwischen 2000 und 2100 angeben.");
+      }
+      foundingYear = year;
+    }
+    const db = await adminDb();
+    const { error } = await db
+      .from("platform_settings")
+      .upsert({ id: 1, founding_year: foundingYear, updated_at: new Date().toISOString() }, { onConflict: "id" });
+    if (error) {
+      throw new Error("Gründungsjahr konnte nicht gespeichert werden. Ist die neueste Datenbank-Migration angewendet?");
+    }
+    return { foundingYear };
   });
 
 export type Dac7SellerRow = {

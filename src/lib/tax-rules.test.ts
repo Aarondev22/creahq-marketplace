@@ -4,6 +4,7 @@ import {
   DAC7_SALES_THRESHOLD,
   buildCsv,
   dac7Progress,
+  estimateTaxCents,
   isDac7Reportable,
   normalizePlatformTaxMode,
   normalizeSellerTaxStatus,
@@ -66,6 +67,40 @@ describe("Umsatzgrenzen Kleinunternehmer", () => {
     expect(vatLimitProgress(2_500_001).exceedsPrevYearLimit).toBe(true);
     expect(vatLimitProgress(5_000_000).currentYearPercent).toBe(50);
     expect(vatLimitProgress(10_000_001).exceedsCurrentYearLimit).toBe(true);
+  });
+
+  it("nutzt im Gründungsjahr 25.000 € und liefert eine Status-Ampel", () => {
+    const founding = { foundingYear: 2026, currentYear: 2026 };
+    const normal = { foundingYear: 2025, currentYear: 2026 };
+    expect(vatLimitProgress(0, founding)).toMatchObject({
+      activeLimitCents: 2_500_000,
+      isFoundingYear: true,
+      status: "ok",
+    });
+    expect(vatLimitProgress(0, normal)).toMatchObject({
+      activeLimitCents: 10_000_000,
+      isFoundingYear: false,
+    });
+    expect(vatLimitProgress(2_000_000, founding).status).toBe("warn");
+    expect(vatLimitProgress(2_500_000, founding).status).toBe("exceeded");
+    expect(vatLimitProgress(8_000_000, normal).status).toBe("warn");
+    expect(vatLimitProgress(10_000_000, normal).status).toBe("exceeded");
+  });
+});
+
+describe("Steuer-Schätzung", () => {
+  it("rechnet MwSt. heraus und zieht Stripe-Worst-Case ab", () => {
+    const klein = estimateTaxCents(100_000, 10, "kleinunternehmer");
+    expect(klein.vatCents).toBe(0);
+    expect(klein.netCents).toBe(100_000);
+    expect(klein.stripeFeeCents).toBe(2_900 + 250);
+    expect(klein.remainingCents).toBe(100_000 - 3_150);
+
+    const regular = estimateTaxCents(119_000, 0, "regular");
+    expect(regular.netCents).toBe(100_000);
+    expect(regular.vatCents).toBe(19_000);
+    expect(regular.stripeFeeCents).toBe(Math.round(119_000 * 0.029));
+    expect(regular.remainingCents).toBe(100_000 - Math.round(119_000 * 0.029));
   });
 });
 

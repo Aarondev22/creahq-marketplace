@@ -74,22 +74,56 @@ describe("calculateTipSplit", () => {
     });
   });
 
-  it("splits tips 80/20 without buyer protection fees", () => {
+  it("uses the tiered sale fee for Free without buyer protection fees", () => {
+    // 200 Cent bei 15 % + 0,40 € Festanteil = 70 Cent Gebühr
     expect(calculateTipSplit(200)).toEqual({
-      creatorShareCents: 160,
-      creahqShareCents: 40,
+      creatorShareCents: 130,
+      creahqShareCents: 70,
       buyerProtectionFeeCents: 0,
     });
+    // 251 Cent bei 15 % + 0,40 € = 78 Cent Gebühr
     expect(calculateTipSplit(251)).toEqual({
-      creatorShareCents: 200,
-      creahqShareCents: 51,
+      creatorShareCents: 173,
+      creahqShareCents: 78,
       buyerProtectionFeeCents: 0,
     });
+  });
+
+  it("follows the monthly sales tiers", () => {
+    // Stufe 1 (25 Verkäufe): 14 % + 0,40 € = 68 Cent
+    expect(calculateTipSplit(200, { salesThisMonth: 25 })).toEqual({
+      creatorShareCents: 132,
+      creahqShareCents: 68,
+      buyerProtectionFeeCents: 0,
+    });
+    // Stufe 5 (125 Verkäufe): 10 % + 0,40 € = 60 Cent (Mindestgebühr)
+    expect(calculateTipSplit(200, { salesThisMonth: 125 })).toEqual({
+      creatorShareCents: 140,
+      creahqShareCents: 60,
+      buyerProtectionFeeCents: 0,
+    });
+  });
+
+  it("uses Pro rates and the Pro minimum fee", () => {
+    // Pro Stufe 0: 10 % + 0,30 € = 50 Cent
+    expect(calculateTipSplit(200, { isPro: true })).toEqual({
+      creatorShareCents: 150,
+      creahqShareCents: 50,
+      buyerProtectionFeeCents: 0,
+    });
+    // Pro Stufe 5: 5 % + 0,30 € = 50 Cent (Mindestgebühr 0,50 € greift)
+    expect(calculateTipSplit(200, { isPro: true, salesThisMonth: 125 })).toEqual({
+      creatorShareCents: 150,
+      creahqShareCents: 50,
+      buyerProtectionFeeCents: 0,
+    });
+    // Pro Stufe 2 (50 Verkäufe): 8 % + 0,30 € = 46 Cent -> Mindestgebühr 50 Cent
+    expect(calculateTipSplit(200, { isPro: true, salesThisMonth: 50 }).creahqShareCents).toBe(50);
   });
 });
 
 describe("Order-Bump-Aufteilung", () => {
-  it("nimmt pauschal 20 Prozent CreaHQ-Anteil wie beim Trinkgeld", () => {
+  it("nimmt pauschal 20 Prozent CreaHQ-Anteil", () => {
     expect(calculateOrderBumpSplit(1000)).toEqual({ creatorShareCents: 800, creahqShareCents: 200 });
     expect(calculateOrderBumpSplit(251)).toEqual({ creatorShareCents: 200, creahqShareCents: 51 });
     expect(calculateOrderBumpSplit(0)).toEqual({ creatorShareCents: 0, creahqShareCents: 0 });

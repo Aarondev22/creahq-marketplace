@@ -939,6 +939,7 @@ export type Database = {
       platform_settings: {
         Row: {
           ai_api_key: string | null
+          founding_year: number | null
           hero_slides: Json
           id: number
           moderation_mode: string
@@ -949,6 +950,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           ai_api_key?: string | null
+          founding_year?: number | null
           hero_slides?: Json
           id?: number
           moderation_mode?: string
@@ -958,6 +960,7 @@ export type Database = {
         }
         Update: {
           ai_api_key?: string | null
+          founding_year?: number | null
           hero_slides?: Json
           id?: number
           moderation_mode?: string

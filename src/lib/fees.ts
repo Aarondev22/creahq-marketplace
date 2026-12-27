@@ -115,21 +115,34 @@ export function validateTipCents(tipCents: number): string | null {
   return null;
 }
 
-export function calculateTipSplit(tipCents: number) {
+/**
+ * Trinkgeld nutzt dieselbe gestaffelte Verkaufsgebühr wie ein digitaler Verkauf
+ * (Prozent + Festanteil + Mindestgebühr). Käuferschutz fällt beim Trinkgeld nicht an.
+ * Trinkgeld zählt selbst nicht als Verkauf für die 25er-Stufen.
+ */
+export function calculateTipSplit(
+  tipCents: number,
+  options?: { isPro?: boolean; salesThisMonth?: number },
+) {
   if (validateTipCents(tipCents) || tipCents === 0) {
     return { creatorShareCents: 0, creahqShareCents: 0, buyerProtectionFeeCents: 0 };
   }
-  const creatorShareCents = Math.floor(tipCents * 0.8);
+  const sale = feeForSale({
+    kind: "digital",
+    priceCents: tipCents,
+    salesThisMonth: options?.salesThisMonth ?? 0,
+    isPro: options?.isPro ?? false,
+  });
   return {
-    creatorShareCents,
-    creahqShareCents: tipCents - creatorShareCents,
+    creatorShareCents: sale.payoutCents,
+    creahqShareCents: sale.feeCents,
     buyerProtectionFeeCents: 0,
   };
 }
 
 export const ORDER_BUMP_PLATFORM_PERCENT = 20;
 
-/** Verkaufte Zusatz-Empfehlung: 20 % CreaHQ, 80 % Creator (wie Trinkgeld). */
+/** Verkaufte Zusatz-Empfehlung: pauschal 20 % CreaHQ, 80 % Creator. */
 export function calculateOrderBumpSplit(grossCents: number) {
   if (!Number.isSafeInteger(grossCents) || grossCents <= 0) {
     return { creatorShareCents: 0, creahqShareCents: 0 };
