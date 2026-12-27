@@ -140,22 +140,30 @@ export type TaxEstimate = {
   stripeFeeCents: number;
   remainingCents: number;
   paymentCount: number;
+  paymentVolumeCents: number;
 };
 
 /**
- * Grobe Steuer-Schätzung (keine Steuerberatung): MwSt. wird aus dem Bruttobetrag
- * herausgerechnet, Stripe-Gebühren als Worst-Case-Puffer (2,9 % + 0,25 € je Zahlung).
+ * Grobe Steuer-Schätzung (keine Steuerberatung): MwSt. wird aus dem Plattformumsatz
+ * herausgerechnet. Stripe-Gebühren werden als Worst-Case-Puffer (2,9 % + 0,25 € je Zahlung)
+ * auf den vollen Zahlbetrag inklusive Verkäuferanteil berechnet. Pro-Abos zählen als eigene
+ * Zahlung und sind im Zahlbetrag enthalten.
  */
-export function estimateTaxCents(
-  grossCents: number,
-  paymentCount: number,
-  mode: PlatformTaxMode,
-): TaxEstimate {
-  const gross = Math.max(0, Math.round(Number(grossCents) || 0));
-  const payments = Math.max(0, Math.floor(Number(paymentCount) || 0));
-  const { netCents, vatCents } = splitGrossForTax(gross, mode);
+export function estimateTaxCents(input: {
+  revenueCents: number;
+  paymentVolumeCents?: number;
+  paymentCount?: number;
+  mode: PlatformTaxMode;
+}): TaxEstimate {
+  const gross = Math.max(0, Math.round(Number(input.revenueCents) || 0));
+  const volume = Math.max(
+    0,
+    Math.round(Number(input.paymentVolumeCents ?? input.revenueCents) || 0),
+  );
+  const payments = Math.max(0, Math.floor(Number(input.paymentCount) || 0));
+  const { netCents, vatCents } = splitGrossForTax(gross, input.mode);
   const stripeFeeCents =
-    Math.round((gross * STRIPE_WORST_CASE_PERCENT) / 100) + payments * STRIPE_WORST_CASE_FIXED_CENTS;
+    Math.round((volume * STRIPE_WORST_CASE_PERCENT) / 100) + payments * STRIPE_WORST_CASE_FIXED_CENTS;
   return {
     grossCents: gross,
     netCents,
@@ -163,6 +171,7 @@ export function estimateTaxCents(
     stripeFeeCents,
     remainingCents: Math.max(0, netCents - stripeFeeCents),
     paymentCount: payments,
+    paymentVolumeCents: volume,
   };
 }
 

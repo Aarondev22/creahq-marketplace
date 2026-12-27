@@ -90,17 +90,30 @@ describe("Umsatzgrenzen Kleinunternehmer", () => {
 
 describe("Steuer-Schätzung", () => {
   it("rechnet MwSt. heraus und zieht Stripe-Worst-Case ab", () => {
-    const klein = estimateTaxCents(100_000, 10, "kleinunternehmer");
+    const klein = estimateTaxCents({ revenueCents: 100_000, paymentCount: 10, mode: "kleinunternehmer" });
     expect(klein.vatCents).toBe(0);
     expect(klein.netCents).toBe(100_000);
     expect(klein.stripeFeeCents).toBe(2_900 + 250);
     expect(klein.remainingCents).toBe(100_000 - 3_150);
 
-    const regular = estimateTaxCents(119_000, 0, "regular");
+    const regular = estimateTaxCents({ revenueCents: 119_000, paymentCount: 0, mode: "regular" });
     expect(regular.netCents).toBe(100_000);
     expect(regular.vatCents).toBe(19_000);
     expect(regular.stripeFeeCents).toBe(Math.round(119_000 * 0.029));
     expect(regular.remainingCents).toBe(100_000 - Math.round(119_000 * 0.029));
+  });
+
+  it("berechnet Stripe auf dem vollen Zahlbetrag inklusive Verkäuferanteil und zählt Pro-Abos mit", () => {
+    const estimate = estimateTaxCents({
+      revenueCents: 50_000,
+      paymentVolumeCents: 300_000,
+      paymentCount: 12,
+      mode: "kleinunternehmer",
+    });
+    expect(estimate.grossCents).toBe(50_000);
+    expect(estimate.paymentVolumeCents).toBe(300_000);
+    expect(estimate.stripeFeeCents).toBe(Math.round(300_000 * 0.029) + 12 * 25);
+    expect(estimate.remainingCents).toBe(50_000 - estimate.stripeFeeCents);
   });
 });
 

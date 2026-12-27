@@ -129,8 +129,18 @@ export function OperatorDashboard() {
   const parsedFoundingYear = foundingYear === "" ? null : Number(foundingYear);
   const vat = vatLimitProgress(data.yearRevenueCents, { foundingYear: parsedFoundingYear, currentYear: year });
   const activeLimit = vat.activeLimitCents;
-  const monthTax = estimateTaxCents(data.monthRevenueCents, data.monthOrders, data.platformTaxMode);
-  const yearTax = estimateTaxCents(data.yearRevenueCents, data.yearOrders, data.platformTaxMode);
+  const monthTax = estimateTaxCents({
+    revenueCents: data.monthRevenueCents,
+    paymentVolumeCents: data.monthPaymentVolumeCents,
+    paymentCount: data.monthPayments,
+    mode: data.platformTaxMode,
+  });
+  const yearTax = estimateTaxCents({
+    revenueCents: data.yearRevenueCents,
+    paymentVolumeCents: data.yearPaymentVolumeCents,
+    paymentCount: data.yearPayments,
+    mode: data.platformTaxMode,
+  });
   const yearOptions = Array.from({ length: 12 }, (_, index) => year - index);
   if (parsedFoundingYear && !yearOptions.includes(parsedFoundingYear)) yearOptions.push(parsedFoundingYear);
 
@@ -266,7 +276,7 @@ export function OperatorDashboard() {
           </table>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          Stripe-Gebühren als Puffer mit {String(STRIPE_WORST_CASE_PERCENT).replace(".", ",")} % + {euroDecimal(STRIPE_WORST_CASE_FIXED_CENTS)} € je Zahlung.
+          Stripe-Gebühren als Puffer mit {String(STRIPE_WORST_CASE_PERCENT).replace(".", ",")} % + {euroDecimal(STRIPE_WORST_CASE_FIXED_CENTS)} € je Zahlung auf den vollen Zahlbetrag inklusive Verkäuferanteil. Pro-Abos zählen als eigene Zahlung.
           {data.platformTaxMode === "kleinunternehmer" ? " Aktuell Kleinunternehmer: keine MwSt. ausgewiesen." : " Aktuell regelbesteuert: MwSt. ist im Umsatz enthalten und herausgerechnet."}
           {" "}Keine Steuerberatung.
         </p>

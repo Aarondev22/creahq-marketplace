@@ -30,9 +30,11 @@ export type OperatorDashboardData = {
   activeProCount: number;
   proSubscriptionCents: number;
   monthRevenueCents: number;
-  monthOrders: number;
+  monthPaymentVolumeCents: number;
+  monthPayments: number;
   yearRevenueCents: number;
-  yearOrders: number;
+  yearPaymentVolumeCents: number;
+  yearPayments: number;
   foundingYear: number | null;
   platformTaxMode: PlatformTaxMode;
   orders: OperatorOrderRow[];
@@ -158,10 +160,14 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
     let protectionCents = 0;
     let gmvCents = 0;
     let openEscrowCents = 0;
+    const proPaymentsThisYear = activeProCount * (currentMonth + 1);
+    const proVolumeThisYear = proSubscriptionCents * (currentMonth + 1);
     let monthRevenueCents = proSubscriptionCents;
+    let monthPaymentVolumeCents = proSubscriptionCents;
+    let monthPayments = activeProCount;
     let yearRevenueCents = proSubscriptionCents;
-    let monthOrders = 0;
-    let yearOrders = 0;
+    let yearPaymentVolumeCents = proVolumeThisYear;
+    let yearPayments = proPaymentsThisYear;
     const csvOrders: OperatorOrderRow[] = [];
 
     for (const order of orders) {
@@ -192,10 +198,12 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       if (createdYear === currentYear) {
         const revenue = orderCommission + orderTipFees + orderProtection;
         yearRevenueCents += revenue;
-        yearOrders += 1;
+        yearPaymentVolumeCents += order.total_cents;
+        yearPayments += 1;
         if (paidDate.getMonth() === currentMonth) {
           monthRevenueCents += revenue;
-          monthOrders += 1;
+          monthPaymentVolumeCents += order.total_cents;
+          monthPayments += 1;
         }
       }
 
@@ -227,9 +235,11 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       activeProCount,
       proSubscriptionCents,
       monthRevenueCents,
-      monthOrders,
+      monthPaymentVolumeCents,
+      monthPayments,
       yearRevenueCents,
-      yearOrders,
+      yearPaymentVolumeCents,
+      yearPayments,
       foundingYear,
       platformTaxMode,
       orders: csvOrders,
