@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Store, Sparkles, Star, MessageCircle, Crown, BadgeCheck, Palette, Share2 } from "lucide-react";
 import { motion } from "motion/react";
@@ -14,7 +14,7 @@ import { SellerLegalNotice } from "@/components/SellerLegalNotice";
 import { useAuth } from "@/hooks/useAuth";
 import { startShopConversation } from "@/lib/chat.functions";
 import { toast } from "sonner";
-import { ShareDialog } from "@/components/ShareDialog";
+const ShareDialog = lazy(() => import("@/components/ShareDialog").then((m) => ({ default: m.ShareDialog })));
 
 function Stars({ value }: { value: number }) {
   return (
@@ -293,17 +293,19 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
 
       {sections.map((s) => (s === "highlight" ? highlightBlock : s === "listings" ? listingsBlock : null))}
     </div>
-    <ShareDialog
-      open={shareOpen}
-      onOpenChange={setShareOpen}
-      target={{
-        kind: "shop",
-        title: profile.display_name ?? `@${handle}`,
-        imageUrl: profile.banner_url || profile.avatar_url,
-        path: `/shop/${handle || profile.id}`,
-        shareText: `Schau dir den Shop ${profile.display_name ?? `@${handle}`} auf CreaHQ an:`,
-      }}
-    />
+    <Suspense fallback={null}>
+      <ShareDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        target={{
+          kind: "shop",
+          title: profile.display_name ?? `@${handle}`,
+          imageUrl: profile.banner_url || profile.avatar_url,
+          path: `/shop/${handle || profile.id}`,
+          shareText: `Schau dir den Shop ${profile.display_name ?? `@${handle}`} auf CreaHQ an:`,
+        }}
+      />
+    </Suspense>
     </div>
   );
 }

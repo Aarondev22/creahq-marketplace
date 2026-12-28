@@ -5,6 +5,7 @@ import { DiscoverRail } from "@/components/landing/DiscoverRail";
 import { SellerInvite } from "@/components/landing/SellerInvite";
 import { FaqStickerBoard } from "@/components/landing/FaqStickerBoard";
 import { ThemeHintBanner } from "@/components/ThemeHintBanner";
+import { SellerLifecycleBanner } from "@/components/SellerLifecycleBanner";
 import { fetchTopWeek, fetchFresh, fetchProSpotlight, fetchHiddenGems } from "@/lib/listings.functions";
 
 const HOME_STALE_TIME = 30 * 60 * 1000;
@@ -87,6 +88,7 @@ function Index() {
   return (
     <div className="relative">
       <ThemeHintBanner />
+      <SellerLifecycleBanner />
       <Hero />
       <div id="entdecken" className="scroll-mt-24">
         <DiscoverRail slug="top-10" title="Top 10 gerade beliebt" subtitle="Die meistverkauften Produkte der letzten 7 Tage." items={top?.slice(0, 10)} />

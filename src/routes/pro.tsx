@@ -1,8 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 import { Check, Crown, Sparkles, Store } from "lucide-react";
 import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
 import { PRO_MONTHLY_PRICE_LABEL, taxNotice } from "@/lib/tax-rules";
+import { STORAGE_ADDON_PRICE_CENTS_PER_STEP, STORAGE_ADDON_STEP_GB } from "@/lib/listing-limits";
+import { supabase } from "@/integrations/supabase/client";
+import { isProActive } from "@/lib/shopTheme";
+import { fetchSellerStatus, updateStorageAddon } from "@/lib/seller.functions";
+import { StorageAddonPicker } from "@/components/StorageAddonPicker";
 
 export const Route = createFileRoute("/pro")({
   head: () => ({
@@ -48,6 +56,8 @@ const plans = [
       "Bis zu 50 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 70",
       "Bis zu 10 neue Produkte pro Kalendertag",
       "20 GB Speicher gesamt pro Konto (alle Produktdateien zusammen)",
+      `Optional: +${STORAGE_ADDON_STEP_GB} GB Speicher für ${(STORAGE_ADDON_PRICE_CENTS_PER_STEP / 100).toFixed(2).replace(".", ",")} €/Monat (nur mit Pro)`,
+      "Käuferschutz (3,2 % + 0,30 €) gilt nur für Produktkäufe, nicht für Pro",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
       "Bis zu 15 Produktbilder",
       "HTML/CSS-Code-Editor und Live-Vorschau",
@@ -67,6 +77,43 @@ function ProPage() {
     queryFn: () => fetchPlatformTaxMode(),
     staleTime: 5 * 60 * 1000,
   });
+  const saveAddon = useServerFn(updateStorageAddon);
+  const getSellerStatus = useServerFn(fetchSellerStatus);
+  const [addon, setAddon] = useState<{ loaded: boolean; isPro: boolean; steps: number }>({ loaded: false, isPro: false, steps: 0 });
+  const [savingAddon, setSavingAddon] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) {
+        if (active) setAddon({ loaded: true, isPro: false, steps: 0 });
+        return;
+      }
+      const status = await getSellerStatus();
+      if (!active) return;
+      const pro = isProActive(status.isPro, status.proExpiresAt ?? null);
+      setAddon({ loaded: true, isPro: pro, steps: pro ? status.extraStorageSteps : 0 });
+    })().catch(() => { if (active) setAddon({ loaded: true, isPro: false, steps: 0 }); });
+    return () => { active = false; };
+  }, []);
+
+  async function changeAddon(steps: number) {
+    setSavingAddon(true);
+    try {
+      const result = await saveAddon({ data: { steps } });
+      setAddon((current) => ({ ...current, steps: result.steps }));
+      toast.success(
+        result.pausedListingIds.length
+          ? `Speicher-Add-on gespeichert. ${result.pausedListingIds.length} Produkt(e) wurden wegen des Speicherlimits pausiert.`
+          : "Speicher-Add-on gespeichert.",
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Speicher-Add-on konnte nicht gespeichert werden.");
+    } finally {
+      setSavingAddon(false);
+    }
+  }
   return (
     <main className="page-shell py-12 sm:py-16">
       <header className="mx-auto max-w-2xl text-center">
@@ -116,6 +163,17 @@ function ProPage() {
           );
         })}
       </section>
+
+      {addon.loaded && addon.isPro && (
+        <section className="mt-8">
+          <StorageAddonPicker steps={addon.steps} onChange={(steps) => void changeAddon(steps)} disabled={savingAddon} />
+        </section>
+      )}
+      {addon.loaded && addon.isPro && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Sinkst du auf weniger Schritte oder endet Pro, werden aktive Produkte bei Überschreiten des Kontingents pausiert (größte zuerst) und nie sofort gelöscht.
+        </p>
+      )}
 
       <section className="mt-8 rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

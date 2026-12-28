@@ -1,7 +1,15 @@
 import { motion } from "motion/react";
-import { Store, ArrowRight, TrendingUp, BadgeEuro, CalendarOff, HandCoins, TrendingDown } from "lucide-react";
+import { Store, ArrowRight, TrendingUp, BadgeEuro, CalendarOff, TrendingDown } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { FEES } from "@/lib/fees";
+import {
+  FREE_LISTING_LIMIT,
+  FREE_LISTING_LIMIT_UPGRADED,
+  PRO_LISTING_LIMIT,
+  PRO_LISTING_LIMIT_UPGRADED,
+  SALES_FOR_LISTING_UPGRADE,
+  getStorageQuotaLabel,
+} from "@/lib/listing-limits";
 
 const euroCents = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
 
@@ -10,23 +18,17 @@ const PERKS = [
     icon: BadgeEuro,
     value: "0 €",
     title: "Einstellgebühr",
-    text: "Unbegrenzt viele digitale Produkte komplett kostenlos hochladen.",
+    text: "Shop eröffnen und Produkte anlegen ohne Startkosten.",
   },
   {
     icon: CalendarOff,
     value: "0 €",
-    title: "pro Monat im Free-Tarif",
-    text: "Kein Abo, kein Risiko. Im Free-Modus startest du kostenlos.",
-  },
-  {
-    icon: HandCoins,
-    value: "Nur bei Erfolg",
-    title: "CreaHQ verdient mit",
-    text: "CreaHQ verdient nur etwas, wenn du auch wirklich Umsatz machst.",
+    title: "Grundgebühr im Free-Tarif",
+    text: "Kein Abo, kein Risiko. Im Free-Tarif zahlst du nur bei Verkäufen.",
   },
   {
     icon: TrendingDown,
-    value: "−1 Prozentpunkt",
+    value: `−${FEES.reductionPerTier} Prozentpunkt`,
     title: `alle ${FEES.tierSize} Verkäufe`,
     text: "Sinkende Gebührenstaffel: Mit jedem Erfolg wird deine Provision kleiner.",
   },
@@ -61,7 +63,7 @@ export function SellerInvite() {
 
             <div className="mt-6 rounded-3xl border border-brand/30 bg-card/90 p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-brand-ink">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand-ink">
                   <TrendingUp className="h-3.5 w-3.5" /> Faire Gebühren
                 </span>
                 <span className="text-xs font-semibold text-muted-foreground">Keine versteckten Kosten</span>
@@ -70,7 +72,7 @@ export function SellerInvite() {
                 Du zahlst nur, wenn du <span className="text-brand">verkaufst.</span>
               </p>
 
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <div className="mt-5 grid gap-3 sm:grid-cols-3">
                 {PERKS.map(({ icon: Icon, value, title, text }) => (
                   <div key={title} className="rounded-2xl border border-border bg-surface/70 p-4">
                     <div className="flex items-start gap-3">
@@ -79,7 +81,7 @@ export function SellerInvite() {
                       </span>
                       <div className="min-w-0">
                         <p className="font-display text-xl font-black leading-tight text-brand-ink">{value}</p>
-                        <p className="text-[11px] font-bold uppercase tracking-widest text-brand">{title}</p>
+                        <p className="text-xs font-bold uppercase tracking-widest text-brand">{title}</p>
                         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
                       </div>
                     </div>
@@ -105,30 +107,10 @@ export function SellerInvite() {
                 Provision je Verkauf, zzgl. Festanteil {euroCents(FEES.freeFixedCents)} (Free) bzw. {euroCents(FEES.proFixedCents)} (Pro).
                 Mindestgebühr 0,60 € (Free) bzw. 0,50 € (Pro). Kostenpflichtige Produkte ab 1,00 €.
               </p>
-            </div>
-
-            <div className="mt-5 grid gap-2 sm:grid-cols-3">
-              <div className="rounded-2xl border border-border bg-surface/70 p-3">
-                <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Etsy</p>
-                <p className="mt-1 text-sm font-bold text-brand-ink">0,20 $ pro Listing</p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Einstellgebühr pro Produkt, auch ohne Verkauf. Dazu 6,5 % Transaktion und Zahlungsgebühren.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-border bg-surface/70 p-3">
-                <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Gumroad</p>
-                <p className="mt-1 text-sm font-bold text-brand-ink">10 % pauschal</p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Plus Zahlungsgebühren. Bei Discover-Verkäufen bis zu 30 %.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-brand/40 bg-brand-soft/60 p-3">
-                <p className="text-[11px] font-bold uppercase tracking-widest text-brand">CreaHQ</p>
-                <p className="mt-1 text-sm font-bold text-brand-ink">0 € Einstellgebühr</p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Unbegrenzte Produkte. Die Provision sinkt mit jeder Verkaufsstaffel.
-                </p>
-              </div>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                Free: bis zu {FREE_LISTING_LIMIT} Produkte (ab {SALES_FOR_LISTING_UPGRADE} Verkäufen bis zu {FREE_LISTING_LIMIT_UPGRADED}) und {getStorageQuotaLabel(false)} Speicher gesamt.
+                Pro: bis zu {PRO_LISTING_LIMIT} Produkte (ab {SALES_FOR_LISTING_UPGRADE} Verkäufen bis zu {PRO_LISTING_LIMIT_UPGRADED}) und {getStorageQuotaLabel(true)} Speicher gesamt, optional erweiterbar.
+              </p>
             </div>
 
             <div className="mt-7 flex flex-wrap items-center gap-4">

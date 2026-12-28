@@ -1,12 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, ExternalLink, Palette } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShopEditor } from "@/components/ShopEditor";
-import { ShopDesignEditor } from "@/components/ShopDesignEditor";
+const ShopDesignEditor = lazy(() => import("@/components/ShopDesignEditor").then((m) => ({ default: m.ShopDesignEditor })));
 import { canUseReservedSystemNames, isReservedSystemName, RESERVED_SYSTEM_NAME_ERROR } from "@/lib/security-rules";
 import { updateProfileIdentity } from "@/lib/profile.functions";
 import { useAuth } from "@/hooks/useAuth";
@@ -381,7 +381,11 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
           </Link>
         </Button>
       )}
-      {!loading && userId && section === "studio" && <ShopDesignEditor userId={userId} />}
+      {!loading && userId && section === "studio" && (
+        <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Lade Shop-Studio …</div>}>
+          <ShopDesignEditor userId={userId} />
+        </Suspense>
+      )}
     </div>
   );
 }

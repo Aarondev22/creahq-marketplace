@@ -15,7 +15,7 @@ import {
   Crown,
   Upload,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   fetchListingById,
@@ -28,7 +28,6 @@ import { ReportButton } from "@/components/ReportButton";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 import { createListingSubscriptionCheckout } from "@/lib/subscriptions.functions";
 import { fetchPublicLaunchSettings } from "@/lib/platform-settings.functions";
-import { externalDownloadNotice } from "@/lib/external-links";
 import { validateBuyerPriceCents } from "@/lib/launch-rules";
 import { buyerProtectionFeeCents, parseTipInputCents, validateTipCents } from "@/lib/fees";
 import { paymentClarity } from "@/lib/payment-clarity";
@@ -45,7 +44,7 @@ import { SellerBox } from "@/components/listing/SellerBox";
 import { RelatedRails } from "@/components/listing/RelatedRails";
 import { LicenseSelector } from "@/components/listing/LicenseSelector";
 import { FreeTipDialog, type TipChoice } from "@/components/listing/FreeTipDialog";
-import { ShareDialog } from "@/components/ShareDialog";
+const ShareDialog = lazy(() => import("@/components/ShareDialog").then((m) => ({ default: m.ShareDialog })));
 
 const listingQuery = (id: string) =>
   queryOptions({
@@ -144,7 +143,6 @@ function ListingView({
   const stock = stockStatus(l.stock);
   const soldOut = !stock.canBuy;
   const clarity = paymentClarity(l.price_model, l.billing_interval);
-  const externalDownloadUrl = l.external_download_url;
   const { data: launchSettings } = useQuery({
     queryKey: ["public-launch-settings"],
     queryFn: () => fetchPublicLaunchSettings(),
@@ -492,17 +490,6 @@ function ListingView({
         )}
 
         <div className="mt-6 flex flex-wrap gap-2">
-          {isDigital && externalDownloadUrl && (
-            <div className="w-full rounded-2xl border border-gold/50 bg-gold/10 p-4 text-xs">
-              <div className="flex items-start gap-2.5">
-                <Download className="mt-0.5 h-4 w-4 shrink-0 text-gold-foreground" />
-                <div>
-                  <p className="font-bold text-brand-ink">{externalDownloadNotice(externalDownloadUrl)}</p>
-                  <p className="mt-1 text-muted-foreground">Der Download-Link wird nach dem Kauf in deinem Dashboard bereitgestellt. Bei Problemen kannst du direkt „Link funktioniert nicht?“ melden.</p>
-                </div>
-              </div>
-            </div>
-          )}
           {isDigital && fileInfo.length > 0 && (
             <div className="w-full rounded-2xl border border-border bg-surface p-4 text-xs">
               <div className="font-bold uppercase tracking-widest text-brand">Spezifikationen</div>
@@ -654,17 +641,19 @@ function ListingView({
         onTipErrorClear={() => setTipError(null)}
         onContinue={continueWithTip}
       />
-      <ShareDialog
-        open={shareOpen}
-        onOpenChange={setShareOpen}
-        target={{
-          kind: "product",
-          title: l.title,
-          imageUrl: l.cover_url,
-          path: `/listing/${l.id}`,
-          shareText: `Schau dir ${l.title} auf CreaHQ an:`,
-        }}
-      />
+      <Suspense fallback={null}>
+        <ShareDialog
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          target={{
+            kind: "product",
+            title: l.title,
+            imageUrl: l.cover_url,
+            path: `/listing/${l.id}`,
+            shareText: `Schau dir ${l.title} auf CreaHQ an:`,
+          }}
+        />
+      </Suspense>
     </div>
   );
 }

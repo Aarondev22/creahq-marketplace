@@ -27,6 +27,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
   const [css, setCss] = useState("");
   const liveHtml = useDeferredValue(html);
   const liveCss = useDeferredValue(css);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
@@ -70,9 +71,12 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
     return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
 
-  const change = () => setDirty(true);
+  const change = () => {
+    setDirty(true);
+    setRightsConfirmed(false);
+  };
   async function save() {
-    if (!theme || !isPro || saving) return;
+    if (!theme || !isPro || saving || !rightsConfirmed) return;
     setSaving(true);
     try {
       const themeWithoutLegacyBlocks = Object.fromEntries(
@@ -87,6 +91,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
       if (saveError) throw saveError;
       setRaw(shop_theme);
       setDirty(false);
+      setRightsConfirmed(false);
       await queryClient.invalidateQueries({ queryKey: ["shop"] });
       toast.success("Shop veröffentlicht.");
     } catch (saveError) {
@@ -143,7 +148,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
             <Button variant={device === "phone" ? "secondary" : "ghost"} size="icon" aria-label="Handy-Vorschau" title="Handy" onClick={() => { setDevice("phone"); setPaletteOpen(false); }}><Smartphone /></Button>
           </div>
           {isPro ? (
-            <Button onClick={() => void save()} disabled={saving || !data || !dirty}>
+            <Button onClick={() => void save()} disabled={saving || !data || !dirty || !rightsConfirmed} title={!rightsConfirmed ? "Bitte zuerst die Bestätigung zur Code-Sicherheit aktivieren." : undefined}>
               {saving ? <Loader2 className="animate-spin" /> : <Check />}
               <span>{saving ? "Speichert …" : "Veröffentlichen"}</span>
             </Button>
@@ -188,7 +193,8 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
                     <div className="rounded-xl border border-border bg-surface p-3 text-xs leading-5 text-muted-foreground">
                       <p>Der obere Shop-Bereich bleibt immer einheitlich und sicher.</p>
                       <p>Dein Pro-Design beginnt unterhalb deines Shop-Kopfs.</p>
-                      <p>Impressum, Shop-Kopf und Kauf-Buttons bleiben immer sichtbar. Ausblenden oder Überdecken per CSS ist gesperrt.</p>
+                      <p>Impressum, Shop-Kopf, Preise, Kauf-Buttons und Melde-Button bleiben immer sichtbar und liegen außerhalb deines Codes. Ausblenden oder Überdecken per CSS ist gesperrt.</p>
+                      <p>Fremde Bild-URLs und CSS-url() auf andere Hosts werden blockiert (Schutz vor IP-Weitergabe an Dritte). Erlaubt sind nur CreaHQ-Bilder, relative Pfade und data:image-Dateien.</p>
                     </div>
                     <div className="flex gap-2">
                       <Button type="button" variant={language === "html" ? "secondary" : "ghost"} onClick={() => setLanguage("html")}>HTML</Button>
@@ -285,6 +291,21 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
                   </div>
                 )}
               </div>
+              {isPro && (
+                <div className="shrink-0 border-t border-border p-3">
+                  <label className="flex items-start gap-3 rounded-xl border border-border bg-surface p-3 text-xs leading-relaxed text-brand-ink">
+                    <input
+                      type="checkbox"
+                      checked={rightsConfirmed}
+                      onChange={(event) => setRightsConfirmed(event.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand,#7c3aed)]"
+                    />
+                    <span>
+                      Ich bestätige, dass dieser Code keine Schadsoftware, keine Tracking-Links, keine Fake-Logins und keine fremden Marken-/Urheberrechte verletzt.
+                    </span>
+                  </label>
+                </div>
+              )}
               <div className="shrink-0 border-t border-border p-3 text-xs text-muted-foreground" role="status">{dirty ? "Ungespeicherte Änderungen" : "Alles gespeichert"}</div>
             </aside>
           )}

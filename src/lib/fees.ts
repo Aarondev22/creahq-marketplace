@@ -1,11 +1,13 @@
 export const MIN_FEE_CENTS = 60;
 export const PRO_MIN_FEE_CENTS = 50;
 export const MIN_TIP_CENTS = 200;
+export const BUYER_PROTECTION_PERCENT = 3.2;
+export const BUYER_PROTECTION_FIXED_CENTS = 30;
 export type ProductKind = "digital";
 
 export function buyerProtectionFeeCents(subtotalCents: number): number {
   if (!Number.isFinite(subtotalCents) || subtotalCents <= 0) return 0;
-  return Math.round(subtotalCents * 0.032) + 30;
+  return Math.round(subtotalCents * (BUYER_PROTECTION_PERCENT / 100)) + BUYER_PROTECTION_FIXED_CENTS;
 }
 
 export const FEES = {

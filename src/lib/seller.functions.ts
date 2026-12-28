@@ -8,14 +8,17 @@ import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-
 import { validateCommercialLicenseInput } from "@/lib/license-pricing";
 import {
   getDailyListingLimit,
+  getEffectiveStorageQuotaBytes,
   getListingLimit,
   getListingLimitError,
+  getStorageAddonMonthlyCents,
   getStorageQuotaError,
+  getStorageQuotaLabel,
+  normalizeStorageAddonSteps,
+  selectListingsToPauseForStorageLimit,
   sumFileSizes,
 } from "@/lib/listing-limits";
 import { normalizeSellerTaxStatus, type SellerTaxStatus } from "@/lib/tax-rules";
-import { detectExternalDownloadProvider, validateExternalDownloadInput } from "@/lib/external-links";
-import type { Json } from "@/integrations/supabase/types";
 
 const SELLER_TAX_STATUS_MESSAGE =
   "Bitte wähle zuerst deinen Steuerstatus (Kleinunternehmer oder gewerblicher Verkäufer), bevor du dein erstes Produkt veröffentlichst.";
@@ -110,9 +113,6 @@ export type CreateListingInput = {
   downloadFileName?: string;
   downloadFileSize?: number;
   downloadFiles?: { name: string; size: number }[];
-  externalDownloadUrl?: string;
-  externalLinkPublic?: boolean;
-  externalLink12Months?: boolean;
 };
 
 const SHOP_IMPRINT_REQUIRED_MESSAGE =
@@ -185,28 +185,18 @@ async function fetchStorageUsedBytes(userId: string): Promise<number> {
   return sumFileSizes((data ?? []).map((file) => file.size_bytes));
 }
 
-function resolveExternalDownload(input: Pick<CreateListingInput, "externalDownloadUrl" | "externalLinkPublic" | "externalLink12Months">) {
-  const rawUrl = String(input.externalDownloadUrl ?? "").trim();
-  if (!rawUrl) {
-    return { external_download_url: null, external_download_provider: null, external_file_info: null };
-  }
-  const error = validateExternalDownloadInput({
-    url: rawUrl,
-    confirmedPublic: input.externalLinkPublic === true,
-    confirmedAvailable12Months: input.externalLink12Months === true,
-  });
-  if (error) throw new Error(error);
-  const provider = detectExternalDownloadProvider(rawUrl);
-  return {
-    external_download_url: rawUrl,
-    external_download_provider: provider,
-    external_file_info: {
-      provider,
-      confirmedPublic: true,
-      confirmedAvailable12Months: true,
-      checkedAt: new Date().toISOString(),
-    } as Json,
-  };
+/** Liest profiles.extra_storage_steps und toleriert eine noch fehlende Spalte. */
+async function fetchExtraStorageSteps(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<number> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("extra_storage_steps")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) return 0;
+  return normalizeStorageAddonSteps((data as { extra_storage_steps?: unknown } | null)?.extra_storage_steps);
 }
 
 const ALLOWED = new Set(["zip","rar","7z","stl","obj","blend","pdf","png","jpg","jpeg","svg","mp3","wav","midi","epub"]);
@@ -272,7 +262,7 @@ function validateFixedPriceModel(priceModel: unknown) {
   }
 }
 
-function validateDigitalFile(input: CreateListingInput, isPro: boolean, usedBytes = 0) {
+function validateDigitalFile(input: CreateListingInput, isPro: boolean, usedBytes = 0, extraStorageSteps = 0) {
   if (input.kind !== "digital") return;
   const files = input.downloadFiles ?? (input.downloadFileName ? [{ name: input.downloadFileName, size: input.downloadFileSize ?? 0 }] : []);
   for (const file of files) {
@@ -281,7 +271,7 @@ function validateDigitalFile(input: CreateListingInput, isPro: boolean, usedByte
     if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
   }
   const totalSize = sumFileSizes(files.map((file) => file.size));
-  const totalError = getStorageQuotaError(usedBytes, totalSize, isPro);
+  const totalError = getStorageQuotaError(usedBytes, totalSize, isPro, extraStorageSteps);
   if (totalError) throw new Error(totalError);
 }
 
@@ -317,8 +307,6 @@ export type EditableListing = {
   processing_time: string | null;
   has_download: boolean;
   files: { id: string; file_name: string; size_bytes: number | null }[];
-  external_download_url: string | null;
-  external_download_provider: string | null;
 };
 
 export const fetchListingForEdit = createServerFn({ method: "GET" })
@@ -326,21 +314,12 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data, context }): Promise<EditableListing | null> => {
     const baseCols = "id,title,description,category,kind,price_cents,price_model,billing_interval,has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time";
-    let listingResult = await context.supabase
+    const { data: listing, error } = await context.supabase
       .from("listings")
-      .select(`${baseCols},external_download_url,external_download_provider`)
+      .select(baseCols)
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
-    if (listingResult.error && /external_download/.test(listingResult.error.message ?? "")) {
-      listingResult = await context.supabase
-        .from("listings")
-        .select(baseCols)
-        .eq("id", data.id)
-        .eq("seller_id", context.userId)
-        .maybeSingle();
-    }
-    const { data: listing, error } = listingResult;
     if (error) throw new Error(error.message);
     if (!listing) return null;
     const { data: files, error: fileError } = await context.supabase
@@ -349,13 +328,10 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
       .eq("listing_id", data.id)
       .eq("seller_id", context.userId);
     if (fileError) throw new Error(fileError.message);
-    const row = listing as unknown as Record<string, unknown>;
     return {
       ...listing,
       files: files ?? [],
-      has_download: (files?.length ?? 0) > 0 || Boolean(row.external_download_url),
-      external_download_url: typeof row.external_download_url === "string" ? row.external_download_url : null,
-      external_download_provider: typeof row.external_download_provider === "string" ? row.external_download_provider : null,
+      has_download: (files?.length ?? 0) > 0,
     } as EditableListing;
   });
 
@@ -389,9 +365,9 @@ export const updateListing = createServerFn({ method: "POST" })
     const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
     if (!plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
     const activePro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
+    const extraStorageSteps = await fetchExtraStorageSteps(context.supabase, context.userId);
     const usedStorageBytes = await fetchStorageUsedBytes(context.userId);
-    validateDigitalFile(data, activePro, usedStorageBytes);
-    const externalDownload = resolveExternalDownload(data);
+    validateDigitalFile(data, activePro, usedStorageBytes, extraStorageSteps);
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
       .select("status,kind,order_bump_listing_id")
@@ -431,7 +407,6 @@ export const updateListing = createServerFn({ method: "POST" })
         price_model: "fixed",
         billing_interval: data.billingInterval,
         ...extras,
-        ...externalDownload,
         order_bump_listing_id: orderBumpListingId,
         shipping_mode: "digital",
         shipping_price_cents: 0,
@@ -479,7 +454,6 @@ export const createListing = createServerFn({ method: "POST" })
       if (monthlyPriceError) throw new Error(monthlyPriceError);
     }
     const extras = listingExtras(data);
-    const externalDownload = resolveExternalDownload(data);
     const orderBumpListingId = await resolveOrderBumpListing(supabase, userId, data.orderBumpListingId);
 
     const { data: userRes } = await supabase.auth.getUser();
@@ -490,8 +464,9 @@ export const createListing = createServerFn({ method: "POST" })
     if (!plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
     await ensureShopImprint(supabase, userId, data.shopImprint);
     const isPro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
+    const extraStorageSteps = await fetchExtraStorageSteps(supabase, userId);
     const usedStorageBytes = await fetchStorageUsedBytes(userId);
-    validateDigitalFile(data, isPro, usedStorageBytes);
+    validateDigitalFile(data, isPro, usedStorageBytes, extraStorageSteps);
 
     const quota = await fetchListingQuota(userId, isPro);
     const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
@@ -524,7 +499,6 @@ export const createListing = createServerFn({ method: "POST" })
         price_model: "fixed",
         billing_interval: data.billingInterval,
         ...extras,
-        ...externalDownload,
         order_bump_listing_id: orderBumpListingId,
         shipping_mode: "digital",
         shipping_price_cents: 0,
@@ -589,7 +563,7 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: listing, error: listingError } = await context.supabase
       .from("listings")
-      .select("status,moderation_status,kind")
+      .select("status,moderation_status,kind,moderation_note")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
@@ -605,19 +579,46 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
       }
       const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
       if (!plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
-      const quota = await fetchListingQuota(context.userId, isProActive(!!plan.is_pro, plan.pro_expires_at));
+      const isPro = isProActive(!!plan.is_pro, plan.pro_expires_at);
+      const quota = await fetchListingQuota(context.userId, isPro);
       const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
       if (quotaError) throw new Error(quotaError);
+      const steps = await fetchExtraStorageSteps(context.supabase, context.userId);
+      const usedBytes = await fetchStorageUsedBytes(context.userId);
+      const quotaBytes = getEffectiveStorageQuotaBytes(isPro, steps);
+      if (usedBytes > quotaBytes) {
+        throw new Error("Dein Speicher ist über dem Kontingent. Pausiere oder lösche Produkte oder buche ein Speicher-Add-on.");
+      }
+    }
+
+    const update: Record<string, unknown> = {
+      status: data.status,
+      moderation_note: data.status === "draft" ? "seller_paused" : null,
+    };
+    if (data.status === "published") {
+      update.pause_reason = null;
+      update.lifecycle_reset_at = new Date().toISOString();
+    } else if (listing.moderation_note !== "inactivity" && listing.moderation_note !== "storage_limit") {
+      update.pause_reason = "seller_paused";
     }
 
     const { error } = await context.supabase
       .from("listings")
-      .update({
-        status: data.status,
-        moderation_note: data.status === "draft" ? "seller_paused" : null,
-      })
+      .update(update as never)
       .eq("id", data.id)
       .eq("seller_id", context.userId);
+    if (error && /pause_reason|lifecycle_reset_at/.test(error.message ?? "")) {
+      const { error: fallbackError } = await context.supabase
+        .from("listings")
+        .update({
+          status: data.status,
+          moderation_note: data.status === "draft" ? "seller_paused" : null,
+        })
+        .eq("id", data.id)
+        .eq("seller_id", context.userId);
+      if (fallbackError) throw new Error(fallbackError.message);
+      return { ok: true };
+    }
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -678,12 +679,15 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
     const quota = await fetchListingQuota(context.userId, isPro);
     const payout = await fetchSellerPayout(context.supabase, context.userId);
     const storageUsedBytes = await fetchStorageUsedBytes(context.userId).catch(() => 0);
+    const extraStorageSteps = await fetchExtraStorageSteps(context.supabase, context.userId);
+    const effectiveSteps = isPro ? extraStorageSteps : 0;
     return {
       email: userRes.user?.email ?? null,
       emailConfirmed: Boolean(userRes.user?.email_confirmed_at),
       shopImprint: profile?.shop_imprint ?? "",
       todayCount: count ?? 0,
       isPro,
+      proExpiresAt: profile?.pro_expires_at ?? null,
       dailyLimit: isPro ? 10 : 5,
       salesThisMonth,
       activeListings: quota.activeListings,
@@ -692,8 +696,157 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
       taxStatus: taxStatus.status,
       taxStatusColumnAvailable: taxStatus.columnAvailable,
       storageUsedBytes,
+      extraStorageSteps: effectiveSteps,
+      storageQuotaBytes: getEffectiveStorageQuotaBytes(isPro, effectiveSteps),
+      storageQuotaLabel: getStorageQuotaLabel(isPro, effectiveSteps),
+      storageAddonMonthlyCents: getStorageAddonMonthlyCents(effectiveSteps, isPro),
       ...payout,
     };
+  });
+
+/**
+ * Pausiert aktive Produkte (größte zuerst, dann neueste), bis der aktive Speicher
+ * wieder in das effektive Kontingent passt. Produkte werden nie gelöscht.
+ * Gibt die pausierten Produkt-IDs zurück.
+ */
+async function applyStorageLimitPause(
+  userId: string,
+  isPro: boolean,
+  extraStorageSteps: number,
+): Promise<string[]> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const admin = supabaseAdmin as unknown as SupabaseClient;
+  const { data: activeListings, error: listingsError } = await admin
+    .from("listings")
+    .select("id,created_at")
+    .eq("seller_id", userId)
+    .eq("status", "published");
+  if (listingsError) throw new Error("Deine aktiven Produkte konnten nicht geprüft werden.");
+  const ids = (activeListings ?? []).map((row: { id: string }) => row.id);
+  if (!ids.length) return [];
+  const { data: files, error: filesError } = await admin
+    .from("listing_files")
+    .select("listing_id,size_bytes")
+    .in("listing_id", ids);
+  if (filesError) throw new Error("Dein Speicherverbrauch konnte nicht geprüft werden.");
+  const sizeByListing = new Map<string, number>();
+  for (const file of (files ?? []) as { listing_id: string; size_bytes: number | null }[]) {
+    sizeByListing.set(file.listing_id, (sizeByListing.get(file.listing_id) ?? 0) + Math.max(0, Number(file.size_bytes) || 0));
+  }
+  const pauseIds = selectListingsToPauseForStorageLimit({
+    listings: (activeListings ?? []).map((row: { id: string; created_at: string }) => ({
+      id: row.id,
+      fileBytes: sizeByListing.get(row.id) ?? 0,
+      createdAt: row.created_at,
+      isActive: true,
+    })),
+    isPro,
+    extraStorageSteps,
+  });
+  if (!pauseIds.length) return [];
+
+  const { error } = await admin
+    .from("listings")
+    .update({ status: "draft", moderation_note: "storage_limit", pause_reason: "storage_limit" })
+    .in("id", pauseIds)
+    .eq("seller_id", userId);
+  if (error && /pause_reason/.test(error.message ?? "")) {
+    const { error: fallbackError } = await admin
+      .from("listings")
+      .update({ status: "draft", moderation_note: "storage_limit" })
+      .in("id", pauseIds)
+      .eq("seller_id", userId);
+    if (fallbackError) throw new Error("Produkte konnten nicht pausiert werden.");
+  } else if (error) {
+    throw new Error("Produkte konnten nicht pausiert werden.");
+  }
+  return pauseIds;
+}
+
+/** Pro-Speicher-Add-on setzen (nur aktive Pro-Konten). Pausiert bei Bedarf Produkte. */
+export const updateStorageAddon = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { steps: number }) => ({ steps: normalizeStorageAddonSteps(d?.steps) }))
+  .handler(async ({ data, context }) => {
+    const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
+    if (!plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
+    const isPro = isProActive(!!plan.is_pro, plan.pro_expires_at);
+    if (!isPro) throw new Error("Das Speicher-Add-on ist nur mit aktivem CreaHQ Pro verfügbar.");
+    const { error } = await context.supabase
+      .from("profiles")
+      .update({ extra_storage_steps: data.steps } as never)
+      .eq("id", context.userId);
+    if (error) {
+      if (error.code === "42703" || error.code === "PGRST204") {
+        throw new Error("Die Datenbankspalte für das Speicher-Add-on fehlt. Bitte führe die neueste Migration aus.");
+      }
+      throw new Error("Das Speicher-Add-on konnte nicht gespeichert werden.");
+    }
+    const pausedListingIds = await applyStorageLimitPause(context.userId, true, data.steps);
+    const quota = await fetchListingQuota(context.userId, true);
+    return {
+      steps: data.steps,
+      monthlyCents: getStorageAddonMonthlyCents(data.steps, true),
+      quotaLabel: getStorageQuotaLabel(true, data.steps),
+      quotaBytes: getEffectiveStorageQuotaBytes(true, data.steps),
+      pausedListingIds,
+      activeListings: quota.activeListings,
+    };
+  });
+
+/** "Behalten / Reaktivieren": setzt den Inaktivitäts-Timer nach bewusster Bestätigung zurück. */
+export const keepListingActive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => ({ id: String(d?.id ?? "") }))
+  .handler(async ({ data, context }) => {
+    const { data: listing, error } = await context.supabase
+      .from("listings")
+      .select("id,status,moderation_status,kind")
+      .eq("id", data.id)
+      .eq("seller_id", context.userId)
+      .maybeSingle();
+    if (error) throw new Error("Das Produkt konnte nicht geprüft werden.");
+    if (!listing) throw new Error("Produkt nicht gefunden.");
+    if (listing.kind !== "digital") throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    if (listing.moderation_status !== "approved") {
+      throw new Error("Dieses Produkt muss zuerst freigegeben werden, bevor es aktiv bleibt.");
+    }
+    const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
+    if (!plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
+    const isPro = isProActive(!!plan.is_pro, plan.pro_expires_at);
+    const steps = await fetchExtraStorageSteps(context.supabase, context.userId);
+    const usedBytes = await fetchStorageUsedBytes(context.userId);
+    if (usedBytes > getEffectiveStorageQuotaBytes(isPro, steps)) {
+      throw new Error("Dein Speicher ist über dem Kontingent. Pausiere oder lösche Produkte oder buche ein Speicher-Add-on.");
+    }
+    if (listing.status !== "published") {
+      const quota = await fetchListingQuota(context.userId, isPro);
+      const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
+      if (quotaError) throw new Error(quotaError);
+    }
+    const now = new Date().toISOString();
+    const update: Record<string, unknown> = {
+      status: "published",
+      moderation_note: null,
+      pause_reason: null,
+      lifecycle_reset_at: now,
+    };
+    const { error: updateError } = await context.supabase
+      .from("listings")
+      .update(update as never)
+      .eq("id", data.id)
+      .eq("seller_id", context.userId);
+    if (updateError && /pause_reason|lifecycle_reset_at/.test(updateError.message ?? "")) {
+      const { error: fallbackError } = await context.supabase
+        .from("listings")
+        .update({ status: "published", moderation_note: null })
+        .eq("id", data.id)
+        .eq("seller_id", context.userId);
+      if (fallbackError) throw new Error(fallbackError.message);
+      return { ok: true, status: "published" as const, lifecycleResetAt: now };
+    }
+    if (updateError) throw new Error(updateError.message);
+    return { ok: true, status: "published" as const, lifecycleResetAt: now };
   });
 
 export const registerListingFile = createServerFn({ method: "POST" })
@@ -721,6 +874,7 @@ export const registerListingFile = createServerFn({ method: "POST" })
       .maybeSingle();
     if (planError || !plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
     const isPro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
+    const extraStorageSteps = await fetchExtraStorageSteps(context.supabase, context.userId);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const objectName = data.path.slice(prefix.length);
@@ -749,9 +903,10 @@ export const registerListingFile = createServerFn({ method: "POST" })
         { kind: "digital", downloadFileName: data.fileName, downloadFileSize: sizeBytes } as CreateListingInput,
         isPro,
         0,
+        extraStorageSteps,
       );
       const usedBytes = sumFileSizes((existingFiles ?? []).map((file) => file.size_bytes));
-      const totalError = getStorageQuotaError(usedBytes, sizeBytes, isPro);
+      const totalError = getStorageQuotaError(usedBytes, sizeBytes, isPro, extraStorageSteps);
       if (totalError) throw new Error(totalError);
     } catch (error) {
       await supabaseAdmin.storage.from("listing-files").remove([data.path]);

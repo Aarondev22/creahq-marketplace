@@ -726,6 +726,9 @@ export const toggleUserRole = createServerFn({ method: "POST" })
     if (data.targetUserId === me && data.action === "remove" && (data.role === "admin" || data.role === "founder")) {
       throw new Error("Du kannst dir Admin/Founder nicht selbst entziehen.");
     }
+    if (data.targetUserId === me && data.action === "add" && (data.role === "admin" || data.role === "founder")) {
+      throw new Error("Du kannst dir Admin/Founder nicht selbst zuweisen.");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (data.action === "add") {
       const { error } = await supabaseAdmin
@@ -1107,7 +1110,8 @@ export const createRedeemCode = createServerFn({ method: "POST" })
         max_uses: data.maxUses,
         valid_until: validUntil,
         duration_days: data.durationDays,
-      })
+        created_by: (context as Ctx).userId,
+      } as never)
       .select("id,code,code_type,max_uses,used_count,created_at,valid_until,duration_days")
       .single();
     if (error) throw new Error(error.message);

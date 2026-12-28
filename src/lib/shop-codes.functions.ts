@@ -116,10 +116,11 @@ export const createShopCode = createServerFn({ method: "POST" })
     const db = context.supabase as unknown as SupabaseClient;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    async function codeExists(code: string) {
+    // Only compare against the caller's own codes, never against foreign codes.
+    async function ownCodeExists(code: string) {
       const [discountHit, voucherHit] = await Promise.all([
-        supabaseAdmin.from("discount_codes").select("id").ilike("code", code).limit(1),
-        supabaseAdmin.from("shop_vouchers").select("id").ilike("code", code).limit(1),
+        supabaseAdmin.from("discount_codes").select("id").ilike("code", code).eq("owner_id", context.userId).limit(1),
+        supabaseAdmin.from("shop_vouchers").select("id").ilike("code", code).eq("seller_id", context.userId).limit(1),
       ]);
       if (discountHit.error) throw new Error("Der Code konnte nicht geprüft werden.");
       if (voucherHit.error) throw new Error("Der Code konnte nicht geprüft werden.");
@@ -127,11 +128,11 @@ export const createShopCode = createServerFn({ method: "POST" })
     }
 
     let code = customCode || `SHOP-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
-    if (customCode && (await codeExists(customCode))) {
-      throw new Error("Dieser Code ist bereits vergeben. Bitte wähle einen anderen.");
+    if (customCode && (await ownCodeExists(customCode))) {
+      throw new Error("Der Code konnte nicht erstellt werden. Bitte wähle einen anderen.");
     }
     if (!customCode) {
-      for (let attempt = 0; attempt < 3 && (await codeExists(code)); attempt++) {
+      for (let attempt = 0; attempt < 5 && (await ownCodeExists(code)); attempt++) {
         code = `SHOP-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
       }
     }
@@ -158,7 +159,7 @@ export const createShopCode = createServerFn({ method: "POST" })
           });
     if (result.error) {
       if ((result.error as { code?: string }).code === "23505") {
-        throw new Error("Dieser Code ist bereits vergeben. Bitte wähle einen anderen.");
+        throw new Error("Der Code konnte nicht erstellt werden. Bitte wähle einen anderen.");
       }
       throw new Error("Der Shop-Code konnte nicht erstellt werden.");
     }
