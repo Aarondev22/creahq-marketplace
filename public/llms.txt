@@ -1,0 +1,23 @@
+# CreaHQ
+
+> CreaHQ ist ein Marktplatz für digitale Kreativprodukte von unabhängigen Creatorn. Käufer:innen laden Produkte sofort nach dem Kauf herunter. Creator eröffnen einen Shop und verkaufen 3D-Druckdateien, Presets, Vorlagen, Code, Audio und ähnliche Downloads.
+
+## Modell
+
+- Verkauf: Free-Tarif ohne monatliche Grundgebühr mit 15 % + 0,40 € Provision pro Verkauf (Mindestgebühr 0,60 €).
+- Pro-Tarif: 5,49 € pro Monat mit 10 % + 0,30 € Provision pro Verkauf (Mindestgebühr 0,50 €).
+- Die Provision sinkt alle 25 bezahlten Verkäufe im Monat um einen Prozentpunkt (Free bis 10 %, Pro bis 5 %).
+- Käuferschutz: 3,2 % + 0,30 € des Produktwerts. Keine Einstellgebühr pro Produkt.
+- Zahlungen werden über Stripe abgewickelt. Preise sind Brutto-Endpreise in Euro.
+
+## Hauptseiten
+
+- [Startseite](https://creahq.lovable.app/): Marktplatz, beliebte Produkte und Creator-Einstieg.
+- [Stöbern](https://creahq.lovable.app/browse): Suche und Filter für alle Produkte.
+- [Kategorien](https://creahq.lovable.app/kategorien): Übersicht aller Produktkategorien.
+- [Gebühren](https://creahq.lovable.app/gebuehren): Gebührenmodell und Rechenbeispiel.
+- [Pro](https://creahq.lovable.app/pro): Free- und Pro-Tarif im Vergleich.
+- [Hilfe](https://creahq.lovable.app/hilfe): Antworten zu Kauf, Verkauf, Gebühren und Sicherheit.
+- [Barrierefreiheit](https://creahq.lovable.app/barrierefreiheit): Informationen zur Barrierefreiheit, bekannte Einschränkungen und Feedback.
+- [Datenschutz](https://creahq.lovable.app/datenschutz): Datenschutzerklärung.
+- [Impressum](https://creahq.lovable.app/impressum): Anbieterkennzeichnung.

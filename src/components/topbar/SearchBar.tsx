@@ -161,6 +161,9 @@ export function SearchBar() {
           onFocus={() => setOpen(true)}
           placeholder={t("Produkte, Kategorien und Ideen suchen …")}
           aria-label={t("Produkte und Kategorien suchen")}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls="search-suggestions"
           className="min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
@@ -170,6 +173,8 @@ export function SearchBar() {
       {open && (
         <div
           id="search-suggestions"
+          role="dialog"
+          aria-label={t("Suchvorschläge")}
           className="absolute left-0 right-0 top-12 z-50 max-h-[75vh] overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl"
         >
           {state.mode === "empty" && (

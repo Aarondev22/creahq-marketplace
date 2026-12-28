@@ -138,13 +138,12 @@ export function HeroNewsSlider() {
       </div>
 
       {slides.length > 1 && (
-        <div className="mt-4 flex items-center justify-center gap-2" role="tablist" aria-label={t("Slides")}>
+        <div className="mt-4 flex items-center justify-center gap-2" role="group" aria-label={t("Slides")}>
           {slides.map((slide, i) => (
             <button
               key={slide.id}
               type="button"
-              role="tab"
-              aria-selected={i === index}
+              aria-current={i === index ? "true" : undefined}
               aria-label={`${t("Slide")} ${i + 1}: ${slide.title}`}
               onClick={() => go(i, i > index ? 1 : -1)}
               className="grid h-6 place-items-center"

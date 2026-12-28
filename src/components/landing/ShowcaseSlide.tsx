@@ -58,7 +58,16 @@ export function ShowcaseSlide({
           playsInline
         />
       ) : hasImage ? (
-        <img src={slide.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" loading={loading} />
+        <img
+          src={slide.imageUrl}
+          alt=""
+          width={1344}
+          height={756}
+          className="absolute inset-0 h-full w-full object-cover"
+          loading={loading}
+          fetchPriority={loading === "eager" ? "high" : "auto"}
+          decoding="async"
+        />
       ) : (
         <div aria-hidden className="absolute inset-0" style={{ background: slideBackground(slide) }} />
       )}
@@ -83,12 +92,12 @@ export function ShowcaseSlide({
             </div>
           )}
 
-          <h3
+          <h2
             style={{ color: textColor }}
             className={`text-balance font-display font-black leading-none tracking-tight ${TITLE[density]}`}
           >
             {slide.title || (density === "editor" ? "Titel deines Slides …" : "Dein Titel")}
-          </h3>
+          </h2>
 
           {slide.teaser && (
             <p

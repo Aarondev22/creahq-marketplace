@@ -14,6 +14,7 @@ export const Route = createFileRoute("/pro")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
+    links: [{ rel: "canonical", href: "https://creahq.lovable.app/pro" }],
   }),
   component: ProPage,
 });
