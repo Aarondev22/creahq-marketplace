@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X, Users, FileText, Link2 } from "lucide-react";
+import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X, Users, FileText } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -20,15 +20,16 @@ import { ESCROW_DAYS, escrowState } from "@/lib/escrow";
 import { calculateOrderBumpSplit, feeForSale, feeProgress, sellerPayoutCents } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
 import { OrderReceiptDialog } from "@/components/OrderReceiptDialog";
-import { deleteListingOwn, fetchSellerStatus, saveSellerPayoutDetails, setSellerListingStatus } from "@/lib/seller.functions";
-import { SALES_FOR_LISTING_UPGRADE, formatStorageUsage, getStorageQuotaLabel } from "@/lib/listing-limits";
+import { deleteListingOwn, fetchSellerStatus, keepListingActive, saveSellerPayoutDetails, setSellerListingStatus, updateStorageAddon } from "@/lib/seller.functions";
+import { SALES_FOR_LISTING_UPGRADE, formatStorageUsage, getEffectiveStorageQuotaBytes, getStorageQuotaLabel } from "@/lib/listing-limits";
+import { evaluateListingLifecycle, inactivityReference } from "@/lib/lifecycle-rules";
+import { StorageAddonPicker } from "@/components/StorageAddonPicker";
 import { fetchReferralOverview, type ReferralOverview } from "@/lib/referral.functions";
 import { buildReferralLink } from "@/lib/referral-rules";
 import { fetchMyInvoices, type MyInvoicesData } from "@/lib/invoices.functions";
 import { buildMonthlyInvoiceHtml, buildReceiptHtml } from "@/lib/receipt";
 import { PRO_MONTHLY_PRICE_LABEL } from "@/lib/tax-rules";
-import { externalDownloadProviderLabel } from "@/lib/external-links";
-import { OperatorDashboard } from "@/components/OperatorDashboard";
+const OperatorDashboard = lazy(() => import("@/components/OperatorDashboard").then((m) => ({ default: m.OperatorDashboard })));
 import { buildCsv, dac7Progress, vatLimitProgress } from "@/lib/tax-rules";
 import { fetchCreatorAnalytics, type CreatorAnalyticsEvent } from "@/lib/creator-analytics.functions";
 import {
@@ -57,7 +58,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 
-type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string };
+type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string; moderation_note?: string | null; pause_reason?: string | null; lifecycle_reset_at?: string | null };
 type MyOrder = MyOrderDetail;
 type OrderReport = { target_id: string; status: string; reason: string };
 
@@ -108,6 +109,10 @@ function Dashboard() {
     payoutIban: string;
     payoutStripeAccount: string;
     storageUsedBytes: number;
+    extraStorageSteps: number;
+    storageQuotaBytes: number;
+    storageQuotaLabel: string;
+    storageAddonMonthlyCents: number;
   } | null>(null);
   const [payoutFormOpen, setPayoutFormOpen] = useState(false);
   const [payoutSaving, setPayoutSaving] = useState(false);
@@ -117,6 +122,9 @@ function Dashboard() {
   const [cancellingSubscriptionId, setCancellingSubscriptionId] = useState<string | null>(null);
   const [selectedAnalyticsListingId, setSelectedAnalyticsListingId] = useState<string | null>(null);
   const updateListingStatus = useServerFn(setSellerListingStatus);
+  const keepListing = useServerFn(keepListingActive);
+  const saveStorageAddon = useServerFn(updateStorageAddon);
+  const [savingAddon, setSavingAddon] = useState(false);
   const queryClient = useQueryClient();
   const invalidatePublicListings = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ["top-week"] }),
@@ -136,8 +144,17 @@ function Dashboard() {
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) return;
 
+    const listingsBaseCols = "id,title,price_cents,status,moderation_status,kind,cover_url,favorites_count,created_at";
+    const listingsFullQuery = await supabase
+      .from("listings")
+      .select(`${listingsBaseCols},moderation_note,pause_reason,lifecycle_reset_at`)
+      .eq("seller_id", u.user.id)
+      .order("created_at", { ascending: false });
+    const listingsResult = listingsFullQuery.error && /pause_reason|lifecycle_reset_at|moderation_note/.test(listingsFullQuery.error.message ?? "")
+      ? await supabase.from("listings").select(listingsBaseCols).eq("seller_id", u.user.id).order("created_at", { ascending: false })
+      : listingsFullQuery;
     const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders] = await Promise.all([
-      supabase.from("listings").select("id,title,price_cents,status,moderation_status,kind,cover_url,favorites_count,created_at").eq("seller_id", u.user.id).order("created_at", { ascending: false }),
+      Promise.resolve({ data: listingsResult.data }),
       supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url,status,moderation_status,kind)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
       fetchMySales().catch((error: unknown) => {
         console.warn("Creator sales unavailable; showing the empty state.", error);
@@ -203,6 +220,10 @@ function Dashboard() {
         payoutIban: status.payoutIban,
         payoutStripeAccount: status.payoutStripeAccount,
         storageUsedBytes: status.storageUsedBytes,
+        extraStorageSteps: status.extraStorageSteps,
+        storageQuotaBytes: status.storageQuotaBytes,
+        storageQuotaLabel: status.storageQuotaLabel,
+        storageAddonMonthlyCents: status.storageAddonMonthlyCents,
       });
       setPayoutForm({
         name: status.payoutName,
@@ -263,6 +284,50 @@ function Dashboard() {
     void invalidatePublicListings();
   }
 
+
+  async function changeStorageAddon(steps: number) {
+    if (savingAddon) return;
+    setSavingAddon(true);
+    try {
+      const result = await saveStorageAddon({ data: { steps } });
+      setSellerInfo((s) => (s ? {
+        ...s,
+        extraStorageSteps: result.steps,
+        storageQuotaBytes: result.quotaBytes,
+        storageQuotaLabel: result.quotaLabel,
+        storageAddonMonthlyCents: result.monthlyCents,
+      } : s));
+      if (result.pausedListingIds.length) {
+        toast.warning(`${result.pausedListingIds.length} Produkt(e) wurden wegen des Speicherlimits pausiert und nicht gelöscht.`);
+        void load();
+      } else {
+        toast.success("Speicher-Add-on gespeichert.");
+      }
+      void invalidatePublicListings();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Speicher-Add-on konnte nicht gespeichert werden.");
+    } finally {
+      setSavingAddon(false);
+    }
+  }
+
+  async function reactivateListing(l: MyListing) {
+    try {
+      const result = await keepListing({ data: { id: l.id } });
+      setListings((current) => current.map((item) => item.id === l.id ? {
+        ...item,
+        status: result.status,
+        moderation_note: null,
+        pause_reason: null,
+        lifecycle_reset_at: result.lifecycleResetAt,
+      } : item));
+      setListingQuota((q) => (q ? { ...q, activeListings: q.activeListings + 1 } : q));
+      toast.success("Produkt behalten und Timer zurückgesetzt.");
+      void invalidatePublicListings();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Produkt konnte nicht reaktiviert werden.");
+    }
+  }
 
   async function removeFavorite(favId: string) {
     const { error } = await supabase.from("favorites").delete().eq("id", favId);
@@ -471,11 +536,16 @@ function Dashboard() {
         <section className="mt-4 rounded-3xl border border-border bg-card p-4" aria-label="Speicherverbrauch">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand-ink">
             <span>Speicher {isPro ? "· Pro" : "· Free"}</span>
-            <span>{formatStorageUsage(sellerInfo.storageUsedBytes, isPro)} / Kontingent {getStorageQuotaLabel(isPro)}</span>
+            <span>{formatStorageUsage(sellerInfo.storageUsedBytes, isPro, sellerInfo.extraStorageSteps)} / Kontingent {sellerInfo.storageQuotaLabel || getStorageQuotaLabel(isPro, sellerInfo.extraStorageSteps)}</span>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface">
-            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.min(100, Math.round((sellerInfo.storageUsedBytes / ((isPro ? 20 : 1.5) * 1024 * 1024 * 1024)) * 100))}%` }} />
+            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.min(100, Math.round((sellerInfo.storageUsedBytes / getEffectiveStorageQuotaBytes(isPro, sellerInfo.extraStorageSteps)) * 100))}%` }} />
           </div>
+          {isPro && (
+            <div className="mt-4">
+              <StorageAddonPicker steps={sellerInfo.extraStorageSteps} onChange={(steps) => void changeStorageAddon(steps)} disabled={savingAddon} />
+            </div>
+          )}
         </section>
       )}
 
@@ -868,9 +938,49 @@ function Dashboard() {
                       <h3 className="line-clamp-2 font-display text-base font-bold text-brand-ink">{l.title}</h3>
                       <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{(l.price_cents / 100).toFixed(2)} €</span>
                     </div>
-                    <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${listingStatus(l).className}`}>
+                    <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-wider ${listingStatus(l).className}`}>
                       {listingStatus(l).label}
                     </span>
+                    {(() => {
+                      const salesCount = unitsSoldByListing.get(l.id) ?? 0;
+                      const lc = evaluateListingLifecycle({
+                        salesCount,
+                        lastActivityAt: inactivityReference({ createdAt: l.created_at, lifecycleResetAt: l.lifecycle_reset_at ?? null }),
+                        status: l.status,
+                      });
+                      const storagePaused = l.pause_reason === "storage_limit" || l.moderation_note === "storage_limit";
+                      const showHint =
+                        storagePaused ||
+                        lc.stage === "warn_60d" ||
+                        lc.stage === "warn_delete_5d" ||
+                        lc.stage === "eligible_for_delete" ||
+                        lc.stage === "paused_inactive";
+                      if (!showHint) return null;
+                      const urgent = lc.stage === "warn_delete_5d" || lc.stage === "eligible_for_delete";
+                      const message = storagePaused
+                        ? "Pausiert: Speicherlimit überschritten. Das Produkt wurde nicht gelöscht."
+                        : lc.stage === "warn_60d"
+                          ? "Seit 2 Monaten ohne Verkauf. Nach 3 Monaten wird pausiert und nach 15 weiteren Tagen gelöscht – nur, wenn es nie verkauft wurde."
+                          : lc.stage === "warn_delete_5d"
+                            ? `Seit 3 Monaten ohne Verkauf pausiert. Löschung in ${lc.daysUntilDelete ?? 0} Tagen möglich, da noch nie verkauft. „Behalten / Reaktivieren“ verhindert das.`
+                            : lc.stage === "eligible_for_delete"
+                              ? "Zur Löschung freigegeben, weil es nie verkauft wurde. „Behalten / Reaktivieren“ verhindert die Löschung."
+                              : salesCount > 0
+                                ? "Pausiert/archiviert. Produkte mit mindestens einem Verkauf werden nie automatisch gelöscht – Alt-Käufer behalten ihren Download."
+                                : "Pausiert wegen Inaktivität. Ohne Verkauf ist eine Löschung nach 15 Tagen möglich.";
+                      return (
+                        <div className={`mt-3 rounded-2xl border px-3 py-2 text-xs ${urgent ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-gold/50 bg-gold/10 text-brand-ink"}`}>
+                          <p className="font-semibold">{message}</p>
+                          <button
+                            type="button"
+                            onClick={() => void reactivateListing(l)}
+                            className="mt-2 inline-flex min-h-9 items-center rounded-full bg-brand px-3 text-xs font-bold text-primary-foreground"
+                          >
+                            Behalten / Reaktivieren
+                          </button>
+                        </div>
+                      );
+                    })()}
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Link to="/verkaufen/neu" search={{ edit: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand">
                         <Pencil className="h-4 w-4" /> Bearbeiten
@@ -994,7 +1104,9 @@ function Dashboard() {
       </div>
       {view === "operator" ? (
         <div className="page-shell py-8">
-          <OperatorDashboard />
+          <Suspense fallback={<div className="text-sm text-muted-foreground">Lade Betreiber-Ansicht …</div>}>
+            <OperatorDashboard />
+          </Suspense>
         </div>
       ) : (
         content
@@ -1033,8 +1145,6 @@ function PurchasedItemCard({
   const [saving, setSaving] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
-  const [reportingBroken, setReportingBroken] = useState(false);
-  const [brokenReported, setBrokenReported] = useState(false);
   const [reviewImages, setReviewImages] = useState<File[]>([]);
   const { user } = useAuth();
 
@@ -1047,26 +1157,6 @@ function PurchasedItemCard({
       toast.error(error instanceof Error ? error.message : "Download nicht möglich");
     } finally {
       setDownloadingId(null);
-    }
-  }
-
-  async function reportBrokenLink() {
-    if (reportingBroken || brokenReported) return;
-    setReportingBroken(true);
-    try {
-      await openOrderDisputes({
-        data: {
-          orderId,
-          reason: "not_as_described",
-          note: `Externer Download-Link funktioniert nicht (Produkt: ${item.title}).`,
-        },
-      });
-      setBrokenReported(true);
-      toast.success("Meldung erstellt. Die 10-Tage-Treuhand ist informiert.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Meldung konnte nicht erstellt werden.");
-    } finally {
-      setReportingBroken(false);
     }
   }
 
@@ -1190,27 +1280,6 @@ function PurchasedItemCard({
               {file.size_bytes ? <span className="shrink-0 font-semibold opacity-80">· {formatFileSize(file.size_bytes)}</span> : null}
             </button>
           ))}
-          {item.external_download_url && (
-            <>
-              <a
-                href={item.external_download_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground transition hover:opacity-90"
-              >
-                <Download className="h-4 w-4 shrink-0" />
-                <span className="truncate">Externer Download ({externalDownloadProviderLabel(item.external_download_provider)})</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => void reportBrokenLink()}
-                disabled={reportingBroken || brokenReported}
-                className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-border px-4 text-xs font-bold text-brand-ink hover:border-destructive hover:text-destructive disabled:opacity-60"
-              >
-                <Link2 className="h-4 w-4" /> {brokenReported ? "Meldung erstellt" : reportingBroken ? "Sende …" : "Link funktioniert nicht?"}
-              </button>
-            </>
-          )}
           <button
             type="button"
             onClick={onShowReceipt}
@@ -1218,7 +1287,7 @@ function PurchasedItemCard({
           >
             <Receipt className="h-4 w-4" /> Kaufbeleg
           </button>
-          {item.files.length === 0 && !item.external_download_url && (
+          {item.files.length === 0 && (
             <span className="text-xs text-muted-foreground">
               {item.license_key ? "Download folgt – frag den Verkäufer im Chat." : "Kein Download verfügbar – frag den Verkäufer im Chat."}
             </span>

@@ -7,7 +7,6 @@ const LS_KEY = "creahq:theme-hint-seen";
 /** Einmaliger Hinweis auf der Startseite: Hintergrund und Farben lassen sich in den Einstellungen ändern. */
 export function ThemeHintBanner() {
   const [visible, setVisible] = useState(false);
-  const [topOffset, setTopOffset] = useState(56);
 
   useEffect(() => {
     try {
@@ -16,20 +15,6 @@ export function ThemeHintBanner() {
         return () => window.clearTimeout(timer);
       }
     } catch { /* noop */ }
-  }, []);
-
-  useEffect(() => {
-    const header = document.querySelector("header");
-    if (!header) return;
-    const update = () => setTopOffset(header.getBoundingClientRect().height);
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(header);
-    window.addEventListener("resize", update);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", update);
-    };
   }, []);
 
   function dismiss() {
@@ -46,12 +31,11 @@ export function ThemeHintBanner() {
     <AnimatePresence>
       {visible && (
         <motion.div
-          initial={{ y: -8, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -8, opacity: 0 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: 0.3, ease: "easeOut" }}
-          style={{ top: topOffset }}
-          className="sticky z-40 mx-auto w-full max-w-[1920px] px-4 pt-3 sm:px-6 lg:px-10 xl:px-12"
+          className="fixed bottom-4 right-4 left-4 z-40 sm:left-auto sm:max-w-md"
         >
           <div
             role="dialog"

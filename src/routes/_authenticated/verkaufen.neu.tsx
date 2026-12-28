@@ -1,19 +1,18 @@
 import { feeForSale } from "@/lib/fees";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock, KeyRound, Tag, Share2 } from "lucide-react";
 import { ListingGridCard } from "@/components/ListingGridCard";
 import { buildFileBadge } from "@/lib/file-badge";
 import type { ListingCard } from "@/lib/listings.functions";
-import { ShareDialog } from "@/components/ShareDialog";
+const ShareDialog = lazy(() => import("@/components/ShareDialog").then((m) => ({ default: m.ShareDialog })));
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, removeListingFile, resendConfirmationEmail, saveSellerTaxStatus, updateListing } from "@/lib/seller.functions";
 import { SELLER_TAX_STATUS_LABEL, parseStockInput, type SellerTaxStatus } from "@/lib/tax-rules";
-import { detectExternalDownloadProvider, validateExternalDownloadInput } from "@/lib/external-links";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
 import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
 import {
@@ -73,9 +72,6 @@ type WizardData = {
   stock: string;
   files: File[];
   downloadFiles: File[];
-  externalDownloadUrl: string;
-  externalLinkPublic: boolean;
-  externalLink12Months: boolean;
   shippingCarrier: (typeof CARRIERS)[number];
   processingTime: (typeof PROCESSING_TIMES)[number];
   acceptedRules: boolean;
@@ -108,7 +104,6 @@ function NewListingPage() {
     hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false, compatibility: "",
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
-    externalDownloadUrl: "", externalLinkPublic: false, externalLink12Months: false,
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
   });
   const steps = useMemo(
@@ -206,9 +201,6 @@ function NewListingPage() {
           location: listing.location ?? "",
           condition: listing.condition ?? "neu",
           stock: listing.stock === null ? "" : String(listing.stock),
-          externalDownloadUrl: listing.external_download_url ?? "",
-          externalLinkPublic: Boolean(listing.external_download_url),
-          externalLink12Months: Boolean(listing.external_download_url),
           shippingCarrier: CARRIERS.includes(listing.shipping_carrier as (typeof CARRIERS)[number]) ? listing.shipping_carrier as WizardData["shippingCarrier"] : CARRIERS[0],
           processingTime: PROCESSING_TIMES.includes(listing.processing_time as (typeof PROCESSING_TIMES)[number]) ? listing.processing_time as WizardData["processingTime"] : PROCESSING_TIMES[0],
         }));
@@ -239,12 +231,12 @@ function NewListingPage() {
 
   const previews = useMemo(() => data.files.map((f) => URL.createObjectURL(f)), [data.files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
-  const productFileLimitLabel = getStorageQuotaLabel(!!sellerStatus?.isPro);
+  const extraStorageSteps = sellerStatus?.isPro ? (sellerStatus?.extraStorageSteps ?? 0) : 0;
+  const productFileLimitLabel = getStorageQuotaLabel(!!sellerStatus?.isPro, extraStorageSteps);
   const accountStorageUsedBytes = sellerStatus?.storageUsedBytes ?? sumFileSizes(existingDownloadFiles.map((file) => file.size_bytes));
   const newDownloadBytes = sumFileSizes(data.downloadFiles.map((file) => file.size));
   const totalDownloadBytes = accountStorageUsedBytes + newDownloadBytes;
-  const totalDownloadError = getStorageQuotaError(accountStorageUsedBytes, newDownloadBytes, !!sellerStatus?.isPro);
-  const hasExternalLink = data.externalDownloadUrl.trim().length > 0;
+  const totalDownloadError = getStorageQuotaError(accountStorageUsedBytes, newDownloadBytes, !!sellerStatus?.isPro, extraStorageSteps);
   const previewListing = useMemo<ListingCard>(() => ({
     id: "preview",
     title: data.title || "Dein Titel",
@@ -301,21 +293,12 @@ function NewListingPage() {
 
   function validateFiles() {
     const e: Record<string, string> = {};
-    const externalError = hasExternalLink
-      ? validateExternalDownloadInput({
-          url: data.externalDownloadUrl,
-          confirmedPublic: data.externalLinkPublic,
-          confirmedAvailable12Months: data.externalLink12Months,
-        })
-      : null;
-    if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length && !hasExternalLink) {
-      e.file = "Bitte mindestens eine Datei hochladen oder einen externen Download-Link (Google Drive / GitHub) angeben.";
+    if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) {
+      e.file = "Bitte mindestens eine Datei hochladen.";
     } else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) {
       e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
     } else if (data.kind === "digital" && totalDownloadError) {
       e.file = totalDownloadError;
-    } else if (externalError) {
-      e.file = externalError;
     }
     return e;
   }
@@ -489,9 +472,6 @@ function NewListingPage() {
           shippingCarrier: data.shippingCarrier,
           processingTime: data.processingTime,
           downloadFiles: data.downloadFiles.map(({ name, size }) => ({ name, size })),
-          externalDownloadUrl: data.externalDownloadUrl.trim() || undefined,
-          externalLinkPublic: data.externalLinkPublic,
-          externalLink12Months: data.externalLink12Months,
         };
       const result = editId
         ? await updateListing({ data: { ...listingData, id: editId } })
@@ -556,10 +536,10 @@ function NewListingPage() {
       {sellerStatus && !editId && (
         <p className="mt-2 text-xs text-muted-foreground">
           {sellerStatus.isPro
-            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Speicher gesamt: ${getStorageQuotaLabel(true)} pro Konto.`
+            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Speicher gesamt: ${getStorageQuotaLabel(true, extraStorageSteps)} pro Konto.`
             : `Free: bis zu ${FREE_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${FREE_LISTING_LIMIT_UPGRADED}. Speicher gesamt: ${getStorageQuotaLabel(false)} pro Konto.`}
           {" "}Abgeschlossene Verkäufe: {sellerStatus.completedSales}.{" "}
-          {formatStorageUsage(accountStorageUsedBytes, sellerStatus.isPro)}.
+          {formatStorageUsage(accountStorageUsedBytes, sellerStatus.isPro, extraStorageSteps)}.
         </p>
       )}
       {listingLimitReached && sellerStatus && (
@@ -878,7 +858,7 @@ function NewListingPage() {
                   </p>
                   <Field label={`Dateien zum Herunterladen (PDF, ZIP, Bild …) · Speicher gesamt: ${productFileLimitLabel} pro Konto`} required error={errors.file}>
                     <p className="mb-3 rounded-2xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-brand-ink">
-                      {formatStorageUsage(totalDownloadBytes, !!sellerStatus?.isPro)}
+                      {formatStorageUsage(totalDownloadBytes, !!sellerStatus?.isPro, extraStorageSteps)}
                     </p>
                     {existingDownloadFiles.length > 0 && (
                       <div className="mb-3 rounded-2xl border border-border bg-card p-4 text-sm">
@@ -935,34 +915,10 @@ function NewListingPage() {
                       </ul>
                     )}
                     <p className={`mt-3 text-xs font-semibold ${totalDownloadError ? "text-red-600" : "text-muted-foreground"}`}>
-                      {formatStorageUsage(totalDownloadBytes, !!sellerStatus?.isPro)}
+                      {formatStorageUsage(totalDownloadBytes, !!sellerStatus?.isPro, extraStorageSteps)}
                       {totalDownloadError ? ` – Limit überschritten. ${totalDownloadError}` : " (alle Produkte zusammen)"}
                     </p>
                   </Field>
-                  <div className="rounded-3xl border border-border bg-card p-4">
-                    <p className="font-display text-base font-black text-brand-ink">Oder: Externer Link (Google Drive / GitHub)</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Dateien bei externen Anbietern zählen nicht gegen dein 1,5-GB-/20-GB-Kontingent. Erlaubt sind nur https-Links von drive.google.com, github.com und raw.githubusercontent.com (keine Kurzlinks).
-                    </p>
-                    <input
-                      type="url"
-                      value={data.externalDownloadUrl}
-                      onChange={(event) => update("externalDownloadUrl", event.target.value)}
-                      placeholder="https://drive.google.com/… oder https://github.com/…"
-                      className={`mt-3 ${inputCls(false)}`}
-                    />
-                    {hasExternalLink && detectExternalDownloadProvider(data.externalDownloadUrl) && (
-                      <p className="mt-2 text-xs font-semibold text-brand-ink">Erkannt: {detectExternalDownloadProvider(data.externalDownloadUrl) === "google_drive" ? "Google Drive" : "GitHub"} · nicht direkt bei CreaHQ gespeichert</p>
-                    )}
-                    <label className="mt-3 flex items-start gap-2 text-xs text-brand-ink">
-                      <input type="checkbox" checked={data.externalLinkPublic} onChange={(event) => update("externalLinkPublic", event.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--brand,#7c3aed)]" />
-                      Link ist freigegeben und ohne Login abrufbar
-                    </label>
-                    <label className="mt-2 flex items-start gap-2 text-xs text-brand-ink">
-                      <input type="checkbox" checked={data.externalLink12Months} onChange={(event) => update("externalLink12Months", event.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--brand,#7c3aed)]" />
-                      Link bleibt mindestens 12 Monate verfügbar
-                    </label>
-                  </div>
                   <Field
                     label="Verfügbarkeit / Stückzahl"
                     hint="Unbegrenzt für normale Downloads oder begrenzte Stückzahl (z. B. 1 für ein Einzelstück, 5, 10)."
@@ -1252,16 +1208,18 @@ function NewListingPage() {
 function PublishSuccessDialog({ listing, onClose }: { listing: { id: string; title: string }; onClose: () => void }) {
   return (
     <>
-      <ShareDialog
-        open
-        target={{
-          kind: "product",
-          title: listing.title,
-          path: `/listing/${listing.id}`,
-          shareText: `Schau dir mein neues Produkt auf CreaHQ an:`,
-        }}
-        onOpenChange={(open) => { if (!open) onClose(); }}
-      />
+      <Suspense fallback={null}>
+        <ShareDialog
+          open
+          target={{
+            kind: "product",
+            title: listing.title,
+            path: `/listing/${listing.id}`,
+            shareText: `Schau dir mein neues Produkt auf CreaHQ an:`,
+          }}
+          onOpenChange={(open) => { if (!open) onClose(); }}
+        />
+      </Suspense>
     </>
   );
 }

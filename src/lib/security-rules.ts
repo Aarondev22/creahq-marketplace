@@ -66,7 +66,10 @@ const HIDDEN_SHOP_CSS: RegExp[] = [
   /^\s*position\s*:\s*(?:fixed|sticky)\b/i,
   /^\s*z-index\s*:/i,
   /^\s*inset\s*:\s*0\b/i,
-  /^\s*clip-path\s*:\s*inset\(\s*100%/i,
+  /^\s*clip-path\s*:/i,
+  /^\s*transform\s*:\s*scale\(\s*0+(?:\.0+)?\s*(?:,[^)]*)?\)\s*(?:!important\s*)?$/i,
+  /^\s*mask(?:-image)?\s*:/i,
+  /^\s*filter\s*:\s*opacity\(\s*0+(?:\.0+)?\s*\)\s*(?:!important\s*)?$/i,
 ];
 
 /** true, wenn eine CSS-Deklaration Inhalte unsichtbar macht oder überlagert. */

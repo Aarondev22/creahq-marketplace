@@ -2,10 +2,31 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/PageShell";
-import { FEES, MIN_FEE_CENTS, MIN_TIP_CENTS, PRO_MIN_FEE_CENTS, feeForSale, feeProgress, feeTiers } from "@/lib/fees";
+import {
+  BUYER_PROTECTION_FIXED_CENTS,
+  BUYER_PROTECTION_PERCENT,
+  FEES,
+  MIN_FEE_CENTS,
+  MIN_TIP_CENTS,
+  PRO_MIN_FEE_CENTS,
+  feeForSale,
+  feeProgress,
+  feeTiers,
+} from "@/lib/fees";
+import {
+  FREE_LISTING_LIMIT,
+  FREE_LISTING_LIMIT_UPGRADED,
+  PRO_LISTING_LIMIT,
+  PRO_LISTING_LIMIT_UPGRADED,
+  SALES_FOR_LISTING_UPGRADE,
+  STORAGE_ADDON_MAX_STEPS,
+  STORAGE_ADDON_PRICE_CENTS_PER_STEP,
+  STORAGE_ADDON_STEP_GB,
+  getStorageQuotaLabel,
+} from "@/lib/listing-limits";
 import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
-import { PRO_MONTHLY_PRICE_LABEL, taxNotice } from "@/lib/tax-rules";
-import { Store, ArrowRight, TrendingDown, BadgePercent, ShieldCheck, Coins, Wallet, Percent } from "lucide-react";
+import { PRO_MONTHLY_PRICE_CENTS, PRO_MONTHLY_PRICE_LABEL, taxNotice } from "@/lib/tax-rules";
+import { Store, ArrowRight, TrendingDown, BadgePercent, ShieldCheck, Coins, Wallet, Percent, HardDrive } from "lucide-react";
 
 export const Route = createFileRoute("/gebuehren")({
   head: () => ({
@@ -122,7 +143,10 @@ function FeesPage() {
           rows={[
             `${FEES.digitalStartPct} % → ${FEES.digitalFloorPct} % Provision`,
             `+ ${euro(FEES.freeFixedCents)} Festanteil pro Verkauf`,
-            "Mindestgebühr 0,60 € pro Verkauf",
+            `Mindestgebühr ${euro(MIN_FEE_CENTS)} pro Verkauf`,
+            `Bis zu ${FREE_LISTING_LIMIT} Produkte (ab ${SALES_FOR_LISTING_UPGRADE} Verkäufen ${FREE_LISTING_LIMIT_UPGRADED})`,
+            `${getStorageQuotaLabel(false)} Speicher gesamt`,
+            "Kein eigener HTML/CSS-Code",
           ]}
         />
         <TariffCard
@@ -132,7 +156,10 @@ function FeesPage() {
           rows={[
             `${FEES.proDigitalStartPct} % → ${FEES.proFloorPct} % Provision`,
             `+ ${euro(FEES.proFixedCents)} Festanteil pro Verkauf`,
-            "Mindestgebühr 0,50 € pro Verkauf",
+            `Mindestgebühr ${euro(PRO_MIN_FEE_CENTS)} pro Verkauf`,
+            `Bis zu ${PRO_LISTING_LIMIT} Produkte (ab ${SALES_FOR_LISTING_UPGRADE} Verkäufen ${PRO_LISTING_LIMIT_UPGRADED})`,
+            `${getStorageQuotaLabel(true)} Speicher gesamt, optional erweiterbar`,
+            "Eigener HTML/CSS-Bereich, Designs und Pro-Spotlight",
           ]}
         />
       </div>
@@ -220,7 +247,7 @@ function FeesPage() {
               onChange={(event) => setSales(Number(event.target.value))}
               className="mt-3 w-full accent-[oklch(var(--brand))]"
             />
-            <div className="mt-1 flex justify-between text-[11px] font-semibold text-muted-foreground">
+            <div className="mt-1 flex justify-between text-xs font-semibold text-muted-foreground">
               <span>0</span>
               <span>25</span>
               <span>50</span>
@@ -337,7 +364,12 @@ function FeesPage() {
         <InfoCard
           icon={<ShieldCheck className="h-5 w-5" />}
           title="Käuferschutz"
-          text="3,2 % + 0,30 € des Produktwerts. Bei einem Produktwert von 0 € (Gratis-Download) ist der Käuferschutz gratis."
+          text={`${String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + ${euro(BUYER_PROTECTION_FIXED_CENTS)} des Produktwerts je Produktkauf. Bei einem Produktwert von 0 € (Gratis-Download) ist der Käuferschutz gratis. Für das CreaHQ-Pro-Abo (${PRO_MONTHLY_PRICE_LABEL} / Monat fest) und das Speicher-Add-on fällt kein Käuferschutz an.`}
+        />
+        <InfoCard
+          icon={<HardDrive className="h-5 w-5" />}
+          title="Speicher-Add-on (nur Pro)"
+          text={`Optional nur mit Pro: +${STORAGE_ADDON_STEP_GB} GB Speicher für ${euro(STORAGE_ADDON_PRICE_CENTS_PER_STEP)}/Monat (in ${STORAGE_ADDON_STEP_GB}-GB-Schritten wählbar, bis zu +${STORAGE_ADDON_MAX_STEPS * STORAGE_ADDON_STEP_GB} GB). CreaHQ Pro kostet ${euro(PRO_MONTHLY_PRICE_CENTS)}/Monat fest, das Add-on kommt mit ${euro(STORAGE_ADDON_PRICE_CENTS_PER_STEP)} je ${STORAGE_ADDON_STEP_GB} GB und Monat dazu. Ohne aktives Pro zählen Add-on-Schritte nicht.`}
         />
         <InfoCard
           icon={<Coins className="h-5 w-5" />}
@@ -423,12 +455,12 @@ function TariffCard({
 function Stat({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-2xl border border-border bg-surface-warm p-4">
-      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-muted-foreground">
         <span className="text-brand">{icon}</span>
         {label}
       </div>
       <div className="mt-1 font-display text-lg font-black text-brand-ink">{value}</div>
-      {hint && <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>}
+      {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
     </div>
   );
 }

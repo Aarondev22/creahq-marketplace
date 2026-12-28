@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  STORAGE_ADDON_MAX_STEPS,
+  STORAGE_ADDON_PRICE_CENTS_PER_STEP,
+  STORAGE_ADDON_STEP_BYTES,
+  STORAGE_ADDON_STEP_GB,
   formatStorageUsage,
   getDailyListingLimit,
+  getEffectiveStorageQuotaBytes,
   getListingLimit,
   getListingLimitError,
   getRemainingStorageBytes,
+  getStorageAddonMonthlyCents,
   getStorageQuotaBytes,
   getStorageQuotaError,
+  getStorageQuotaLabel,
   getTotalFileSizeError,
+  normalizeStorageAddonSteps,
+  selectListingsToPauseForStorageLimit,
   sumFileSizes,
 } from "./listing-limits";
 
@@ -59,5 +68,66 @@ describe("Produkt-Limits", () => {
     expect(getListingLimitError(20, 20)).toBe(
       "Produktlimit erreicht (20/20). Schließe 20 Verkäufe ab für ein Upgrade oder wechsle zu Pro!",
     );
+  });
+});
+
+describe("Pro-Speicher-Add-on", () => {
+  it("nutzt 20-GB-Schritte für 1,00 € pro Monat", () => {
+    expect(STORAGE_ADDON_STEP_GB).toBe(20);
+    expect(STORAGE_ADDON_STEP_BYTES).toBe(20 * 1024 * 1024 * 1024);
+    expect(STORAGE_ADDON_PRICE_CENTS_PER_STEP).toBe(100);
+    expect(STORAGE_ADDON_MAX_STEPS).toBeGreaterThanOrEqual(4);
+  });
+
+  it("zählt Zusatzschritte nur bei aktivem Pro", () => {
+    expect(getEffectiveStorageQuotaBytes(false, 3)).toBe(Math.round(1.5 * 1024 * 1024 * 1024));
+    expect(getEffectiveStorageQuotaBytes(true, 0)).toBe(20 * 1024 * 1024 * 1024);
+    expect(getEffectiveStorageQuotaBytes(true, 1)).toBe(40 * 1024 * 1024 * 1024);
+    expect(getEffectiveStorageQuotaBytes(true, 4)).toBe(100 * 1024 * 1024 * 1024);
+    expect(getStorageQuotaLabel(true, 3)).toBe("80 GB");
+    expect(getStorageQuotaLabel(false, 3)).toBe("1,5 GB");
+    expect(getStorageQuotaBytes(true, 2)).toBe(60 * 1024 * 1024 * 1024);
+  });
+
+  it("rundet und begrenzt Schritte und berechnet den Monatspreis", () => {
+    expect(normalizeStorageAddonSteps(-5)).toBe(0);
+    expect(normalizeStorageAddonSteps(2.9)).toBe(2);
+    expect(normalizeStorageAddonSteps(999)).toBe(STORAGE_ADDON_MAX_STEPS);
+    expect(getStorageAddonMonthlyCents(3)).toBe(300);
+    expect(getStorageAddonMonthlyCents(3, false)).toBe(0);
+    expect(getStorageQuotaError(0, 25 * 1024 * 1024 * 1024, true, 0)).not.toBeNull();
+    expect(getStorageQuotaError(0, 25 * 1024 * 1024 * 1024, true, 1)).toBeNull();
+  });
+});
+
+describe("selectListingsToPauseForStorageLimit", () => {
+  const GB = 1024 * 1024 * 1024;
+  const listings = [
+    { id: "a", fileBytes: 4 * GB, createdAt: "2026-01-01T00:00:00.000Z" },
+    { id: "b", fileBytes: 7 * GB, createdAt: "2026-02-01T00:00:00.000Z" },
+    { id: "c", fileBytes: 7 * GB, createdAt: "2026-03-01T00:00:00.000Z" },
+    { id: "d", fileBytes: 5 * GB, createdAt: "2026-04-01T00:00:00.000Z" },
+  ];
+
+  it("pausiert nichts, wenn das Kontingent passt", () => {
+    expect(selectListingsToPauseForStorageLimit({ listings, isPro: true, extraStorageSteps: 1 })).toEqual([]);
+  });
+
+  it("pausiert größte zuerst und danach neueste zuerst, deterministisch", () => {
+    // Pro-Kontingent 20 GB: 23 GB belegt -> größtes 7-GB-Produkt (neuestes zuerst) pausieren, danach 16 GB übrig.
+    expect(selectListingsToPauseForStorageLimit({ listings, isPro: true })).toEqual(["c"]);
+    expect(selectListingsToPauseForStorageLimit({ listings: [...listings].reverse(), isPro: true })).toEqual(["c"]);
+    // Free-Kontingent 1,5 GB: alle vier Produkte müssen pausiert werden.
+    expect(selectListingsToPauseForStorageLimit({ listings, isPro: false })).toEqual(["c", "b", "d", "a"]);
+  });
+
+  it("überspringt inaktive Produkte und berücksichtigt Add-on-Schritte nur bei Pro", () => {
+    const mixed = listings.map((l) => (l.id === "c" ? { ...l, isActive: false } : l));
+    expect(selectListingsToPauseForStorageLimit({ listings: mixed, isPro: false })).toEqual(["b", "d", "a"]);
+    expect(selectListingsToPauseForStorageLimit({ listings: mixed, isPro: true })).toEqual([]);
+    const withSteps = [{ id: "x", fileBytes: 35 * GB, createdAt: "2026-01-01T00:00:00.000Z" }];
+    expect(selectListingsToPauseForStorageLimit({ listings: withSteps, isPro: false, extraStorageSteps: 5 })).toEqual(["x"]);
+    expect(selectListingsToPauseForStorageLimit({ listings: withSteps, isPro: true, extraStorageSteps: 0 })).toEqual(["x"]);
+    expect(selectListingsToPauseForStorageLimit({ listings: withSteps, isPro: true, extraStorageSteps: 1 })).toEqual([]);
   });
 });

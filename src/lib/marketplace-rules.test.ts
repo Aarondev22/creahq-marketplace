@@ -7,7 +7,7 @@ import {
   stemToken,
 } from "./search-rules";
 import { selectRelated } from "./related-rules";
-import { buildSandboxDoc, sanitizeShopCss } from "./shopCode";
+import { buildSandboxDoc, isAllowedShopMediaUrl, sanitizeShopCss } from "./shopCode";
 import { directPublishState, isPublicListing } from "./visibility-rules";
 import {
   HERO_SLIDE_TEMPLATES,
@@ -142,6 +142,39 @@ describe("Shop-CSS-Schutz", () => {
     expect(doc).toContain("prefers-reduced-motion");
     expect(doc).toContain(".shop-custom-canvas .hero");
     expect(doc).not.toMatch(/<script/i);
+    expect(doc).not.toContain("allow-scripts");
+    expect(doc).not.toContain("allow-same-origin");
+    expect(doc).not.toContain("allow-top-navigation");
+  });
+
+  it("entfernt versteckte CSS-Tricks wie clip-path und scale(0)", () => {
+    const css = sanitizeShopCss(
+      ".imprint { clip-path: inset(50%); transform: scale(0); color: red; } .imprint:after { transform: scale(0.5); }",
+    );
+    expect(css).not.toContain("clip-path");
+    expect(css).not.toContain("scale(0)");
+    expect(css).toContain("color: red");
+    expect(css).toContain("scale(0.5)");
+  });
+
+  it("blockiert externe Medien-URLs und erlaubt nur eigene Quellen", () => {
+    expect(isAllowedShopMediaUrl("/bilder/shop.png")).toBe(true);
+    expect(isAllowedShopMediaUrl("data:image/png;base64,AAAA")).toBe(true);
+    expect(isAllowedShopMediaUrl("https://tracker.example/pixel.png")).toBe(false);
+    expect(isAllowedShopMediaUrl("//tracker.example/pixel.png")).toBe(false);
+    expect(isAllowedShopMediaUrl("data:image/svg+xml;base64,AAAA")).toBe(false);
+    expect(isAllowedShopMediaUrl("https://abc.supabase.co/storage/v1/object/public/listing-covers/a.png", ["https://abc.supabase.co"])).toBe(true);
+    expect(isAllowedShopMediaUrl("https://abc.supabase.co/other/a.png", ["https://abc.supabase.co"])).toBe(false);
+
+    const html = '<img src="https://tracker.example/p.png" alt="Fremd"><img src="/lokal.png" alt="Lokal">';
+    const css = '.box { background: url(https://tracker.example/bg.png); } .ok { background: url("data:image/png;base64,AAAA"); }';
+    const doc = buildSandboxDoc(html, css, { allowedImageOrigins: ["https://abc.supabase.co"] });
+    expect(doc).not.toContain("tracker.example");
+    expect(doc).toContain("img-src 'self' data: https://abc.supabase.co");
+    expect(doc).not.toMatch(/img-src[^;]*\shttps:\s/);
+    expect(doc).toContain('src="/lokal.png"');
+    expect(doc).toContain("data-blocked-media=\"true\"");
+    expect(doc).toContain('url("data:image/png;base64,AAAA")');
   });
 });
 

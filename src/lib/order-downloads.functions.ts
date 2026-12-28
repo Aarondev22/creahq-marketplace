@@ -186,33 +186,7 @@ export const fetchOrderDownloads = createServerFn({ method: "GET" })
       .select("id,listing_id,file_name")
       .in("listing_id", listingIds);
     if (filesError) throw new Error("Download-Dateien konnten nicht geladen werden.");
-    const external: OrderDownload[] = [];
-    type ExternalRow = {
-      id: string;
-      external_download_url?: string | null;
-      external_download_provider?: string | null;
-    };
-    let externalRows: ExternalRow[] = [];
-    const primaryExternal = await supabaseAdmin
-      .from("listings")
-      .select("id,external_download_url,external_download_provider")
-      .in("id", listingIds);
-    if (!primaryExternal.error) {
-      externalRows = (primaryExternal.data ?? []) as unknown as ExternalRow[];
-    } else {
-      const fallbackExternal = await supabaseAdmin
-        .from("listings")
-        .select("id,external_download_url")
-        .in("id", listingIds);
-      externalRows = (fallbackExternal.data ?? []) as unknown as ExternalRow[];
-    }
-    for (const row of externalRows) {
-      if (row.external_download_url) {
-        const provider = row.external_download_provider === "google_drive" ? "Google Drive" : "GitHub";
-        external.push({ id: `external:${row.id}`, listing_id: row.id, file_name: `Externer Download (${provider})` });
-      }
-    }
-    return [...(files ?? []), ...external];
+    return files ?? [];
   });
 
 export const createOrderDownloadUrl = createServerFn({ method: "POST" })
@@ -246,22 +220,6 @@ export const createOrderDownloadUrl = createServerFn({ method: "POST" })
     if (itemsError) throw new Error("Bestellte Produkte konnten nicht geprüft werden.");
     const listingIds = new Set((items ?? []).map((item) => item.listing_id));
     if (!listingIds.size) throw new Error("Diese Datei gehört nicht zu deiner Bestellung.");
-
-    if (data.fileId.startsWith("external:")) {
-      const listingId = data.fileId.slice("external:".length);
-      if (!listingIds.has(listingId)) throw new Error("Dieser Link gehört nicht zu deiner Bestellung.");
-      const { data: listing, error: listingError } = await supabaseAdmin
-        .from("listings")
-        .select("external_download_url")
-        .eq("id", listingId)
-        .maybeSingle();
-      if (listingError) throw new Error("Externer Download-Link konnte nicht geladen werden.");
-      const externalUrl = (listing as { external_download_url?: string | null } | null)?.external_download_url;
-      if (!externalUrl || !/^https:\/\//i.test(externalUrl)) {
-        throw new Error("Für dieses Produkt ist kein gültiger externer Link hinterlegt.");
-      }
-      return { url: externalUrl };
-    }
 
     const { data: file, error: fileError } = await supabaseAdmin
       .from("listing_files")

@@ -46,6 +46,10 @@ describe("Sicherheitsgrenzen", () => {
     expect(isHiddenShopCssDeclaration("opacity: 0 !important")).toBe(true);
     expect(isHiddenShopCssDeclaration("position: fixed")).toBe(true);
     expect(isHiddenShopCssDeclaration("z-index: 9999")).toBe(true);
+    expect(isHiddenShopCssDeclaration("clip-path: inset(50%)")).toBe(true);
+    expect(isHiddenShopCssDeclaration("clip-path: circle(0)")).toBe(true);
+    expect(isHiddenShopCssDeclaration("transform: scale(0)")).toBe(true);
+    expect(isHiddenShopCssDeclaration("transform: scale(0.5)")).toBe(false);
     expect(isHiddenShopCssDeclaration("opacity: 0.5")).toBe(false);
     expect(isHiddenShopCssDeclaration("color: red")).toBe(false);
   });

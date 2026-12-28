@@ -45,7 +45,18 @@ function AgbPage() {
       <p>Verboten sind insbesondere Fälschungen, Spam, Schadcode, Hassrede, rechtswidrige und jugendgefährdende Inhalte sowie das Umgehen der Plattform (z. B. Zahlungen außerhalb von CreaHQ). CreaHQ kann gemeldete Inhalte prüfen und nach den geltenden Regeln Maßnahmen ergreifen. Gesetzliche Ansprüche bleiben unberührt.</p>
       <h2>§ 9 Haftung von CreaHQ</h2>
       <p>CreaHQ haftet nur für Vorsatz und grobe Fahrlässigkeit sowie bei Verletzung von Leben, Körper oder Gesundheit. Für Inhalte der Nutzer haftet CreaHQ erst ab Kenntnis und nur bei unterlassener Entfernung.</p>
-      <h2>§ 10 Schlussbestimmungen</h2>
+      <h2>§ 10 Produkt-Lebenszyklus, Pause und Löschung</h2>
+      <p>
+        Produkte ohne abgeschlossenen Verkauf werden nach 60 Tagen ohne Verkauf einmalig gewarnt, nach 90 Tagen pausiert und
+        nach weiteren 15 Tagen zur Löschung freigegeben. Fünf Tage vor der möglichen Löschung erfolgt eine erneute Warnung.
+        Verkäufer können im Dashboard widersprechen („Behalten / Reaktivieren“); dadurch wird der Timer zurückgesetzt.
+        Produkte mit mindestens einem abgeschlossenen Verkauf werden nie automatisch gelöscht. Sie werden höchstens pausiert,
+        damit Alt-Käufer weiter auf ihre Downloads zugreifen können und gesetzliche Aufbewahrungspflichten erfüllt bleiben.
+        Endet CreaHQ Pro, wird eigener Shop-Code nicht gelöscht, sondern pausiert und erst nach 90 Tagen mit vorheriger Warnung
+        zur Löschung freigegeben. Das Pro-Speicher-Add-on gilt nur bei aktivem Pro; passt der belegte Speicher nicht mehr zum
+        Kontingent, werden aktive Produkte pausiert und nicht sofort gelöscht.
+      </p>
+      <h2>§ 11 Schlussbestimmungen</h2>
       <p>Es gilt deutsches Recht. Zwingende Verbraucherschutzvorschriften des Wohnsitzstaates bleiben unberührt.</p>
     </PageShell>
   );

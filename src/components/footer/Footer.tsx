@@ -1,5 +1,4 @@
 import { Logo } from "@/components/topbar/Logo";
-import { Instagram, Twitter, Youtube, Github } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useI18n } from "@/lib/i18n";
 
@@ -37,13 +36,6 @@ const legal: Item[] = [
   { label: "Barrierefreiheit", to: "/barrierefreiheit" },
 ];
 
-const socials = [
-  { Icon: Instagram, href: "https://instagram.com/[creahq_placeholder]", label: "Instagram" },
-  { Icon: Twitter, href: "https://x.com/[creahq_placeholder]", label: "Twitter" },
-  { Icon: Youtube, href: "https://youtube.com/[creahq_placeholder]", label: "YouTube" },
-  { Icon: Github, href: "https://github.com/[creahq_placeholder]", label: "GitHub" },
-];
-
 export function Footer() {
   const { t } = useI18n();
   return (
@@ -55,13 +47,6 @@ export function Footer() {
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground sm:text-base">
             {t("CreaHQ ist der Marktplatz für Sachen, die Creator selbst gemacht haben — digital, sofort, mit Charakter.")}
           </p>
-          <div className="mt-5 flex gap-2">
-            {socials.map(({ Icon, href, label }) => (
-              <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} className="grid h-9 w-9 place-items-center rounded-full border border-border bg-card text-brand-ink transition-colors hover:bg-brand hover:text-primary-foreground">
-                <Icon className="h-4 w-4" />
-              </a>
-            ))}
-          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
