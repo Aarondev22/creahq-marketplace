@@ -59,14 +59,14 @@ export function TaxSettingsTab() {
   }
 
   const changed = target !== current;
-  const example = splitGrossForTax(499, target);
+  const example = splitGrossForTax(549, target);
 
   return (
     <section className="space-y-4 rounded-2xl border border-border p-4">
       <div>
         <h3 className="font-bold text-brand-ink">Steuerstatus der Plattform</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Preise bleiben immer brutto (Pro kostet weiter 4,99 €). Der Status ändert nur den Hinweis und die MwSt.-Berechnung.
+          Preise bleiben immer brutto (Pro kostet weiter 5,49 €). Der Status ändert nur den Hinweis und die MwSt.-Berechnung.
         </p>
       </div>
 
@@ -96,7 +96,7 @@ export function TaxSettingsTab() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Beispiel Pro-Abo 4,99 €: netto {(example.netCents / 100).toFixed(2)} €, MwSt. {(example.vatCents / 100).toFixed(2)} €.
+        Beispiel Pro-Abo 5,49 €: netto {(example.netCents / 100).toFixed(2)} €, MwSt. {(example.vatCents / 100).toFixed(2)} €.
       </p>
 
       {changed && (

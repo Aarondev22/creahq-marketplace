@@ -312,10 +312,18 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     if (!firstLine) return { error: "Dein Warenkorb ist leer." };
     const currency = (firstLine.listing.currency || "eur").toLowerCase();
 
+    const requestHeaders = getRequest().headers;
+    const forwardedIp = requestHeaders.get("cf-connecting-ip")
+      || requestHeaders.get("x-real-ip")
+      || requestHeaders.get("x-forwarded-for")?.split(",")[0]
+      || null;
+    const buyerIp = forwardedIp ? forwardedIp.trim().slice(0, 64) || null : null;
+
     const { data: order, error: orderError } = await supabase
       .from("orders")
       .insert({
         buyer_id: userId,
+        buyer_ip: buyerIp,
         total_cents: totalCents,
         shipping_cents: shippingCents,
         currency,

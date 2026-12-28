@@ -19,11 +19,11 @@ const topics = [
     id: "sellers",
     label: "Für Verkäufer",
     questions: [
-      ["Was kostet mein Shop?", "Free: 15 % plus 0,40 € (mindestens 0,60 €). Pro: 10 % plus 0,30 € (mindestens 0,50 €) und 4,99 € monatlich. Kostenpflichtige Produkte kosten mindestens 1,00 €; Gratis-Downloads sind ab 0,00 € möglich. Alle 25 Verkäufe sinkt die Provision um einen Prozentpunkt, höchstens fünf Stufen – bis zu 10 % (Free) bzw. 5 % (Pro)."],
+      ["Was kostet mein Shop?", "Free: 15 % plus 0,40 € (mindestens 0,60 €). Pro: 10 % plus 0,30 € (mindestens 0,50 €) und 5,49 € monatlich. Kostenpflichtige Produkte kosten mindestens 1,00 €; Gratis-Downloads sind ab 0,00 € möglich. Alle 25 Verkäufe sinkt die Provision um einen Prozentpunkt, höchstens fünf Stufen – bis zu 10 % (Free) bzw. 5 % (Pro)."],
       ["Welche Produkte kann ich anbieten?", "CreaHQ ist auf digitale Produkte ausgerichtet. Stelle Dateien und Downloads ein und beschreibe klar, was enthalten ist und welche Nutzung erlaubt ist."],
       ["Warum brauche ich rechtliche Angaben für meinen Shop?", "Vor der Veröffentlichung verlangt CreaHQ Impressumsangaben für den Shop. Hinterlege die erforderlichen Informationen in deinen Einstellungen oder direkt beim Erstellen des ersten Listings."],
       ["Wie finde ich heraus, welche Gebühren anfallen?", "Die Gebühren hängen von deinem Tarif und deiner aktuellen Verkaufsstufe ab. Die Übersicht enthält Beispiele und Mindestgebühren; dein Dashboard zeigt Verkäufe und Auszahlungsstatus."],
-      ["Was bietet Pro für 4,99 € im Monat?", "Pro ergänzt zusätzliche Shop-Gestaltung und Sichtbarkeitsfunktionen. Der direkte Abo-Abschluss ist derzeit wegen Wartungsarbeiten nicht verfügbar; vorhandene Aktionscodes kannst du weiterhin einlösen."],
+      ["Was bietet Pro für 5,49 € im Monat?", "Pro ergänzt zusätzliche Shop-Gestaltung und Sichtbarkeitsfunktionen. Der direkte Abo-Abschluss ist derzeit wegen Wartungsarbeiten nicht verfügbar; vorhandene Aktionscodes kannst du weiterhin einlösen."],
       ["Wie kann ich mein Produkt besser präsentieren?", "Nutze einen konkreten Titel, klare Vorschaubilder und vollständige Angaben zu Inhalt, Dateiformat und Nutzungsrechten. Teile deinen Shop-Link über deine eigenen Kanäle."],
     ],
   },

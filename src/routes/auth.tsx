@@ -4,10 +4,15 @@ import { motion } from "motion/react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { toast } from "sonner";
+import { claimReferral } from "@/lib/referral.functions";
+import { normalizeReferralCode } from "@/lib/referral-rules";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>) => ({
     mode: search.mode === "signup" ? "signup" as const : "signin" as const,
+    ...(typeof search.ref === "string" && normalizeReferralCode(search.ref)
+      ? { ref: normalizeReferralCode(search.ref) }
+      : {}),
   }),
   head: () => ({
     meta: [
@@ -20,7 +25,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const { mode: initialMode } = Route.useSearch();
+  const { mode: initialMode, ref: referralRef } = Route.useSearch();
   const [mode, setMode] = useState<"signin" | "signup" | "reset">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,10 +36,29 @@ function AuthPage() {
     setMode(initialMode);
   }, [initialMode]);
 
+  async function claimPendingReferral() {
+    const stored = typeof window !== "undefined" ? window.localStorage.getItem("creahq_ref") ?? "" : "";
+    const code = referralRef || normalizeReferralCode(stored);
+    if (!code) return;
+    try {
+      const result = await claimReferral({ data: { code } });
+      if (result.ok) {
+        window.localStorage.removeItem("creahq_ref");
+        toast.success("Empfehlung übernommen – danke!");
+      }
+    } catch {
+      // Empfehlung ist optional und blockiert die Anmeldung nicht.
+    }
+  }
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard", search: { tab: "overview" as const } });
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (data.session) {
+        await claimPendingReferral();
+        navigate({ to: "/dashboard", search: { tab: "overview" as const } });
+      }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   async function handleEmail(e: React.FormEvent) {
@@ -42,15 +66,20 @@ function AuthPage() {
     setLoading(true);
     try {
       if (mode === "signup") {
+        const pendingRef = referralRef || normalizeReferralCode(window.localStorage.getItem("creahq_ref") ?? "");
         const { error } = await supabase.auth.signUp({
           email,
           password,
           options: {
             emailRedirectTo: window.location.origin,
-            data: { display_name: displayName || email.split("@")[0] },
+            data: {
+              display_name: displayName || email.split("@")[0],
+              ...(pendingRef ? { referred_by_code: pendingRef } : {}),
+            },
           },
         });
         if (error) throw error;
+        await claimPendingReferral();
         toast.success("Willkommen! Du bist eingeloggt.");
         navigate({ to: "/dashboard", search: { tab: "overview" as const } });
       } else if (mode === "reset") {
@@ -63,6 +92,7 @@ function AuthPage() {
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        await claimPendingReferral();
         toast.success("Eingeloggt.");
         navigate({ to: "/dashboard", search: { tab: "overview" as const } });
       }

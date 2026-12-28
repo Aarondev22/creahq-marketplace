@@ -12,6 +12,8 @@ import {
   TriangleAlert,
   ShieldCheck,
   CheckCircle2,
+  Crown,
+  Upload,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +27,8 @@ import { toast } from "sonner";
 import { ReportButton } from "@/components/ReportButton";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 import { createListingSubscriptionCheckout } from "@/lib/subscriptions.functions";
+import { fetchPublicLaunchSettings } from "@/lib/platform-settings.functions";
+import { externalDownloadNotice } from "@/lib/external-links";
 import { validateBuyerPriceCents } from "@/lib/launch-rules";
 import { buyerProtectionFeeCents, parseTipInputCents, validateTipCents } from "@/lib/fees";
 import { paymentClarity } from "@/lib/payment-clarity";
@@ -140,6 +144,13 @@ function ListingView({
   const stock = stockStatus(l.stock);
   const soldOut = !stock.canBuy;
   const clarity = paymentClarity(l.price_model, l.billing_interval);
+  const externalDownloadUrl = l.external_download_url;
+  const { data: launchSettings } = useQuery({
+    queryKey: ["public-launch-settings"],
+    queryFn: () => fetchPublicLaunchSettings(),
+    staleTime: 60 * 1000,
+  });
+  const launchNoticeEnabled = Boolean(launchSettings?.launchNoticeEnabled);
 
   useEffect(() => {
     setBuyerPrice((l.price_cents / 100).toFixed(2));
@@ -385,6 +396,11 @@ function ListingView({
           </p>
         )}
         {l.seller && <SellerBox seller={l.seller} />}
+        {l.seller?.is_founding_creator && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-gold/20 px-3 py-1 text-[11px] font-black text-gold-foreground">
+            <Crown className="h-3.5 w-3.5" /> Founding Creator
+          </p>
+        )}
 
         <ListingReviews listingId={l.id} />
         <div className="mt-3"><ReportButton targetType="listing" targetId={l.id} label="Produkt melden" /></div>
@@ -476,6 +492,17 @@ function ListingView({
         )}
 
         <div className="mt-6 flex flex-wrap gap-2">
+          {isDigital && externalDownloadUrl && (
+            <div className="w-full rounded-2xl border border-gold/50 bg-gold/10 p-4 text-xs">
+              <div className="flex items-start gap-2.5">
+                <Download className="mt-0.5 h-4 w-4 shrink-0 text-gold-foreground" />
+                <div>
+                  <p className="font-bold text-brand-ink">{externalDownloadNotice(externalDownloadUrl)}</p>
+                  <p className="mt-1 text-muted-foreground">Der Download-Link wird nach dem Kauf in deinem Dashboard bereitgestellt. Bei Problemen kannst du direkt „Link funktioniert nicht?“ melden.</p>
+                </div>
+              </div>
+            </div>
+          )}
           {isDigital && fileInfo.length > 0 && (
             <div className="w-full rounded-2xl border border-border bg-surface p-4 text-xs">
               <div className="font-bold uppercase tracking-widest text-brand">Spezifikationen</div>
@@ -515,35 +542,45 @@ function ListingView({
               </ul>
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (!l.is_public) return;
-              if (l.billing_interval === "monthly") {
-                void handleSubscribe();
-              } else if (isFreeOffer) {
-                openFreeTip();
-              } else {
-                handleAddToCart(selectedPriceCents, licenseType);
-              }
-            }}
-            disabled={!l.is_public || subscriptionBusy || Boolean(buyerPriceError) || soldOut}
-             className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {!l.is_public
-              ? "Vorschau – nicht käuflich"
-              : soldOut
-                ? "Ausverkauft"
-              : subscriptionBusy
-                ? "Abo wird vorbereitet …"
-                : l.billing_interval === "monthly"
-                  ? `Jetzt abonnieren für ${((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € / Monat`
-                  : isFreeOffer
-                    ? "In den Warenkorb · Kostenlos"
-                    : l.price_model === "pwyw"
-                        ? `Wunschpreis · ${((buyerPriceCents || 0) / 100).toFixed(2)} € · in den Warenkorb`
-                        : `In den Warenkorb · ${(selectedPriceCents / 100).toFixed(2)} €`}
-          </button>
+          {launchNoticeEnabled ? (
+            <Link
+              to="/verkaufen/neu"
+              search={{ edit: undefined }}
+              className="inline-flex min-w-[200px] flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3.5 text-center text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5"
+            >
+              <Upload className="h-5 w-5" /> Verkaufsstart in wenigen Tagen – jetzt Produkt hochladen
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (!l.is_public) return;
+                if (l.billing_interval === "monthly") {
+                  void handleSubscribe();
+                } else if (isFreeOffer) {
+                  openFreeTip();
+                } else {
+                  handleAddToCart(selectedPriceCents, licenseType);
+                }
+              }}
+              disabled={!l.is_public || subscriptionBusy || Boolean(buyerPriceError) || soldOut}
+               className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {!l.is_public
+                ? "Vorschau – nicht käuflich"
+                : soldOut
+                  ? "Ausverkauft"
+                : subscriptionBusy
+                  ? "Abo wird vorbereitet …"
+                  : l.billing_interval === "monthly"
+                    ? `Jetzt abonnieren für ${((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € / Monat`
+                    : isFreeOffer
+                      ? "In den Warenkorb · Kostenlos"
+                      : l.price_model === "pwyw"
+                          ? `Wunschpreis · ${((buyerPriceCents || 0) / 100).toFixed(2)} € · in den Warenkorb`
+                          : `In den Warenkorb · ${(selectedPriceCents / 100).toFixed(2)} €`}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleFavorite}
@@ -580,6 +617,13 @@ function ListingView({
               <p className="font-bold text-brand-ink">Sofort nach Zahlung verfügbar</p>
               <p className="text-muted-foreground">Kein Versand · Lebenslanger Zugriff über dein Konto</p>
             </div>
+          </div>
+        )}
+        {l.seller?.tax_status === "business" && l.seller.business_address && (
+          <div className="mt-3 rounded-2xl border border-border bg-card p-3.5 text-xs leading-relaxed">
+            <p className="font-bold uppercase tracking-widest text-muted-foreground">Anbieter-Informationen</p>
+            {l.seller.business_name && <p className="mt-1 font-bold text-brand-ink">{l.seller.business_name}</p>}
+            <p className="whitespace-pre-line text-muted-foreground">{[l.seller.business_name, l.seller.business_address].filter(Boolean).join("\n")}</p>
           </div>
         )}
         <div className="mt-2 flex items-start gap-3 rounded-2xl border border-border bg-card p-3.5">

@@ -11,8 +11,9 @@ import type { ListingCard } from "@/lib/listings.functions";
 import { ShareDialog } from "@/components/ShareDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, resendConfirmationEmail, saveSellerTaxStatus, updateListing } from "@/lib/seller.functions";
+import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, removeListingFile, resendConfirmationEmail, saveSellerTaxStatus, updateListing } from "@/lib/seller.functions";
 import { SELLER_TAX_STATUS_LABEL, parseStockInput, type SellerTaxStatus } from "@/lib/tax-rules";
+import { detectExternalDownloadProvider, validateExternalDownloadInput } from "@/lib/external-links";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
 import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
 import {
@@ -21,9 +22,10 @@ import {
   PRO_LISTING_LIMIT,
   PRO_LISTING_LIMIT_UPGRADED,
   SALES_FOR_LISTING_UPGRADE,
-  getFileSizeLimitLabel,
+  formatStorageUsage,
   getListingLimitError,
-  getTotalFileSizeError,
+  getStorageQuotaError,
+  getStorageQuotaLabel,
   sumFileSizes,
 } from "@/lib/listing-limits";
 
@@ -71,6 +73,9 @@ type WizardData = {
   stock: string;
   files: File[];
   downloadFiles: File[];
+  externalDownloadUrl: string;
+  externalLinkPublic: boolean;
+  externalLink12Months: boolean;
   shippingCarrier: (typeof CARRIERS)[number];
   processingTime: (typeof PROCESSING_TIMES)[number];
   acceptedRules: boolean;
@@ -103,6 +108,7 @@ function NewListingPage() {
     hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false, compatibility: "",
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
+    externalDownloadUrl: "", externalLinkPublic: false, externalLink12Months: false,
     shippingCarrier: CARRIERS[0], processingTime: PROCESSING_TIMES[0], acceptedRules: false,
   });
   const steps = useMemo(
@@ -200,6 +206,9 @@ function NewListingPage() {
           location: listing.location ?? "",
           condition: listing.condition ?? "neu",
           stock: listing.stock === null ? "" : String(listing.stock),
+          externalDownloadUrl: listing.external_download_url ?? "",
+          externalLinkPublic: Boolean(listing.external_download_url),
+          externalLink12Months: Boolean(listing.external_download_url),
           shippingCarrier: CARRIERS.includes(listing.shipping_carrier as (typeof CARRIERS)[number]) ? listing.shipping_carrier as WizardData["shippingCarrier"] : CARRIERS[0],
           processingTime: PROCESSING_TIMES.includes(listing.processing_time as (typeof PROCESSING_TIMES)[number]) ? listing.processing_time as WizardData["processingTime"] : PROCESSING_TIMES[0],
         }));
@@ -230,12 +239,12 @@ function NewListingPage() {
 
   const previews = useMemo(() => data.files.map((f) => URL.createObjectURL(f)), [data.files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
-  const productFileLimitLabel = getFileSizeLimitLabel(!!sellerStatus?.isPro);
-  const totalDownloadBytes = sumFileSizes([
-    ...existingDownloadFiles.map((file) => file.size_bytes),
-    ...data.downloadFiles.map((file) => file.size),
-  ]);
-  const totalDownloadError = getTotalFileSizeError(totalDownloadBytes, !!sellerStatus?.isPro);
+  const productFileLimitLabel = getStorageQuotaLabel(!!sellerStatus?.isPro);
+  const accountStorageUsedBytes = sellerStatus?.storageUsedBytes ?? sumFileSizes(existingDownloadFiles.map((file) => file.size_bytes));
+  const newDownloadBytes = sumFileSizes(data.downloadFiles.map((file) => file.size));
+  const totalDownloadBytes = accountStorageUsedBytes + newDownloadBytes;
+  const totalDownloadError = getStorageQuotaError(accountStorageUsedBytes, newDownloadBytes, !!sellerStatus?.isPro);
+  const hasExternalLink = data.externalDownloadUrl.trim().length > 0;
   const previewListing = useMemo<ListingCard>(() => ({
     id: "preview",
     title: data.title || "Dein Titel",
@@ -292,9 +301,22 @@ function NewListingPage() {
 
   function validateFiles() {
     const e: Record<string, string> = {};
-    if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length) e.file = "Bitte mindestens eine Datei hochladen, die Käufer herunterladen.";
-    else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
-    else if (data.kind === "digital" && totalDownloadError) e.file = totalDownloadError;
+    const externalError = hasExternalLink
+      ? validateExternalDownloadInput({
+          url: data.externalDownloadUrl,
+          confirmedPublic: data.externalLinkPublic,
+          confirmedAvailable12Months: data.externalLink12Months,
+        })
+      : null;
+    if (data.kind === "digital" && !data.downloadFiles.length && !existingDownloadFiles.length && !hasExternalLink) {
+      e.file = "Bitte mindestens eine Datei hochladen oder einen externen Download-Link (Google Drive / GitHub) angeben.";
+    } else if (data.kind === "digital" && data.downloadFiles.some((file) => file.size === 0)) {
+      e.file = "Eine ausgewählte Datei ist leer (0 KB) – bitte gültige Dateien hochladen.";
+    } else if (data.kind === "digital" && totalDownloadError) {
+      e.file = totalDownloadError;
+    } else if (externalError) {
+      e.file = externalError;
+    }
     return e;
   }
 
@@ -404,23 +426,8 @@ function NewListingPage() {
       return;
     }
     if (!data.acceptedRules) { toast.error("Bitte akzeptiere die Verkaufsregeln."); return; }
-    if (!shopImprint.trim()) {
-      toast.error("Rechtliche Angaben des Shops (Impressum gem. § 5 DDG) sind vor dem ersten Verkauf gesetzlich vorgeschrieben.");
-      return;
-    }
     if (sellerStatus && !sellerStatus.emailConfirmed) {
       toast.error("Bitte bestätige zuerst deine E-Mail-Adresse.");
-      return;
-    }
-    if (
-      !editId &&
-      sellerStatus &&
-      sellerStatus.taxStatusColumnAvailable &&
-      !sellerStatus.taxStatus &&
-      !taxStatusChoice
-    ) {
-      toast.error("Bitte wähle deinen Steuerstatus (Kleinunternehmer oder gewerblicher Verkäufer).");
-      setStep("images");
       return;
     }
     setSaving(true);
@@ -482,6 +489,9 @@ function NewListingPage() {
           shippingCarrier: data.shippingCarrier,
           processingTime: data.processingTime,
           downloadFiles: data.downloadFiles.map(({ name, size }) => ({ name, size })),
+          externalDownloadUrl: data.externalDownloadUrl.trim() || undefined,
+          externalLinkPublic: data.externalLinkPublic,
+          externalLink12Months: data.externalLink12Months,
         };
       const result = editId
         ? await updateListing({ data: { ...listingData, id: editId } })
@@ -546,9 +556,10 @@ function NewListingPage() {
       {sellerStatus && !editId && (
         <p className="mt-2 text-xs text-muted-foreground">
           {sellerStatus.isPro
-            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Dateien insgesamt bis ${getFileSizeLimitLabel(true)} pro Produkt.`
-            : `Free: bis zu ${FREE_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${FREE_LISTING_LIMIT_UPGRADED}. Dateien insgesamt bis ${getFileSizeLimitLabel(false)} pro Produkt.`}
-          {" "}Abgeschlossene Verkäufe: {sellerStatus.completedSales}.
+            ? `Pro: bis zu ${PRO_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${PRO_LISTING_LIMIT_UPGRADED}. Speicher gesamt: ${getStorageQuotaLabel(true)} pro Konto.`
+            : `Free: bis zu ${FREE_LISTING_LIMIT} Produkte, ab ${SALES_FOR_LISTING_UPGRADE} abgeschlossenen Verkäufen ${FREE_LISTING_LIMIT_UPGRADED}. Speicher gesamt: ${getStorageQuotaLabel(false)} pro Konto.`}
+          {" "}Abgeschlossene Verkäufe: {sellerStatus.completedSales}.{" "}
+          {formatStorageUsage(accountStorageUsedBytes, sellerStatus.isPro)}.
         </p>
       )}
       {listingLimitReached && sellerStatus && (
@@ -865,15 +876,38 @@ function NewListingPage() {
                   <p className="rounded-2xl bg-brand-soft/60 p-4 text-sm text-brand-ink">
                     Digitale Produkte brauchen keinen Versand — Käufer laden die Datei direkt nach dem Kauf herunter.
                   </p>
-                  <Field label={`Dateien zum Herunterladen (PDF, ZIP, Bild …) · max. ${productFileLimitLabel} insgesamt pro Produkt (alle Dateien zusammen)`} required error={errors.file}>
+                  <Field label={`Dateien zum Herunterladen (PDF, ZIP, Bild …) · Speicher gesamt: ${productFileLimitLabel} pro Konto`} required error={errors.file}>
+                    <p className="mb-3 rounded-2xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-brand-ink">
+                      {formatStorageUsage(totalDownloadBytes, !!sellerStatus?.isPro)}
+                    </p>
                     {existingDownloadFiles.length > 0 && (
                       <div className="mb-3 rounded-2xl border border-border bg-card p-4 text-sm">
                         <p className="mb-2 flex items-center gap-2 font-semibold text-brand-ink"><Lock className="h-4 w-4" /> Bereits hochgeladene Dateien bleiben zum Käuferschutz erhalten</p>
                         <ul className="space-y-1 text-muted-foreground">
                           {existingDownloadFiles.map((file) => (
-                            <li key={file.id} className="flex flex-wrap justify-between gap-2">
+                            <li key={file.id} className="flex flex-wrap items-center justify-between gap-2">
                               <span>{file.file_name}</span>
-                              <span>{file.size_bytes ? `${(file.size_bytes / (1024 * 1024)).toFixed(1)} MB` : "Größe nicht hinterlegt"}</span>
+                              <span className="flex items-center gap-2">
+                                {file.size_bytes ? `${(file.size_bytes / (1024 * 1024)).toFixed(1)} MB` : "Größe nicht hinterlegt"}
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!confirm(`Datei „${file.file_name}“ aus dem Speicher entfernen?`)) return;
+                                    try {
+                                      await removeListingFile({ data: { fileId: file.id } });
+                                      setExistingDownloadFiles((files) => files.filter((f) => f.id !== file.id));
+                                      setSellerStatus((status) => status ? { ...status, storageUsedBytes: Math.max(0, status.storageUsedBytes - (file.size_bytes ?? 0)) } : status);
+                                      toast.success("Datei entfernt.");
+                                    } catch (error) {
+                                      toast.error(error instanceof Error ? error.message : "Datei konnte nicht entfernt werden.");
+                                    }
+                                  }}
+                                  className="rounded-full p-2 text-red-600 hover:bg-red-50"
+                                  aria-label={`${file.file_name} entfernen`}
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </span>
                             </li>
                           ))}
                         </ul>
@@ -901,10 +935,34 @@ function NewListingPage() {
                       </ul>
                     )}
                     <p className={`mt-3 text-xs font-semibold ${totalDownloadError ? "text-red-600" : "text-muted-foreground"}`}>
-                      Gesamt: {(totalDownloadBytes / (1024 * 1024)).toFixed(1)} MB / {productFileLimitLabel}
-                      {totalDownloadError ? ` – Limit überschritten. ${totalDownloadError}` : " (alle Dateien zusammen)"}
+                      {formatStorageUsage(totalDownloadBytes, !!sellerStatus?.isPro)}
+                      {totalDownloadError ? ` – Limit überschritten. ${totalDownloadError}` : " (alle Produkte zusammen)"}
                     </p>
                   </Field>
+                  <div className="rounded-3xl border border-border bg-card p-4">
+                    <p className="font-display text-base font-black text-brand-ink">Oder: Externer Link (Google Drive / GitHub)</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Dateien bei externen Anbietern zählen nicht gegen dein 1,5-GB-/20-GB-Kontingent. Erlaubt sind nur https-Links von drive.google.com, github.com und raw.githubusercontent.com (keine Kurzlinks).
+                    </p>
+                    <input
+                      type="url"
+                      value={data.externalDownloadUrl}
+                      onChange={(event) => update("externalDownloadUrl", event.target.value)}
+                      placeholder="https://drive.google.com/… oder https://github.com/…"
+                      className={`mt-3 ${inputCls(false)}`}
+                    />
+                    {hasExternalLink && detectExternalDownloadProvider(data.externalDownloadUrl) && (
+                      <p className="mt-2 text-xs font-semibold text-brand-ink">Erkannt: {detectExternalDownloadProvider(data.externalDownloadUrl) === "google_drive" ? "Google Drive" : "GitHub"} · nicht direkt bei CreaHQ gespeichert</p>
+                    )}
+                    <label className="mt-3 flex items-start gap-2 text-xs text-brand-ink">
+                      <input type="checkbox" checked={data.externalLinkPublic} onChange={(event) => update("externalLinkPublic", event.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--brand,#7c3aed)]" />
+                      Link ist freigegeben und ohne Login abrufbar
+                    </label>
+                    <label className="mt-2 flex items-start gap-2 text-xs text-brand-ink">
+                      <input type="checkbox" checked={data.externalLink12Months} onChange={(event) => update("externalLink12Months", event.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--brand,#7c3aed)]" />
+                      Link bleibt mindestens 12 Monate verfügbar
+                    </label>
+                  </div>
                   <Field
                     label="Verfügbarkeit / Stückzahl"
                     hint="Unbegrenzt für normale Downloads oder begrenzte Stückzahl (z. B. 1 für ein Einzelstück, 5, 10)."
@@ -1059,50 +1117,9 @@ function NewListingPage() {
                 </ul>
               </div>
 
-              {imprintSaved && !editingImprint ? (
-                <div className="flex min-h-10 flex-wrap items-center gap-2 rounded-3xl border border-border bg-surface px-5 py-3 text-sm text-muted-foreground">
-                  <Check className="h-4 w-4 text-emerald-600" />
-                  <span>Shop-Impressum hinterlegt</span>
-                  <button type="button" onClick={() => setEditingImprint(true)} className="font-semibold text-brand underline underline-offset-2">Bearbeiten</button>
-                </div>
-              ) : (
-                <div className="rounded-3xl border border-amber-300/80 bg-amber-50/80 p-5 text-amber-950">
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="shop-imprint" className="block text-sm font-bold">
-                      Rechtliche Angaben des Shops (Impressum gem. § 5 DDG)
-                    </label>
-                    {!shopImprint.trim() && (
-                      <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                        Pflichtfeld
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs text-amber-900/80">
-                    Als gewerblicher Verkäufer bist du verpflichtet, Name, ladungsfähige Anschrift und E-Mail-Adresse anzugeben.
-                  </p>
-                  <textarea
-                    id="shop-imprint"
-                    value={shopImprint}
-                    onChange={(event) => {
-                      setShopImprint(event.target.value);
-                      setImprintSaved(false);
-                    }}
-                    maxLength={2000}
-                    rows={5}
-                    placeholder="Name / Firma, ladungsfähige Anschrift und E-Mail-Adresse für Käufer"
-                    className="mt-3 w-full rounded-xl border border-amber-400/60 bg-white px-3 py-2 text-sm text-amber-950 placeholder:text-amber-900/45 focus:outline-none focus:ring-2 focus:ring-brand"
-                  />
-                  <p className="mt-1 text-xs text-amber-900/80">Die Angaben werden vor Veröffentlichung sicher in deinem Shop-Profil gespeichert.</p>
-                  <button
-                    type="button"
-                    onClick={() => void saveShopImprint()}
-                    disabled={savingImprint || !shopImprint.trim()}
-                    className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Check className="h-4 w-4" /> {savingImprint ? "Speichere …" : "Impressum speichern"}
-                  </button>
-                </div>
-              )}
+              <p className="rounded-2xl border border-border bg-surface px-4 py-3 text-xs text-muted-foreground">
+                Impressum und Auszahlungsdaten fragst du erst ab, wenn du im Dashboard „Auszahlung aktivieren“ klickst. Bis dahin kannst du Produkte live stellen, ohne Adresse oder IBAN anzugeben.
+              </p>
 
               {sellerStatus && !sellerStatus.emailConfirmed && (
                 <div className="rounded-3xl border-2 border-amber-400/60 bg-amber-50/60 p-5 text-sm dark:bg-amber-500/10">
@@ -1182,7 +1199,7 @@ function NewListingPage() {
                 Weiter <ChevronRight className="h-4 w-4" />
               </button>
             ) : (
-              <button type="button" disabled={saving || !data.acceptedRules || !shopImprint.trim() || listingLimitReached || (!editId && !!sellerStatus && sellerStatus.todayCount >= sellerStatus.dailyLimit)} onClick={submit} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60">
+              <button type="button" disabled={saving || !data.acceptedRules || listingLimitReached || (!editId && !!sellerStatus && sellerStatus.todayCount >= sellerStatus.dailyLimit)} onClick={submit} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60">
                 <Check className="h-4 w-4" /> {saving ? "Speichere …" : editId ? "Änderungen speichern" : "Produkt jetzt veröffentlichen"}
               </button>
             )}

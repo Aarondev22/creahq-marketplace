@@ -153,6 +153,29 @@ export async function POST(request: Request) {
         amount: session.amount_total,
         currency: session.currency,
       });
+      return;
+    }
+
+    // Karten-Fingerprint für den Empfehlungs-Betrugsschutz speichern (optional).
+    try {
+      const paymentIntentId =
+        typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+      if (paymentIntentId) {
+        const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
+        const charge = paymentIntent.latest_charge;
+        const fingerprint =
+          charge && typeof charge === "object"
+            ? (charge as import("stripe").Stripe.Charge).payment_method_details?.card?.fingerprint ?? null
+            : null;
+        if (fingerprint) {
+          await supabaseAdmin
+            .from("orders")
+            .update({ buyer_card_fingerprint: fingerprint } as never)
+            .eq("id", orderId);
+        }
+      }
+    } catch (fingerprintError) {
+      console.warn("[stripe-webhook] card fingerprint could not be stored", fingerprintError);
     }
   }
 

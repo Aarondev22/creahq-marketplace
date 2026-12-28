@@ -602,6 +602,7 @@ export type AdminUser = {
   is_verified: boolean;
   suspended_until: string | null;
   roles: string[];
+  is_founding_creator: boolean;
 };
 
 export const searchUsers = createServerFn({ method: "GET" })
@@ -625,10 +626,15 @@ export const searchUsers = createServerFn({ method: "GET" })
     const { data: roleRows } = ids.length
       ? await supabaseAdmin.from("user_roles").select("user_id,role").in("user_id", ids)
       : { data: [] as { user_id: string; role: string }[] };
+    const foundingResult = ids.length
+      ? await supabaseAdmin.from("founding_creators").select("user_id").in("user_id", ids)
+      : { data: [] as { user_id: string }[], error: null };
+    const foundingIds = new Set(foundingResult.error ? [] : (foundingResult.data ?? []).map((row) => row.user_id));
     return (rows ?? []).map((r) => ({
       ...r,
       is_pro: isProActive(r.is_pro, r.pro_expires_at),
       roles: (roleRows ?? []).filter((x) => x.user_id === r.id).map((x) => String(x.role)),
+      is_founding_creator: foundingIds.has(r.id),
     })) as AdminUser[];
   });
 
@@ -919,6 +925,33 @@ export const setUserPro = createServerFn({ method: "POST" })
       .update({ is_pro: data.pro, pro_expires_at: null })
       .eq("id", data.userId);
     if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/** Founding-Creator-Badge serverseitig vergeben/entziehen (max. 20 manuell markierte). */
+export const setFoundingCreator = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { userId: string; founding: boolean }) => ({
+    userId: String(d.userId),
+    founding: Boolean(d.founding),
+  }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.founding) {
+      const { count } = await supabaseAdmin
+        .from("founding_creators")
+        .select("user_id", { count: "exact", head: true });
+      if ((count ?? 0) >= 20) throw new Error("Maximal 20 Founding Creator sind möglich.");
+      const { error } = await supabaseAdmin.from("founding_creators").upsert(
+        { user_id: data.userId, granted_by: context.userId },
+        { onConflict: "user_id", ignoreDuplicates: true },
+      );
+      if (error) throw new Error("Founding-Creator konnte nicht gespeichert werden. Ist die neueste Migration angewendet?");
+    } else {
+      const { error } = await supabaseAdmin.from("founding_creators").delete().eq("user_id", data.userId);
+      if (error) throw new Error("Founding-Creator konnte nicht entfernt werden.");
+    }
     return { ok: true };
   });
 

@@ -5,7 +5,8 @@ import { buyerProtectionFeeCents, feeCents } from "@/lib/fees";
 import { escrowState } from "@/lib/escrow";
 import { isProActive } from "@/lib/shopTheme";
 import {
-  PRO_MONTHLY_PRICE_CENTS,
+  buildElsterSummary,
+  estimateTaxCents,
   isDac7Reportable,
   normalizePlatformTaxMode,
   normalizeSellerTaxStatus,
@@ -35,6 +36,9 @@ export type OperatorDashboardData = {
   yearRevenueCents: number;
   yearPaymentVolumeCents: number;
   yearPayments: number;
+  yearIncomeCents: number;
+  yearStripeEstimateCents: number;
+  yearProfitCents: number;
   foundingYear: number | null;
   platformTaxMode: PlatformTaxMode;
   orders: OperatorOrderRow[];
@@ -136,14 +140,13 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       foundingYear = normalizeFoundingYear(row?.founding_year);
     }
 
-    const { data: proProfiles } = await db
-      .from("profiles")
-      .select("is_pro,pro_expires_at")
-      .eq("is_pro", true);
-    const activeProCount = (proProfiles ?? []).filter((profile) =>
-      isProActive(!!profile.is_pro, profile.pro_expires_at),
-    ).length;
-    const proSubscriptionCents = activeProCount * PRO_MONTHLY_PRICE_CENTS;
+    // Pro-Abos werden derzeit nicht direkt verkauft (kein Pro-Checkout).
+    // Geschenke, Aktionscodes, Admin-Freischaltungen und Empfehlungs-Boni sind
+    // keine bezahlten Pro-Zahlungen und zählen deshalb nicht mit. Sobald es
+    // einen Pro-Checkout gibt, werden hier nur die tatsächlich bezahlten
+    // Pro-Zahlungen aus dieser Quelle summiert.
+    const activeProCount = 0;
+    const proSubscriptionCents = 0;
 
     const itemsByOrder = new Map<string, OrderItemRow[]>();
     for (const item of items) {
@@ -160,14 +163,15 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
     let protectionCents = 0;
     let gmvCents = 0;
     let openEscrowCents = 0;
-    const proPaymentsThisYear = activeProCount * (currentMonth + 1);
-    const proVolumeThisYear = proSubscriptionCents * (currentMonth + 1);
-    let monthRevenueCents = proSubscriptionCents;
-    let monthPaymentVolumeCents = proSubscriptionCents;
-    let monthPayments = activeProCount;
-    let yearRevenueCents = proSubscriptionCents;
-    let yearPaymentVolumeCents = proVolumeThisYear;
-    let yearPayments = proPaymentsThisYear;
+    let monthRevenueCents = 0;
+    let monthPaymentVolumeCents = 0;
+    let monthPayments = 0;
+    let yearRevenueCents = 0;
+    let yearPaymentVolumeCents = 0;
+    let yearPayments = 0;
+    let yearCommissionCents = 0;
+    let yearTipFeeCents = 0;
+    let yearProtectionCents = 0;
     const csvOrders: OperatorOrderRow[] = [];
 
     for (const order of orders) {
@@ -198,6 +202,9 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       if (createdYear === currentYear) {
         const revenue = orderCommission + orderTipFees + orderProtection;
         yearRevenueCents += revenue;
+        yearCommissionCents += orderCommission;
+        yearTipFeeCents += orderTipFees;
+        yearProtectionCents += orderProtection;
         yearPaymentVolumeCents += order.total_cents;
         yearPayments += 1;
         if (paidDate.getMonth() === currentMonth) {
@@ -226,6 +233,20 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       });
     }
 
+    const yearTaxEstimate = estimateTaxCents({
+      revenueCents: yearRevenueCents,
+      paymentVolumeCents: yearPaymentVolumeCents,
+      paymentCount: yearPayments,
+      mode: platformTaxMode,
+    });
+    const elster = buildElsterSummary({
+      protectionCents: yearProtectionCents,
+      commissionCents: yearCommissionCents,
+      tipFeeCents: yearTipFeeCents,
+      proSubscriptionCents: 0,
+      stripeEstimateCents: yearTaxEstimate.stripeFeeCents,
+    });
+
     return {
       commissionCents,
       tipFeeCents,
@@ -240,6 +261,9 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       yearRevenueCents,
       yearPaymentVolumeCents,
       yearPayments,
+      yearIncomeCents: elster.incomeCents,
+      yearStripeEstimateCents: elster.stripeEstimateCents,
+      yearProfitCents: elster.profitCents,
       foundingYear,
       platformTaxMode,
       orders: csvOrders,

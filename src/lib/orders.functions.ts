@@ -32,6 +32,8 @@ export type MyOrderItem = {
   tip_cents: number;
   seller: MyOrderItemSeller | null;
   files: MyOrderItemFile[];
+  external_download_url: string | null;
+  external_download_provider: string | null;
 };
 
 export type MyOrderDetail = {
@@ -43,6 +45,7 @@ export type MyOrderDetail = {
   currency: string;
   status: string;
   created_at: string;
+  invoice_number: string | null;
   items: MyOrderItem[];
   shipments: { order_id: string; carrier: string; tracking_number: string; status: string; shipped_at: string }[];
 };
@@ -60,7 +63,7 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<MyOrderDetail[]> => {
     const { data: orders, error } = await context.supabase
       .from("orders")
-      .select("id,total_cents,shipping_cents,discount_cents,shop_credit_cents,currency,status,created_at,listing_subscription_id")
+      .select("id,total_cents,shipping_cents,discount_cents,shop_credit_cents,currency,status,created_at,listing_subscription_id,invoice_number")
       .eq("buyer_id", context.userId)
       .order("created_at", { ascending: false })
       .limit(50);
@@ -105,10 +108,20 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
     const listingIds = [...new Set(rawItems.map((item) => item.listing_id))];
     const sellerIds = [...new Set(rawItems.map((item) => item.seller_id))];
 
-    const [listingsResult, sellersResult, filesResult] = await Promise.all([
-      listingIds.length
-        ? supabaseAdmin.from("listings").select("id,title,cover_url").in("id", listingIds)
-        : Promise.resolve({ data: [] as { id: string; title: string; cover_url: string | null }[], error: null }),
+    let listingsResult: {
+      data: { id: string; title: string; cover_url: string | null; external_download_url?: string | null; external_download_provider?: string | null }[] | null;
+      error: unknown;
+    } = listingIds.length
+      ? await supabaseAdmin
+          .from("listings")
+          .select("id,title,cover_url,external_download_url,external_download_provider")
+          .in("id", listingIds)
+      : { data: [], error: null };
+    if (listingsResult.error && listingIds.length) {
+      listingsResult = await supabaseAdmin.from("listings").select("id,title,cover_url").in("id", listingIds);
+    }
+    const [, sellersResult, filesResult] = await Promise.all([
+      Promise.resolve(null),
       sellerIds.length
         ? supabaseAdmin
             .from("profiles")
@@ -186,6 +199,8 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
             tip_cents: item.tip_cents ?? 0,
             seller: sellerById.get(item.seller_id) ?? null,
             files: downloadsAllowed ? (filesByListing.get(item.listing_id) ?? []) : [],
+            external_download_url: downloadsAllowed ? (listing?.external_download_url ?? null) : null,
+            external_download_provider: downloadsAllowed ? (listing?.external_download_provider ?? null) : null,
           };
         });
       return {
@@ -197,6 +212,7 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
         currency: order.currency,
         status: order.status,
         created_at: order.created_at,
+        invoice_number: (order as { invoice_number?: string | null }).invoice_number ?? null,
         items,
         shipments: (shipmentsResult.data ?? []).filter((shipment) => shipment.order_id === order.id),
       };
