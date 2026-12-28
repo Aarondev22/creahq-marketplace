@@ -19,16 +19,16 @@ export function ListingCard({ l }: { l: TListing }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="rounded-lg bg-brand/10 px-2.5 py-1 text-sm font-bold text-brand">{(l.price_cents / 100).toFixed(2)} €{clarity.priceSuffix}</span>
               {l.file_badge && (
-                <span className="rounded-lg border border-border bg-surface px-2 py-1 text-[10px] font-bold text-muted-foreground">{l.file_badge}</span>
+                <span className="rounded-lg border border-border bg-surface px-2 py-1 text-xs font-bold text-muted-foreground">{l.file_badge}</span>
               )}
               <span className="shrink-0 text-xs text-muted-foreground">{l.kind === "digital" ? "Digital" : "Physisch"}</span>
             </div>
             {typeof l.download_count === "number" && l.download_count > 0 && (
-              <p className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+              <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
                 <Download className="h-3 w-3" /> {l.download_count} Downloads
               </p>
             )}
-            <p className="mt-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{clarity.badge}</p>
+            <p className="mt-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">{clarity.badge}</p>
           </div>
         </div>
       </Link>

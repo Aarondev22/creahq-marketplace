@@ -126,7 +126,7 @@ export function ShopEditor({ userId }: { userId: string }) {
             {avatarUrl ? <img src={avatarUrl} alt="" className="h-full w-full object-cover" /> : initial}
           </div>
           <div className="min-w-0">
-            <p className="font-display text-lg font-black text-brand-ink">{displayName || "Dein Shop"}</p>
+            <h2 className="font-display text-lg font-black text-brand-ink">{displayName || "Dein Shop"}</h2>
             <p className="text-xs text-muted-foreground">@{handle ?? "handle"}</p>
           </div>
         </div>

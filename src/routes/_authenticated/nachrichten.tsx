@@ -365,7 +365,7 @@ function MessagesPage() {
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
                             <span className="truncate text-sm font-bold xl:text-base">{conv.other_name}</span>
-                            <span className={`shrink-0 text-[10px] xl:text-xs ${isActive ? "opacity-80" : "text-muted-foreground"}`}>
+                            <span className={`shrink-0 text-xs xl:text-xs ${isActive ? "opacity-80" : "text-muted-foreground"}`}>
                               {timeShort(conv.last_message_at)}
                             </span>
                           </span>
@@ -400,7 +400,7 @@ function MessagesPage() {
               <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-brand-soft text-brand">
                 <MessagesSquare className="h-7 w-7" />
               </div>
-              <p className="font-display text-xl font-black text-brand-ink">Wähle einen Chat</p>
+              <h2 className="font-display text-xl font-black text-brand-ink">Wähle einen Chat</h2>
               <p className="mt-1 text-sm text-muted-foreground">Links auswählen oder über ein Produkt starten.</p>
             </div>
           </div>
@@ -489,7 +489,7 @@ function MessagesPage() {
                   if (m.offer_id && firstOfferMessage.get(m.offer_id) !== m.id) {
                     return (
                       <div key={m.id} className="my-1 flex justify-center">
-                        <span className="rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-muted-foreground">
+                        <span className="rounded-full bg-surface px-3 py-1 text-xs font-bold text-muted-foreground">
                           {m.body} · {timeShort(m.created_at)}
                         </span>
                       </div>
@@ -498,7 +498,7 @@ function MessagesPage() {
                   if (m.offer_id && !offer) {
                     return (
                       <div key={m.id} className="flex justify-center">
-                        <span className="rounded-full bg-surface px-3 py-1 text-[11px] text-muted-foreground">{m.body}</span>
+                        <span className="rounded-full bg-surface px-3 py-1 text-xs text-muted-foreground">{m.body}</span>
                       </div>
                     );
                   }
@@ -535,7 +535,7 @@ function MessagesPage() {
                           mine ? "rounded-br-md bg-brand text-primary-foreground" : "rounded-bl-md bg-surface text-brand-ink"
                         }`}>
                           <p className="whitespace-pre-wrap">{m.body}</p>
-                          <p className={`mt-1 text-[10px] ${mine ? "opacity-75" : "text-muted-foreground"}`}>
+                          <p className={`mt-1 text-xs ${mine ? "opacity-75" : "text-muted-foreground"}`}>
                             {timeShort(m.created_at)}
                           </p>
                         </div>

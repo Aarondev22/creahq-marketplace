@@ -20,7 +20,7 @@ export function slideCtaStyle(slide: HeroSlide): CSSProperties {
 const PADDING = { hero: "p-5 sm:p-8", editor: "p-4 sm:p-6" } as const;
 const TITLE = { hero: "text-3xl sm:text-4xl lg:text-5xl", editor: "text-xl sm:text-3xl" } as const;
 const TEASER = { hero: "max-w-md text-sm sm:text-base", editor: "max-w-xl text-xs sm:text-sm" } as const;
-const CHANGES = { hero: "max-w-md text-xs sm:text-sm", editor: "max-w-xl text-[11px] sm:text-xs" } as const;
+const CHANGES = { hero: "max-w-md text-xs sm:text-sm", editor: "max-w-xl text-xs sm:text-xs" } as const;
 const CTA = { hero: "px-5 py-3 text-sm", editor: "px-4 py-2 text-xs" } as const;
 
 export function ShowcaseSlide({
@@ -80,12 +80,12 @@ export function ShowcaseSlide({
           {(slide.badge || meta) && (
             <div className={`flex flex-wrap items-center gap-2 ${align}`}>
               {slide.badge ? (
-                <span className="w-fit rounded-md bg-brand px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-primary-foreground sm:text-[11px]">
+                <span className="w-fit rounded-md bg-brand px-2.5 py-1 text-xs font-black uppercase tracking-widest text-primary-foreground sm:text-xs">
                   {slide.badge}
                 </span>
               ) : null}
               {meta ? (
-                <span className="w-fit rounded-md bg-slate-950/55 px-2.5 py-1 text-[10px] font-bold text-slate-50 backdrop-blur sm:text-[11px]">
+                <span className="w-fit rounded-md bg-slate-950/55 px-2.5 py-1 text-xs font-bold text-slate-50 backdrop-blur sm:text-xs">
                   {meta}
                 </span>
               ) : null}

@@ -10,7 +10,7 @@ export function ListingReviews({ listingId }: { listingId: string }) {
   const sum = summarize(reviews);
   return (
     <div className="mt-2">
-      <div className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+      <div className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
         <Star className="h-3 w-3 fill-current" />
         {sum.count
           ? `${sum.avg.toFixed(1).replace(".", ",")} · ${sum.count} Bewertung${sum.count === 1 ? "" : "en"}`
@@ -29,7 +29,7 @@ export function ListingReviews({ listingId }: { listingId: string }) {
                       className="h-6 w-6 shrink-0 rounded-full object-cover"
                     />
                   ) : (
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-bold text-brand">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-bold text-brand">
                       {(review.reviewer_name || "K").slice(0, 1).toUpperCase()}
                     </span>
                   )}
@@ -37,7 +37,7 @@ export function ListingReviews({ listingId }: { listingId: string }) {
                     {review.reviewer_name || "Käufer"}
                   </span>
                   {review.verified_purchase && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
                       <BadgeCheck className="h-3 w-3" /> Verifizierter Kauf
                     </span>
                   )}

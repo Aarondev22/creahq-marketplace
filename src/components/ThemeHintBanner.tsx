@@ -47,7 +47,7 @@ export function ThemeHintBanner() {
                 <Palette className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <p className="font-display text-base font-black text-brand-ink">Hintergrund gefällt dir nicht?</p>
+                <h2 className="font-display text-base font-black text-brand-ink">Hintergrund gefällt dir nicht?</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   In den Einstellungen kannst du Helligkeit, Farben und Hintergrundmotive ändern.
                 </p>

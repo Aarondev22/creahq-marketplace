@@ -179,7 +179,7 @@ export function SlideWizardForm({
       <div className="flex items-center justify-between">
         <div>
           <span className="text-sm font-bold text-foreground">{value.id ? "Slide bearbeiten" : "Neuer Slide"}</span>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Schritt {stepIndex + 1} von {steps.length} · Jede Änderung erscheint sofort in der Vorschau.
           </p>
         </div>
@@ -212,13 +212,13 @@ export function SlideWizardForm({
                 }`}
               >
                 <span
-                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-black ${
+                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-black ${
                     active ? "bg-brand text-primary-foreground" : done ? "bg-brand-soft text-brand-ink" : "bg-muted"
                   }`}
                 >
                   {done ? <Check className="h-3 w-3" /> : index + 1}
                 </span>
-                <span className="truncate text-[11px] font-bold">{entry.label}</span>
+                <span className="truncate text-xs font-bold">{entry.label}</span>
               </button>
             </li>
           );
@@ -246,7 +246,7 @@ export function SlideWizardForm({
                   }`}
                 >
                   <span className={`text-xs font-bold ${active ? "text-brand-ink" : "text-foreground"}`}>{t.label}</span>
-                  <span className="text-[10px] leading-snug text-muted-foreground">{t.hint}</span>
+                  <span className="text-xs leading-snug text-muted-foreground">{t.hint}</span>
                 </button>
               );
             })}
@@ -278,18 +278,18 @@ export function SlideWizardForm({
                         className="block aspect-[16/9] w-full rounded-lg"
                         style={{ background: slideTemplateBackground(template.key) }}
                       />
-                      <span className="truncate text-[10px] font-bold leading-tight text-foreground">
+                      <span className="truncate text-xs font-bold leading-tight text-foreground">
                         {template.label}
                       </span>
                     </button>
                   );
                 })}
               </div>
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {HERO_SLIDE_TEMPLATES.length} Vorlagen. Helle Vorlagen bekommen automatisch dunkle Schrift.
           </p>
           <div className="flex flex-col gap-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   Eigene Hintergrundfarbe
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -297,7 +297,7 @@ export function SlideWizardForm({
                     type="button"
                     onClick={() => set("bgColor", "")}
                     aria-pressed={!value.bgColor}
-                    className={`min-h-8 rounded-full border px-2.5 text-[10px] font-bold transition ${
+                    className={`min-h-8 rounded-full border px-2.5 text-xs font-bold transition ${
                       !value.bgColor
                         ? "border-brand bg-brand-soft text-brand-ink"
                         : "border-border text-muted-foreground hover:text-foreground"
@@ -333,7 +333,7 @@ export function SlideWizardForm({
       {currentStep === "layout" && (
         <Section title={`${stepIndex + 1} · Layout & Schrift`}>
           <div>
-            <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Text-Position
             </span>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -345,7 +345,7 @@ export function SlideWizardForm({
                     type="button"
                     onClick={() => set("layout", option.value)}
                     aria-pressed={active}
-                    className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition ${
+                    className={`flex min-h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
                       active
                         ? "border-brand bg-brand-soft text-brand-ink"
                         : "border-border text-muted-foreground hover:text-foreground"
@@ -359,13 +359,13 @@ export function SlideWizardForm({
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Schriftfarbe</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Schriftfarbe</span>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => set("textColor", "")}
                 aria-pressed={!value.textColor}
-                className={`min-h-8 rounded-full border px-2.5 text-[10px] font-bold transition ${
+                className={`min-h-8 rounded-full border px-2.5 text-xs font-bold transition ${
                   !value.textColor
                     ? "border-brand bg-brand-soft text-brand-ink"
                     : "border-border text-muted-foreground hover:text-foreground"
@@ -394,7 +394,7 @@ export function SlideWizardForm({
                 className="h-8 w-10 cursor-pointer rounded-lg border border-border bg-transparent p-0.5"
               />
             </div>
-            <p className="text-[10px] text-muted-foreground">„Automatisch“ wählt eine gut lesbare Farbe.</p>
+            <p className="text-xs text-muted-foreground">„Automatisch“ wählt eine gut lesbare Farbe.</p>
           </div>
         </Section>
       )}
@@ -403,7 +403,7 @@ export function SlideWizardForm({
         <Section title={`${stepIndex + 1} · Was drauf kommt`}>
           {flow.product && (
             <div>
-              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Produkt wählen
               </span>
               <ProductTilePicker
@@ -417,7 +417,7 @@ export function SlideWizardForm({
 
           {flow.shop && (
             <div>
-              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Shop wählen
               </span>
               <ShopTilePicker
@@ -467,7 +467,7 @@ export function SlideWizardForm({
                   placeholder={"Neue Suche mit letzten Suchen\nSofort-Veröffentlichung für alle Produkte"}
                 />
               </Field>
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Version, Datum und die ersten Punkte stehen direkt im Slide. Alle Punkte stehen in der großen Vorschau.
               </p>
             </div>
@@ -503,14 +503,14 @@ export function SlideWizardForm({
           </Field>
 
           {!flow.image && (
-            <p className="rounded-xl border border-border bg-background p-2.5 text-[11px] leading-relaxed text-muted-foreground">
+            <p className="rounded-xl border border-border bg-background p-2.5 text-xs leading-relaxed text-muted-foreground">
               Bild und Link kommen aus dem gewählten {flow.shop ? "Shop" : "Produkt"}. Wähle oben zuerst eins aus.
             </p>
           )}
 
           {flow.image && (
           <div className="flex flex-col gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               {isVideo ? "Video & Vorschaubild" : "Bild"}
             </span>
             <div className="grid grid-cols-3 gap-1 rounded-2xl border border-border p-1">
@@ -540,7 +540,7 @@ export function SlideWizardForm({
             {value.imageUrl && (
               <div className="flex items-center gap-2 rounded-xl border border-border p-1.5">
                 <img src={value.imageUrl} alt="" className="h-12 w-20 shrink-0 rounded-lg bg-brand-soft object-cover" />
-                <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{value.imageUrl}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{value.imageUrl}</span>
                 <button
                   type="button"
                   onClick={() => set("imageUrl", "")}
@@ -614,13 +614,13 @@ export function SlideWizardForm({
                             >
                               <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-lg bg-brand-soft">
                                 <img src={item.image} alt="" className="h-full w-full object-cover" />
-                                <span className="absolute left-1 top-1 rounded bg-slate-950/65 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-50">
+                                <span className="absolute left-1 top-1 rounded bg-slate-950/65 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-slate-50">
                                   {item.kind === "product" ? "Produkt" : "Shop"}
                                 </span>
                               </span>
                               <span className="block truncate text-xs font-bold text-foreground">{item.title}</span>
                               {item.handle && (
-                                <span className="block truncate text-[10px] text-muted-foreground">@{item.handle}</span>
+                                <span className="block truncate text-xs text-muted-foreground">@{item.handle}</span>
                               )}
                             </button>
                           </li>
@@ -628,7 +628,7 @@ export function SlideWizardForm({
                       })}
                     </ul>
                   )}
-                  <p className="text-[10px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Ein Klick übernimmt nur das Bild.
                   </p>
                 </div>
@@ -733,7 +733,7 @@ export function SlideWizardForm({
           </button>
         )}
       </div>
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         „Übernehmen“ setzt den Slide in die Vorschau. Erst „Änderungen veröffentlichen“ macht ihn auf der Startseite live.
       </p>
     </form>
@@ -743,7 +743,7 @@ export function SlideWizardForm({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border border-border p-2.5">
-      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</span>
+      <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{title}</span>
       {children}
     </div>
   );
@@ -797,7 +797,7 @@ function UploadButton({ onUploaded }: { onUploaded: (url: string) => void }) {
       >
         <Upload className="h-4 w-4" /> {uploading ? "Bild wird hochgeladen …" : "Aus Galerie/Ordner wählen"}
       </button>
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         PNG, JPG, WebP oder GIF, höchstens 8 MB. Das Bild landet direkt im Speicher von CreaHQ.
       </p>
     </div>
@@ -875,13 +875,13 @@ function ProductTilePicker({
                     {product.cover_url ? (
                       <img src={product.cover_url} alt="" className="h-full w-full object-cover" />
                     ) : (
-                      <span className="grid h-full w-full place-items-center text-[10px] text-muted-foreground">
+                      <span className="grid h-full w-full place-items-center text-xs text-muted-foreground">
                         Kein Bild
                       </span>
                     )}
                   </span>
                   <span className="line-clamp-2 text-xs font-bold leading-tight text-foreground">{product.title}</span>
-                  <span className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     <span className="font-bold text-brand">{euro.format((product.price_cents ?? 0) / 100)}</span>
                     {product.seller_handle && <span className="truncate">@{product.seller_handle}</span>}
                   </span>
@@ -892,7 +892,7 @@ function ProductTilePicker({
         </ul>
       )}
       {filtered.length > shown.length && (
-        <p className="text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Zeige {shown.length} von {filtered.length} Treffern – tippe mehr, um genauer zu suchen.
         </p>
       )}
@@ -978,7 +978,7 @@ function ShopTilePicker({
                       {avatar ? (
                         <img src={avatar} alt="" className="h-full w-full object-cover" />
                       ) : (
-                        <span className="grid h-full w-full place-items-center text-[10px] font-black text-brand">
+                        <span className="grid h-full w-full place-items-center text-xs font-black text-brand">
                           {(shop.display_name || handle).slice(0, 1).toUpperCase()}
                         </span>
                       )}
@@ -987,7 +987,7 @@ function ShopTilePicker({
                       <span className="block truncate text-xs font-bold text-foreground">
                         {shop.display_name || `@${handle}`}
                       </span>
-                      <span className="block truncate text-[10px] text-muted-foreground">@{handle}</span>
+                      <span className="block truncate text-xs text-muted-foreground">@{handle}</span>
                     </span>
                   </span>
                 </button>
@@ -997,7 +997,7 @@ function ShopTilePicker({
         </ul>
       )}
       {filtered.length > shown.length && (
-        <p className="text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Zeige {shown.length} von {filtered.length} Treffern – tippe mehr, um genauer zu suchen.
         </p>
       )}
@@ -1008,7 +1008,7 @@ function ShopTilePicker({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
       {children}
     </label>
   );

@@ -223,7 +223,7 @@ export function OperatorDashboard() {
           </div>
 
           <div className="rounded-2xl border border-border bg-surface p-4">
-            <label htmlFor="founding-year" className="block text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+            <label htmlFor="founding-year" className="block text-xs font-bold uppercase tracking-widest text-muted-foreground">
               Gründungsjahr
             </label>
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -247,10 +247,10 @@ export function OperatorDashboard() {
                 {savingYear ? "Speichert …" : "Speichern"}
               </button>
             </div>
-            <p className="mt-2 max-w-56 text-[11px] text-muted-foreground">
+            <p className="mt-2 max-w-56 text-xs text-muted-foreground">
               Im Gründungsjahr gilt 25.000 €, danach 100.000 €. Kein automatischer Umschalter.
             </p>
-            {yearMessage && <p className="mt-2 text-[11px] font-semibold text-brand-ink">{yearMessage}</p>}
+            {yearMessage && <p className="mt-2 text-xs font-semibold text-brand-ink">{yearMessage}</p>}
           </div>
         </div>
       </section>
@@ -267,7 +267,7 @@ export function OperatorDashboard() {
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              <tr className="border-b border-border text-xs font-bold uppercase tracking-widest text-muted-foreground">
                 <th className="py-2 pr-3">Zeitraum</th>
                 <th className="py-2 pr-3 text-right">Umsatz</th>
                 <th className="py-2 pr-3 text-right">davon MwSt.</th>
@@ -327,7 +327,7 @@ export function OperatorDashboard() {
 function Metric({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-3xl border border-border bg-card p-5">
-      <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
         <span className="text-brand">{icon}</span> {label}
       </div>
       <div className="mt-2 font-display text-2xl font-black text-brand-ink">{value}</div>

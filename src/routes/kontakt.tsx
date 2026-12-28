@@ -181,7 +181,7 @@ function ContactPage() {
 
       {sent ? (
         <div className="rounded-3xl border border-brand/30 bg-brand-soft/50 p-6 text-center">
-          <p className="font-display text-xl font-black text-brand-ink">Danke, ist angekommen!</p>
+          <h2 className="font-display text-xl font-black text-brand-ink">Danke, ist angekommen!</h2>
           <p className="mt-1 text-sm text-muted-foreground">Deine Nachricht ist bei uns angekommen. Wir melden uns über die angegebene E-Mail-Adresse.</p>
         </div>
       ) : (

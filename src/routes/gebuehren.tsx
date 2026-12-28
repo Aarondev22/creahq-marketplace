@@ -108,9 +108,9 @@ function FeesPage() {
           </span>
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-brand">Mehr Verkäufe, weniger Gebühr</p>
-            <p className="mt-2 font-display text-3xl font-black leading-[1.18] pb-1 tracking-tight text-brand-ink sm:text-4xl">
+            <h2 className="mt-2 font-display text-3xl font-black leading-[1.18] pb-1 tracking-tight text-brand-ink sm:text-4xl">
               Bis auf {FEES.proFloorPct} % Provision (+ {euro(FEES.proFixedCents)} Festanteil)
-            </p>
+            </h2>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
               Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt. Free startet bei{" "}
               {FEES.digitalStartPct} % (+ {euro(FEES.freeFixedCents)} Festanteil), Pro bei {FEES.proDigitalStartPct} % (+{" "}
@@ -317,7 +317,7 @@ function FeesPage() {
               return (
                 <li key={tier.stage} className="flex items-center gap-3">
                   <span
-                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-black ${
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-black ${
                       active
                         ? "bg-brand text-primary-foreground"
                         : reached

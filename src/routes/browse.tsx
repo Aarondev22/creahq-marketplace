@@ -130,7 +130,7 @@ function BrowsePage() {
 
       {items.length === 0 ? (
          <div className="mt-12 grid place-items-center rounded-2xl border-2 border-dashed border-brand/30 bg-card/60 p-12 text-center">
-          <p className="font-display text-xl font-bold text-brand-ink">{t("Hier ist gerade nichts zu holen.")}</p>
+          <h2 className="font-display text-xl font-bold text-brand-ink">{t("Hier ist gerade nichts zu holen.")}</h2>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
             {t("Probier weniger Filter oder ein anderes Wort. Oder lad selbst was hoch —")}{" "}
             <Link to="/verkaufen/guide" className="font-semibold text-brand hover:underline">{t("Shop eröffnen →")}</Link>

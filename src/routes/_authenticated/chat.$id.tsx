@@ -257,7 +257,7 @@ function ChatRoute() {
               if (m.offer_id && firstOfferMessage.get(m.offer_id) !== m.id) {
                 return (
                   <div key={m.id} className="flex justify-center">
-                    <span className="rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-muted-foreground">
+                    <span className="rounded-full bg-surface px-3 py-1 text-xs font-bold text-muted-foreground">
                       {m.body} · {timeShort(m.created_at)}
                     </span>
                   </div>
@@ -304,7 +304,7 @@ function ChatRoute() {
                           Zum Angebotspreis in den Warenkorb
                         </button>
                       )}
-                      <p className="mt-2 text-[10px] text-muted-foreground">{timeShort(m.created_at)}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">{timeShort(m.created_at)}</p>
                     </div>
                   </div>
                 );
@@ -316,7 +316,7 @@ function ChatRoute() {
                       mine ? "rounded-br-md bg-brand text-primary-foreground" : "rounded-bl-md bg-surface text-brand-ink"
                     }`}>
                       <p className="whitespace-pre-wrap">{m.body}</p>
-                      <p className={`mt-1 text-[10px] ${mine ? "opacity-75" : "text-muted-foreground"}`}>
+                      <p className={`mt-1 text-xs ${mine ? "opacity-75" : "text-muted-foreground"}`}>
                         {timeShort(m.created_at)}
                       </p>
                     </div>

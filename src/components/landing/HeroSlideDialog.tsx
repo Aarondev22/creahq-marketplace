@@ -51,22 +51,22 @@ export function HeroSlideDialog({
           <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/10 to-transparent" />
           <div className="absolute bottom-4 left-4 flex flex-wrap items-center gap-2 sm:bottom-6 sm:left-6">
             {slide.badge && (
-              <span className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-black uppercase tracking-widest text-primary-foreground sm:text-xs">
+              <span className="rounded-md bg-brand px-2.5 py-1 text-xs font-black uppercase tracking-widest text-primary-foreground sm:text-xs">
                 {slide.badge}
               </span>
             )}
             {isVideo && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-1 text-[11px] font-bold text-slate-50 backdrop-blur">
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-1 text-xs font-bold text-slate-50 backdrop-blur">
                 <Play className="h-3 w-3" /> Video
               </span>
             )}
             {slide.patchVersion && (
-              <span className="inline-flex items-center rounded-full bg-slate-950/60 px-2.5 py-1 text-[11px] font-bold text-slate-50 backdrop-blur">
+              <span className="inline-flex items-center rounded-full bg-slate-950/60 px-2.5 py-1 text-xs font-bold text-slate-50 backdrop-blur">
                 Version {slide.patchVersion}
               </span>
             )}
             {slide.patchDate && (
-              <span className="inline-flex items-center rounded-full bg-slate-950/60 px-2.5 py-1 text-[11px] font-bold text-slate-50 backdrop-blur">
+              <span className="inline-flex items-center rounded-full bg-slate-950/60 px-2.5 py-1 text-xs font-bold text-slate-50 backdrop-blur">
                 {formatPatchDate(slide.patchDate)}
               </span>
             )}
