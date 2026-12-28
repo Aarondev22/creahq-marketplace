@@ -18,6 +18,6 @@
 - [Gebühren](https://creahq.lovable.app/gebuehren): Gebührenmodell und Rechenbeispiel.
 - [Pro](https://creahq.lovable.app/pro): Free- und Pro-Tarif im Vergleich.
 - [Hilfe](https://creahq.lovable.app/hilfe): Antworten zu Kauf, Verkauf, Gebühren und Sicherheit.
-- [Barrierefreiheit](https://creahq.lovable.app/barrierefreiheit): Erklärung zur Barrierefreiheit nach BFSG und WCAG 2.1 AA.
+- [Barrierefreiheit](https://creahq.lovable.app/barrierefreiheit): Informationen zur Barrierefreiheit, bekannte Einschränkungen und Feedback.
 - [Datenschutz](https://creahq.lovable.app/datenschutz): Datenschutzerklärung.
 - [Impressum](https://creahq.lovable.app/impressum): Anbieterkennzeichnung.

@@ -40,7 +40,7 @@ export const Route = createFileRoute("/datenschutz")({
       <p>Du hast nach Art. 15–21 DSGVO insbesondere Rechte auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen. Eine erteilte Einwilligung kannst du jederzeit mit Wirkung für die Zukunft widerrufen. Außerdem besteht ein Beschwerderecht bei einer Datenschutzaufsichtsbehörde.</p>
       <h2>10. Kontakt</h2>
       <p>Für Datenschutzanfragen schreib an <strong>supportcreahq@gmail.com</strong> oder postalisch an Aaron Petermeier, Falkenweg 6, 89284 Pfaffenhofen an der Roth, Deutschland.</p>
-      <p>Hinweise zur Barrierefreiheit dieser Website findest du in der <a href="/barrierefreiheit">Erklärung zur Barrierefreiheit</a>.</p>
+      <p>Hinweise zur Barrierefreiheit dieser Website findest du unter <a href="/barrierefreiheit">Barrierefreiheit</a>.</p>
     </PageShell>
   ),
 });

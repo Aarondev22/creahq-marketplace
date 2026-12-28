@@ -163,7 +163,7 @@ export function SearchBar() {
           aria-label={t("Produkte und Kategorien suchen")}
           role="combobox"
           aria-autocomplete="list"
-          aria-haspopup="listbox"
+          aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls="search-suggestions"
           className="min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
