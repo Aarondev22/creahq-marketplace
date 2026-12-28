@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X } from "lucide-react";
+import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X, Users, FileText, Link2 } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -20,8 +20,14 @@ import { ESCROW_DAYS, escrowState } from "@/lib/escrow";
 import { calculateOrderBumpSplit, feeForSale, feeProgress, sellerPayoutCents } from "@/lib/fees";
 import { ShopCodes } from "@/components/ShopCodes";
 import { OrderReceiptDialog } from "@/components/OrderReceiptDialog";
-import { fetchSellerStatus, setSellerListingStatus } from "@/lib/seller.functions";
-import { SALES_FOR_LISTING_UPGRADE } from "@/lib/listing-limits";
+import { deleteListingOwn, fetchSellerStatus, saveSellerPayoutDetails, setSellerListingStatus } from "@/lib/seller.functions";
+import { SALES_FOR_LISTING_UPGRADE, formatStorageUsage, getStorageQuotaLabel } from "@/lib/listing-limits";
+import { fetchReferralOverview, type ReferralOverview } from "@/lib/referral.functions";
+import { buildReferralLink } from "@/lib/referral-rules";
+import { fetchMyInvoices, type MyInvoicesData } from "@/lib/invoices.functions";
+import { buildMonthlyInvoiceHtml, buildReceiptHtml } from "@/lib/receipt";
+import { PRO_MONTHLY_PRICE_LABEL } from "@/lib/tax-rules";
+import { externalDownloadProviderLabel } from "@/lib/external-links";
 import { OperatorDashboard } from "@/components/OperatorDashboard";
 import { buildCsv, dac7Progress, vatLimitProgress } from "@/lib/tax-rules";
 import { fetchCreatorAnalytics, type CreatorAnalyticsEvent } from "@/lib/creator-analytics.functions";
@@ -31,7 +37,7 @@ import {
   type BuyerListingSubscription,
 } from "@/lib/subscriptions.functions";
 
-const TABS = ["overview", "listings", "favorites", "orders", "sales", "vouchers"] as const;
+const TABS = ["overview", "listings", "favorites", "orders", "sales", "invoices", "referrals", "vouchers"] as const;
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -77,7 +83,7 @@ type FavRow = {
     kind: "digital" | "service";
   } | null;
 };
-type Tab = "overview" | "listings" | "favorites" | "orders" | "sales" | "vouchers";
+type Tab = "overview" | "listings" | "favorites" | "orders" | "sales" | "invoices" | "referrals" | "vouchers";
 
 const ROLE_LABELS: Record<string, string> = { buyer: "Käufer", seller: "Verkäufer", admin: "Admin", founder: "Founder" };
 
@@ -95,6 +101,17 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [isPro, setIsPro] = useState(false);
   const [listingQuota, setListingQuota] = useState<{ activeListings: number; listingLimit: number; completedSales: number } | null>(null);
+  const [sellerInfo, setSellerInfo] = useState<{
+    payoutEnabled: boolean;
+    payoutName: string;
+    payoutAddress: string;
+    payoutIban: string;
+    payoutStripeAccount: string;
+    storageUsedBytes: number;
+  } | null>(null);
+  const [payoutFormOpen, setPayoutFormOpen] = useState(false);
+  const [payoutSaving, setPayoutSaving] = useState(false);
+  const [payoutForm, setPayoutForm] = useState({ name: "", address: "", iban: "", stripeAccount: "" });
   const [creatorAnalytics, setCreatorAnalytics] = useState<CreatorAnalyticsEvent[]>([]);
   const [subscriptions, setSubscriptions] = useState<BuyerListingSubscription[]>([]);
   const [cancellingSubscriptionId, setCancellingSubscriptionId] = useState<string | null>(null);
@@ -179,8 +196,23 @@ function Dashboard() {
     try {
       const status = await fetchSellerStatus();
       setListingQuota({ activeListings: status.activeListings, listingLimit: status.listingLimit, completedSales: status.completedSales });
+      setSellerInfo({
+        payoutEnabled: status.payoutEnabled,
+        payoutName: status.payoutName,
+        payoutAddress: status.payoutAddress,
+        payoutIban: status.payoutIban,
+        payoutStripeAccount: status.payoutStripeAccount,
+        storageUsedBytes: status.storageUsedBytes,
+      });
+      setPayoutForm({
+        name: status.payoutName,
+        address: status.payoutAddress,
+        iban: status.payoutIban,
+        stripeAccount: status.payoutStripeAccount,
+      });
     } catch {
       setListingQuota(null);
+      setSellerInfo(null);
     }
 
     setLoading(false);
@@ -190,12 +222,33 @@ function Dashboard() {
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   async function deleteListing(id: string) {
-    if (!confirm("Wirklich löschen?")) return;
-    const { error } = await supabase.from("listings").delete().eq("id", id);
-    if (error) return toast.error(error.message);
-    toast.success("Gelöscht.");
-    setListings((l) => l.filter((x) => x.id !== id));
-    void invalidatePublicListings();
+    if (!confirm("Wirklich löschen? Die Produktdateien werden sofort aus dem Speicher entfernt.")) return;
+    try {
+      const removedBytes = listings.find((l) => l.id === id) ? 0 : 0;
+      await deleteListingOwn({ data: { id } });
+      toast.success("Gelöscht.");
+      setListings((l) => l.filter((x) => x.id !== id));
+      if (removedBytes) setSellerInfo((s) => (s ? { ...s, storageUsedBytes: s.storageUsedBytes } : s));
+      void load();
+      void invalidatePublicListings();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Produkt konnte nicht gelöscht werden.");
+    }
+  }
+
+  async function savePayout() {
+    if (payoutSaving) return;
+    setPayoutSaving(true);
+    try {
+      await saveSellerPayoutDetails({ data: payoutForm });
+      setSellerInfo((s) => (s ? { ...s, ...payoutForm, payoutEnabled: true } : s));
+      setPayoutFormOpen(false);
+      toast.success("Auszahlung aktiviert.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Auszahlungsdaten konnten nicht gespeichert werden.");
+    } finally {
+      setPayoutSaving(false);
+    }
   }
 
   async function toggleListingStatus(id: string, status: string) {
@@ -372,6 +425,60 @@ function Dashboard() {
         </div>
       </header>
 
+      {sellerInfo && !sellerInfo.payoutEnabled && (
+        <section className="mt-4 rounded-3xl border border-gold/50 bg-gold/10 p-5" aria-label="Auszahlung aktivieren">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-display text-base font-black text-brand-ink">Auszahlungen erfolgen 1× monatlich.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Aktiviere deine Auszahlungsdaten, sobald du dein Guthaben abheben möchtest. Deine Wohnadresse bleibt aus dem öffentlichen Shop raus und wird nur intern für Auszahlung und Beleg genutzt.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPayoutFormOpen((open) => !open)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground"
+            >
+              <Wallet className="h-4 w-4" /> {payoutFormOpen ? "Formular schließen" : "Auszahlung aktivieren"}
+            </button>
+          </div>
+          {payoutFormOpen && (
+            <div className="mt-4 grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2">
+              <label className="text-xs font-bold text-brand-ink">Name
+                <input value={payoutForm.name} onChange={(e) => setPayoutForm((f) => ({ ...f, name: e.target.value }))} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal" placeholder="Vor- und Nachname / Firma" />
+              </label>
+              <label className="text-xs font-bold text-brand-ink">Anschrift
+                <input value={payoutForm.address} onChange={(e) => setPayoutForm((f) => ({ ...f, address: e.target.value }))} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal" placeholder="Straße, PLZ, Ort, Land" />
+              </label>
+              <label className="text-xs font-bold text-brand-ink">IBAN
+                <input value={payoutForm.iban} onChange={(e) => setPayoutForm((f) => ({ ...f, iban: e.target.value }))} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 font-mono text-sm font-normal" placeholder="DE00 0000 0000 0000 0000 00" />
+              </label>
+              <label className="text-xs font-bold text-brand-ink">Stripe-Connect-Konto (alternativ)
+                <input value={payoutForm.stripeAccount} onChange={(e) => setPayoutForm((f) => ({ ...f, stripeAccount: e.target.value }))} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 font-mono text-sm font-normal" placeholder="acct_…" />
+              </label>
+              <p className="text-xs text-muted-foreground sm:col-span-2">Als gewerblicher Verkäufer erscheinen Name und Anschrift unter „Anbieter-Informationen“ am Produkt. Privat/Hobby-Creator: Adresse bleibt intern.</p>
+              <div className="sm:col-span-2">
+                <button type="button" onClick={() => void savePayout()} disabled={payoutSaving} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-50">
+                  <Check className="h-4 w-4" /> {payoutSaving ? "Speichere …" : "Auszahlungsdaten speichern"}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {sellerInfo && (
+        <section className="mt-4 rounded-3xl border border-border bg-card p-4" aria-label="Speicherverbrauch">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand-ink">
+            <span>Speicher {isPro ? "· Pro" : "· Free"}</span>
+            <span>{formatStorageUsage(sellerInfo.storageUsedBytes, isPro)} / Kontingent {getStorageQuotaLabel(isPro)}</span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface">
+            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.min(100, Math.round((sellerInfo.storageUsedBytes / ((isPro ? 20 : 1.5) * 1024 * 1024 * 1024)) * 100))}%` }} />
+          </div>
+        </section>
+      )}
+
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           tone="brand"
@@ -492,9 +599,9 @@ function Dashboard() {
           <div className="flex items-start gap-3">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold/25 text-gold-foreground"><Sparkles className="h-5 w-5" /></span>
             <div>
-              <div className="font-display text-lg font-black text-brand-ink">CreaHQ Pro · 4,99 € / Monat</div>
+              <div className="font-display text-lg font-black text-brand-ink">CreaHQ Pro · {PRO_MONTHLY_PRICE_LABEL} / Monat</div>
               <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                Startgebühr 10 % + 0,30 €, sinkt bis auf 5 %. Dazu 1 GB Dateien pro Produkt, 10 Uploads pro Tag, Shop-Baukasten und Pro Spotlight.
+                Startgebühr 10 % + 0,30 €, sinkt bis auf 5 %. Dazu 20 GB Speicher gesamt pro Konto, 10 Uploads pro Tag, Shop-Baukasten und Pro Spotlight.
               </p>
             </div>
           </div>
@@ -510,6 +617,8 @@ function Dashboard() {
         <TabBtn icon={<Heart className="h-4 w-4" />} label={`Favoriten (${favorites.length})`} active={tab === "favorites"} onClick={() => setTab("favorites")} />
         <TabBtn icon={<ShoppingBag className="h-4 w-4" />} label="Meine Bestellungen" active={tab === "orders"} onClick={() => setTab("orders")} />
         <TabBtn icon={<TrendingUp className="h-4 w-4" />} label="Meine Verkäufe" active={tab === "sales"} onClick={() => setTab("sales")} />
+        <TabBtn icon={<FileText className="h-4 w-4" />} label="Rechnungen" active={tab === "invoices"} onClick={() => setTab("invoices")} />
+        <TabBtn icon={<Users className="h-4 w-4" />} label="Freunde einladen" active={tab === "referrals"} onClick={() => setTab("referrals")} />
         <TabBtn icon={<Tag className="h-4 w-4" />} label="Gutscheine & Rabatte" active={tab === "vouchers"} onClick={() => setTab("vouchers")} />
       </nav>
 
@@ -839,6 +948,8 @@ function Dashboard() {
 
       {tab === "orders" && <OrdersTab orders={orders} />}
       {tab === "sales" && <SalesTab sales={sales} onUpdated={load} />}
+      {tab === "invoices" && <InvoicesTab />}
+      {tab === "referrals" && <ReferralsTab />}
       {tab === "vouchers" && (
         <ShopCodes
           creator={
@@ -908,11 +1019,13 @@ function PurchasedItemCard({
   item,
   reviewed,
   onReviewed,
+  onShowReceipt,
 }: {
   orderId: string;
   item: MyOrderItem;
   reviewed: boolean;
   onReviewed: (listingId: string) => void;
+  onShowReceipt: () => void;
 }) {
   const [openFor, setOpenFor] = useState(false);
   const [rating, setRating] = useState(5);
@@ -920,6 +1033,8 @@ function PurchasedItemCard({
   const [saving, setSaving] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [reportingBroken, setReportingBroken] = useState(false);
+  const [brokenReported, setBrokenReported] = useState(false);
   const [reviewImages, setReviewImages] = useState<File[]>([]);
   const { user } = useAuth();
 
@@ -932,6 +1047,26 @@ function PurchasedItemCard({
       toast.error(error instanceof Error ? error.message : "Download nicht möglich");
     } finally {
       setDownloadingId(null);
+    }
+  }
+
+  async function reportBrokenLink() {
+    if (reportingBroken || brokenReported) return;
+    setReportingBroken(true);
+    try {
+      await openOrderDisputes({
+        data: {
+          orderId,
+          reason: "not_as_described",
+          note: `Externer Download-Link funktioniert nicht (Produkt: ${item.title}).`,
+        },
+      });
+      setBrokenReported(true);
+      toast.success("Meldung erstellt. Die 10-Tage-Treuhand ist informiert.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Meldung konnte nicht erstellt werden.");
+    } finally {
+      setReportingBroken(false);
     }
   }
 
@@ -1055,7 +1190,35 @@ function PurchasedItemCard({
               {file.size_bytes ? <span className="shrink-0 font-semibold opacity-80">· {formatFileSize(file.size_bytes)}</span> : null}
             </button>
           ))}
-          {item.files.length === 0 && (
+          {item.external_download_url && (
+            <>
+              <a
+                href={item.external_download_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground transition hover:opacity-90"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                <span className="truncate">Externer Download ({externalDownloadProviderLabel(item.external_download_provider)})</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => void reportBrokenLink()}
+                disabled={reportingBroken || brokenReported}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-border px-4 text-xs font-bold text-brand-ink hover:border-destructive hover:text-destructive disabled:opacity-60"
+              >
+                <Link2 className="h-4 w-4" /> {brokenReported ? "Meldung erstellt" : reportingBroken ? "Sende …" : "Link funktioniert nicht?"}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={onShowReceipt}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+          >
+            <Receipt className="h-4 w-4" /> Kaufbeleg
+          </button>
+          {item.files.length === 0 && !item.external_download_url && (
             <span className="text-xs text-muted-foreground">
               {item.license_key ? "Download folgt – frag den Verkäufer im Chat." : "Kein Download verfügbar – frag den Verkäufer im Chat."}
             </span>
@@ -1318,6 +1481,7 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                         item={item}
                         reviewed={reviewedByOrder[o.id]?.has(item.listing_id) ?? false}
                         onReviewed={(listingId) => markReviewed(o.id, listingId)}
+                        onShowReceipt={() => setReceiptOrderId(o.id)}
                       />
                     ))}
                   </div>
@@ -1687,6 +1851,211 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
         ))}
       </ul>
 
+    </section>
+  );
+}
+
+function ReferralsTab() {
+  const [data, setData] = useState<ReferralOverview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
+
+  async function refresh() {
+    setLoading(true);
+    try {
+      setData(await fetchReferralOverview());
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Empfehlungen konnten nicht geladen werden.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const link = data ? buildReferralLink(typeof window === "undefined" ? "https://creahq.com" : window.location.origin, data.code) : "";
+
+  async function copyLink() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      toast.success("Einladungs-Link kopiert.");
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Link konnte nicht kopiert werden.");
+    }
+  }
+
+  return (
+    <section className="mt-8">
+      <div className="mb-5">
+        <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink"><Users className="h-5 w-5 text-brand" /> Freunde einladen</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Du erhältst 1 Gratis-Monat Pro, sobald ein eingeladener Freund Pro kauft oder 10 echte Verkäufe abschließt. Maximal einmal pro Freund.
+        </p>
+      </div>
+      {error && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">{error}</p>}
+      {loading && !data ? (
+        <div className="h-32 animate-pulse rounded-3xl bg-brand-soft/50" />
+      ) : data && (
+        <>
+          <div className="rounded-3xl border border-border bg-card p-5">
+            <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Dein persönlicher Einladungs-Link</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input readOnly value={link} className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 font-mono text-xs text-brand-ink" aria-label="Einladungs-Link" />
+              <button type="button" onClick={() => void copyLink()} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground">
+                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Kopiert" : "Kopieren"}
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl bg-surface p-3"><div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Eingeladen</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{data.invitedCount}</div></div>
+              <div className="rounded-2xl bg-surface p-3"><div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Bonus gutgeschrieben</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{data.rewardedCount}</div></div>
+              <div className="rounded-2xl bg-surface p-3"><div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dein Code</div><div className="mt-1 font-mono text-lg font-black text-brand-ink">{data.code}</div></div>
+            </div>
+          </div>
+          <div className="mt-5">
+            <h3 className="font-display text-lg font-black text-brand-ink">Eingeladene Freunde</h3>
+            {data.friends.length === 0 ? (
+              <p className="mt-3 rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">Noch niemand eingeladen. Teile deinen Link!</p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {data.friends.map((friend) => (
+                  <li key={friend.refereeId} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3">
+                    <div>
+                      <div className="font-semibold text-brand-ink">{friend.name}</div>
+                      {friend.handle && <div className="text-xs text-muted-foreground">@{friend.handle}</div>}
+                    </div>
+                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${friend.rewardGranted ? "bg-gold/20 text-gold-foreground" : "bg-brand-soft text-brand"}`}>
+                      {friend.statusLabel}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function InvoicesTab() {
+  const [data, setData] = useState<MyInvoicesData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetchMyInvoices()
+      .then((result) => { if (active) setData(result); })
+      .catch((err: unknown) => { if (active) setError(err instanceof Error ? err.message : "Rechnungen konnten nicht geladen werden."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  function printHtml(html: string) {
+    const win = window.open("", "_blank", "width=860,height=920");
+    if (!win) { toast.error("Bitte erlaube Pop-ups zum Drucken."); return; }
+    win.opener = null;
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    window.setTimeout(() => win.print(), 150);
+  }
+
+  const monthLabel = (year: number, month: number) => new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("de-DE", { month: "long", year: "numeric", timeZone: "UTC" });
+
+  return (
+    <section className="mt-8">
+      <div className="mb-5">
+        <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink"><FileText className="h-5 w-5 text-brand" /> Rechnungen</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Monats-Provisionsrechnungen und Kopien deiner Kaufbelege. Alles on-the-fly, ohne gespeicherte PDF-Dateien.</p>
+      </div>
+      {error && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">{error}</p>}
+      {loading ? (
+        <div className="h-32 animate-pulse rounded-3xl bg-brand-soft/50" />
+      ) : data && (
+        <div className="space-y-6">
+          <div>
+            <h3 className="font-display text-lg font-black text-brand-ink">Monats-Provisionsrechnungen</h3>
+            {data.monthly.length === 0 ? (
+              <p className="mt-3 rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">Noch keine Provisionen abgerechnet.</p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {data.monthly.map((invoice) => (
+                  <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+                    <div>
+                      <div className="font-mono text-xs font-bold text-brand">{invoice.invoiceNumber}</div>
+                      <div className="font-semibold text-brand-ink">{monthLabel(invoice.year, invoice.month)}</div>
+                      <div className="text-xs text-muted-foreground">Provision {formatEuro(invoice.commissionCents)} · Pro-Abo {formatEuro(invoice.proSubscriptionCents)}</div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <strong className="font-display text-lg font-black text-brand-ink">{formatEuro(invoice.totalCents)}</strong>
+                      <button
+                        type="button"
+                        onClick={() => printHtml(buildMonthlyInvoiceHtml({
+                          invoiceNumber: invoice.invoiceNumber,
+                          year: invoice.year,
+                          month: invoice.month,
+                          sellerName: data.sellerName,
+                          sellerAddress: data.sellerAddress,
+                          commissionCents: invoice.commissionCents,
+                          tipFeeCents: invoice.tipFeeCents,
+                          protectionCents: 0,
+                          proSubscriptionCents: invoice.proSubscriptionCents,
+                          totalCents: invoice.totalCents,
+                          platformTaxMode: data.platformTaxMode,
+                        }))}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-4 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+                      >
+                        <Download className="h-4 w-4" /> Drucken / PDF
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <h3 className="font-display text-lg font-black text-brand-ink">Kaufbelege (Kopie für Verkäufer)</h3>
+            {data.receipts.length === 0 ? (
+              <p className="mt-3 rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">Noch keine Verkäufe.</p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {data.receipts.map((receipt) => (
+                  <li key={receipt.order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+                    <div>
+                      <div className="font-mono text-xs font-bold text-brand">{receipt.order.invoice_number ?? `Bestellung #${receipt.order.id.slice(0, 8)}`}</div>
+                      <div className="text-sm font-semibold text-brand-ink">{new Date(receipt.order.created_at).toLocaleDateString("de-DE")}</div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <strong className="font-display text-lg font-black text-brand-ink">{formatEuro(receipt.order.total_cents)}</strong>
+                      <button
+                        type="button"
+                        onClick={() => printHtml(buildReceiptHtml(receipt.order, null, {
+                          platformTaxMode: receipt.platformTaxMode,
+                          sellerName: receipt.sellerName,
+                          sellerAddress: receipt.sellerAddress,
+                          sellerIsBusiness: true,
+                        }))}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border px-4 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+                      >
+                        <Download className="h-4 w-4" /> Drucken / PDF
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

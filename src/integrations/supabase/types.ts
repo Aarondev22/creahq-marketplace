@@ -473,6 +473,9 @@ export type Database = {
           generates_license_key: boolean
           has_commercial_license: boolean
           id: string
+          external_download_url: string | null
+          external_download_provider: string | null
+          external_file_info: Json | null
           images: string[]
           kind: Database["public"]["Enums"]["listing_kind"]
           license_commercial_text: string | null
@@ -514,6 +517,9 @@ export type Database = {
           generates_license_key?: boolean
           has_commercial_license?: boolean
           id?: string
+          external_download_url?: string | null
+          external_download_provider?: string | null
+          external_file_info?: Json | null
           images?: string[]
           kind?: Database["public"]["Enums"]["listing_kind"]
           license_commercial_text?: string | null
@@ -554,6 +560,9 @@ export type Database = {
           generates_license_key?: boolean
           has_commercial_license?: boolean
           id?: string
+          external_download_url?: string | null
+          external_download_provider?: string | null
+          external_file_info?: Json | null
           images?: string[]
           kind?: Database["public"]["Enums"]["listing_kind"]
           license_commercial_text?: string | null
@@ -856,6 +865,9 @@ export type Database = {
         Row: {
           buyer_country: string | null
           buyer_id: string
+          buyer_ip: string | null
+          buyer_card_fingerprint: string | null
+          invoice_number: string | null
           created_at: string
           currency: string
           discount_cents: number
@@ -879,6 +891,9 @@ export type Database = {
         Insert: {
           buyer_country?: string | null
           buyer_id: string
+          buyer_ip?: string | null
+          buyer_card_fingerprint?: string | null
+          invoice_number?: string | null
           created_at?: string
           currency?: string
           discount_cents?: number
@@ -900,6 +915,9 @@ export type Database = {
         }
         Update: {
           buyer_id?: string
+          buyer_ip?: string | null
+          buyer_card_fingerprint?: string | null
+          invoice_number?: string | null
           created_at?: string
           currency?: string
           discount_cents?: number
@@ -940,6 +958,7 @@ export type Database = {
         Row: {
           ai_api_key: string | null
           founding_year: number | null
+          launch_notice_enabled: boolean
           hero_slides: Json
           id: number
           moderation_mode: string
@@ -951,6 +970,7 @@ export type Database = {
         Insert: {
           ai_api_key?: string | null
           founding_year?: number | null
+          launch_notice_enabled?: boolean
           hero_slides?: Json
           id?: number
           moderation_mode?: string
@@ -961,6 +981,7 @@ export type Database = {
         Update: {
           ai_api_key?: string | null
           founding_year?: number | null
+          launch_notice_enabled?: boolean
           hero_slides?: Json
           id?: number
           moderation_mode?: string
@@ -1056,6 +1077,13 @@ export type Database = {
           is_verified: boolean
           onboarding_completed: boolean
           pro_expires_at: string | null
+          referral_code: string | null
+          payout_name: string | null
+          payout_address: string | null
+          payout_iban: string | null
+          payout_stripe_account: string | null
+          payout_enabled: boolean
+          payout_activated_at: string | null
           shop_badges: NonNullable<Json>
           shop_imprint: string | null
           shop_sections: string[]
@@ -1082,6 +1110,13 @@ export type Database = {
           is_verified?: boolean
           onboarding_completed?: boolean
           pro_expires_at?: string | null
+          referral_code?: string | null
+          payout_name?: string | null
+          payout_address?: string | null
+          payout_iban?: string | null
+          payout_stripe_account?: string | null
+          payout_enabled?: boolean
+          payout_activated_at?: string | null
           shop_badges?: NonNullable<Json>
           shop_imprint?: string | null
           shop_sections?: string[]
@@ -1107,6 +1142,13 @@ export type Database = {
           is_verified?: boolean
           onboarding_completed?: boolean
           pro_expires_at?: string | null
+          referral_code?: string | null
+          payout_name?: string | null
+          payout_address?: string | null
+          payout_iban?: string | null
+          payout_stripe_account?: string | null
+          payout_enabled?: boolean
+          payout_activated_at?: string | null
           shop_badges?: NonNullable<Json>
           shop_imprint?: string | null
           shop_sections?: string[]
@@ -1454,6 +1496,115 @@ export type Database = {
         }
         Relationships: []
       }
+      referrals: {
+        Row: {
+          id: string
+          referrer_id: string
+          referee_id: string
+          code: string
+          status: string
+          qualifying_sales: number
+          pro_purchased: boolean
+          reward_granted_at: string | null
+          reward_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          referrer_id: string
+          referee_id: string
+          code: string
+          status?: string
+          qualifying_sales?: number
+          pro_purchased?: boolean
+          reward_granted_at?: string | null
+          reward_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          status?: string
+          qualifying_sales?: number
+          pro_purchased?: boolean
+          reward_granted_at?: string | null
+          reward_reason?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      founding_creators: {
+        Row: {
+          user_id: string
+          granted_at: string
+          granted_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          user_id: string
+          granted_at?: string
+          granted_by?: string | null
+        }
+        Update: {
+          granted_by?: string | null
+        }
+        Relationships: []
+      }
+      monthly_commission_invoices: {
+        Row: {
+          id: string
+          seller_id: string
+          year: number
+          month: number
+          invoice_number: string
+          commission_cents: number
+          tip_fee_cents: number
+          protection_cents: number
+          pro_subscription_cents: number
+          total_cents: number
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          seller_id: string
+          year: number
+          month: number
+          invoice_number?: string
+          commission_cents?: number
+          tip_fee_cents?: number
+          protection_cents?: number
+          pro_subscription_cents?: number
+          total_cents?: number
+          created_at?: string
+        }
+        Update: {
+          commission_cents?: number
+          tip_fee_cents?: number
+          protection_cents?: number
+          pro_subscription_cents?: number
+          total_cents?: number
+        }
+        Relationships: []
+      }
+      invoice_sequences: {
+        Row: {
+          kind: string
+          year: number
+          last_value: number
+        }
+        ComputedFields: never
+        Insert: {
+          kind: string
+          year: number
+          last_value?: number
+        }
+        Update: {
+          last_value?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1489,6 +1640,8 @@ export type Database = {
         Returns: boolean
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
+      grant_referral_bonus: { Args: { _referee: string; _reason: string }; Returns: boolean }
+      next_invoice_number: { Args: { _kind: string; _year: number }; Returns: string }
       mark_conversation_read: { Args: { p_conversation_id: string }; Returns: undefined }
       buyer_decide_dispute: { Args: { p_dispute_id: string; p_resolved: boolean }; Returns: undefined }
       delete_conversation_for_self: { Args: { p_conversation_id: string }; Returns: undefined }

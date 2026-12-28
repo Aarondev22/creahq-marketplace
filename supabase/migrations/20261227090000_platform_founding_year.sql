@@ -2,10 +2,20 @@
 ALTER TABLE public.platform_settings
   ADD COLUMN IF NOT EXISTS founding_year integer;
 
-ALTER TABLE public.platform_settings DROP CONSTRAINT IF EXISTS platform_settings_founding_year_check;
-ALTER TABLE public.platform_settings
-  ADD CONSTRAINT platform_settings_founding_year_check
-  CHECK (founding_year IS NULL OR (founding_year >= 2000 AND founding_year <= 2100));
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'public.platform_settings'::regclass
+      AND conname = 'platform_settings_founding_year_check'
+  ) THEN
+    ALTER TABLE public.platform_settings
+      ADD CONSTRAINT platform_settings_founding_year_check
+      CHECK (founding_year IS NULL OR (founding_year >= 2000 AND founding_year <= 2100));
+  END IF;
+END;
+$$;
 
 REVOKE ALL ON public.platform_settings FROM anon, authenticated;
 GRANT SELECT (id, physical_enabled, updated_at, hero_slides, moderation_mode, platform_tax_mode, founding_year)

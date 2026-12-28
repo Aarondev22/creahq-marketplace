@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/PageShell";
 import { FEES, MIN_FEE_CENTS, MIN_TIP_CENTS, PRO_MIN_FEE_CENTS, feeForSale, feeProgress, feeTiers } from "@/lib/fees";
 import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
-import { taxNotice } from "@/lib/tax-rules";
+import { PRO_MONTHLY_PRICE_LABEL, taxNotice } from "@/lib/tax-rules";
 import { Store, ArrowRight, TrendingDown, BadgePercent, ShieldCheck, Coins, Wallet, Percent } from "lucide-react";
 
 export const Route = createFileRoute("/gebuehren")({
@@ -126,7 +126,7 @@ function FeesPage() {
         />
         <TariffCard
           name="Pro"
-          price="4,99 € / Monat"
+          price={`${PRO_MONTHLY_PRICE_LABEL} / Monat`}
           accent
           rows={[
             `${FEES.proDigitalStartPct} % → ${FEES.proFloorPct} % Provision`,
@@ -161,7 +161,7 @@ function FeesPage() {
               isPro ? "bg-gold text-gold-foreground" : "border border-border bg-card text-brand-ink hover:border-brand/50"
             }`}
           >
-            Pro · 4,99 € / Monat
+            Pro · {PRO_MONTHLY_PRICE_LABEL} / Monat
           </button>
         </div>
 

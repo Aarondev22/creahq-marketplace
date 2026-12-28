@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Crown, Sparkles, Store } from "lucide-react";
 import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
-import { taxNotice } from "@/lib/tax-rules";
+import { PRO_MONTHLY_PRICE_LABEL, taxNotice } from "@/lib/tax-rules";
 
 export const Route = createFileRoute("/pro")({
   head: () => ({
@@ -28,7 +28,7 @@ const plans = [
       "15 % + 0,40 € Provision pro Verkauf",
       "Bis zu 20 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 40",
       "Bis zu 5 neue Produkte pro Kalendertag",
-      "Dateien bis 75 MB insgesamt pro Produkt (alle Dateien zusammen)",
+      "1,5 GB Speicher gesamt pro Konto (alle Produktdateien zusammen)",
       "Fünf Verkaufsstufen bis zur Mindestprovision von 10 %",
       "Bis zu 8 Produktbilder",
       "Schaufenster mit Profilbild, Banner, Bio und Produkten",
@@ -38,7 +38,7 @@ const plans = [
   },
   {
     name: "CreaHQ Pro",
-    price: "4,99 €",
+    price: PRO_MONTHLY_PRICE_LABEL,
     period: "pro Monat",
     description: "Mehr Sichtbarkeit und erweiterte Gestaltungsmöglichkeiten.",
     icon: Crown,
@@ -46,7 +46,7 @@ const plans = [
       "10 % + 0,30 € Provision pro Verkauf",
       "Bis zu 50 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 70",
       "Bis zu 10 neue Produkte pro Kalendertag",
-      "Dateien bis 1 GB insgesamt pro Produkt (alle Dateien zusammen)",
+      "20 GB Speicher gesamt pro Konto (alle Produktdateien zusammen)",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
       "Bis zu 15 Produktbilder",
       "HTML/CSS-Code-Editor und Live-Vorschau",
@@ -116,7 +116,7 @@ function ProPage() {
         })}
       </section>
 
-      <section className="mt-8 rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-amber-100/40 p-6 sm:p-8">
+      <section className="mt-8 rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <h2 className="font-display text-xl font-black text-brand-ink sm:text-2xl">Mehr Speicher oder individuelle Extras?</h2>

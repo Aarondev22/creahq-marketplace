@@ -1,5 +1,7 @@
 import { Printer, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +32,11 @@ export function OrderReceiptDialog({
   );
   const tipsTotal = order.items.reduce((sum, item) => sum + item.tip_cents, 0);
   const protection = buyerProtectionFeeCents(productsTotal);
+  const { data: platformTaxMode } = useQuery({
+    queryKey: ["platform-tax-mode"],
+    queryFn: () => fetchPlatformTaxMode(),
+    staleTime: 5 * 60 * 1000,
+  });
 
   function printReceipt() {
     const win = window.open("", "_blank", "width=860,height=920");
@@ -39,7 +46,10 @@ export function OrderReceiptDialog({
     }
     win.opener = null;
     win.document.open();
-    win.document.write(buildReceiptHtml(order, buyerEmail));
+    win.document.write(buildReceiptHtml(order, buyerEmail, {
+      invoiceNumber: order.invoice_number,
+      platformTaxMode: platformTaxMode ?? "kleinunternehmer",
+    }));
     win.document.close();
     win.focus();
     window.setTimeout(() => win.print(), 150);

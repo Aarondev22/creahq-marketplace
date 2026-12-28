@@ -10,10 +10,12 @@ import {
   getDailyListingLimit,
   getListingLimit,
   getListingLimitError,
-  getTotalFileSizeError,
+  getStorageQuotaError,
   sumFileSizes,
 } from "@/lib/listing-limits";
 import { normalizeSellerTaxStatus, type SellerTaxStatus } from "@/lib/tax-rules";
+import { detectExternalDownloadProvider, validateExternalDownloadInput } from "@/lib/external-links";
+import type { Json } from "@/integrations/supabase/types";
 
 const SELLER_TAX_STATUS_MESSAGE =
   "Bitte wähle zuerst deinen Steuerstatus (Kleinunternehmer oder gewerblicher Verkäufer), bevor du dein erstes Produkt veröffentlichst.";
@@ -108,6 +110,9 @@ export type CreateListingInput = {
   downloadFileName?: string;
   downloadFileSize?: number;
   downloadFiles?: { name: string; size: number }[];
+  externalDownloadUrl?: string;
+  externalLinkPublic?: boolean;
+  externalLink12Months?: boolean;
 };
 
 const SHOP_IMPRINT_REQUIRED_MESSAGE =
@@ -149,28 +154,59 @@ async function fetchSellerProfile(supabase: SupabaseClient<Database>, userId: st
   };
 }
 
+/** Impressum ist optional und blockiert das erste Produkt nicht mehr. */
 async function ensureShopImprint(
   supabase: SupabaseClient<Database>,
   userId: string,
   submittedImprint: string | undefined,
 ) {
-  const { profile, shopImprintColumnAvailable } = await fetchSellerProfile(supabase, userId);
-  if (!profile) throw new Error("Deine Shop-Angaben konnten nicht geprüft werden.");
-  if (profile.shop_imprint?.trim()) return;
-
   const shopImprint = String(submittedImprint ?? "").trim();
-  if (!shopImprint) throw new Error(SHOP_IMPRINT_REQUIRED_MESSAGE);
+  if (!shopImprint) return;
   if (shopImprint.length > 2000) throw new Error("Die rechtlichen Angaben dürfen höchstens 2.000 Zeichen enthalten.");
-  if (!shopImprintColumnAvailable) throw new Error(SHOP_IMPRINT_SCHEMA_MESSAGE);
-
+  const { profile, shopImprintColumnAvailable } = await fetchSellerProfile(supabase, userId);
+  if (profile?.shop_imprint?.trim()) return;
+  if (!shopImprintColumnAvailable) return;
   const { error: updateError } = await supabase
     .from("profiles")
     .update({ shop_imprint: shopImprint })
     .eq("id", userId);
-  if (updateError) {
-    if (isMissingShopImprintColumn(updateError)) throw new Error(SHOP_IMPRINT_SCHEMA_MESSAGE);
+  if (updateError && !isMissingShopImprintColumn(updateError)) {
     throw new Error("Die rechtlichen Shop-Angaben konnten nicht gespeichert werden.");
   }
+}
+
+async function fetchStorageUsedBytes(userId: string): Promise<number> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
+    .from("listing_files")
+    .select("size_bytes")
+    .eq("seller_id", userId);
+  if (error) throw new Error("Dein Speicherverbrauch konnte nicht geprüft werden.");
+  return sumFileSizes((data ?? []).map((file) => file.size_bytes));
+}
+
+function resolveExternalDownload(input: Pick<CreateListingInput, "externalDownloadUrl" | "externalLinkPublic" | "externalLink12Months">) {
+  const rawUrl = String(input.externalDownloadUrl ?? "").trim();
+  if (!rawUrl) {
+    return { external_download_url: null, external_download_provider: null, external_file_info: null };
+  }
+  const error = validateExternalDownloadInput({
+    url: rawUrl,
+    confirmedPublic: input.externalLinkPublic === true,
+    confirmedAvailable12Months: input.externalLink12Months === true,
+  });
+  if (error) throw new Error(error);
+  const provider = detectExternalDownloadProvider(rawUrl);
+  return {
+    external_download_url: rawUrl,
+    external_download_provider: provider,
+    external_file_info: {
+      provider,
+      confirmedPublic: true,
+      confirmedAvailable12Months: true,
+      checkedAt: new Date().toISOString(),
+    } as Json,
+  };
 }
 
 const ALLOWED = new Set(["zip","rar","7z","stl","obj","blend","pdf","png","jpg","jpeg","svg","mp3","wav","midi","epub"]);
@@ -236,7 +272,7 @@ function validateFixedPriceModel(priceModel: unknown) {
   }
 }
 
-function validateDigitalFile(input: CreateListingInput, isPro: boolean) {
+function validateDigitalFile(input: CreateListingInput, isPro: boolean, usedBytes = 0) {
   if (input.kind !== "digital") return;
   const files = input.downloadFiles ?? (input.downloadFileName ? [{ name: input.downloadFileName, size: input.downloadFileSize ?? 0 }] : []);
   for (const file of files) {
@@ -245,7 +281,7 @@ function validateDigitalFile(input: CreateListingInput, isPro: boolean) {
     if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
   }
   const totalSize = sumFileSizes(files.map((file) => file.size));
-  const totalError = getTotalFileSizeError(totalSize, isPro);
+  const totalError = getStorageQuotaError(usedBytes, totalSize, isPro);
   if (totalError) throw new Error(totalError);
 }
 
@@ -281,18 +317,30 @@ export type EditableListing = {
   processing_time: string | null;
   has_download: boolean;
   files: { id: string; file_name: string; size_bytes: number | null }[];
+  external_download_url: string | null;
+  external_download_provider: string | null;
 };
 
 export const fetchListingForEdit = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data, context }): Promise<EditableListing | null> => {
-    const { data: listing, error } = await context.supabase
+    const baseCols = "id,title,description,category,kind,price_cents,price_model,billing_interval,has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time";
+    let listingResult = await context.supabase
       .from("listings")
-      .select("id,title,description,category,kind,price_cents,price_model,billing_interval,has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time")
+      .select(`${baseCols},external_download_url,external_download_provider`)
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
+    if (listingResult.error && /external_download/.test(listingResult.error.message ?? "")) {
+      listingResult = await context.supabase
+        .from("listings")
+        .select(baseCols)
+        .eq("id", data.id)
+        .eq("seller_id", context.userId)
+        .maybeSingle();
+    }
+    const { data: listing, error } = listingResult;
     if (error) throw new Error(error.message);
     if (!listing) return null;
     const { data: files, error: fileError } = await context.supabase
@@ -301,7 +349,14 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
       .eq("listing_id", data.id)
       .eq("seller_id", context.userId);
     if (fileError) throw new Error(fileError.message);
-    return { ...listing, files: files ?? [], has_download: (files?.length ?? 0) > 0 } as EditableListing;
+    const row = listing as unknown as Record<string, unknown>;
+    return {
+      ...listing,
+      files: files ?? [],
+      has_download: (files?.length ?? 0) > 0 || Boolean(row.external_download_url),
+      external_download_url: typeof row.external_download_url === "string" ? row.external_download_url : null,
+      external_download_provider: typeof row.external_download_provider === "string" ? row.external_download_provider : null,
+    } as EditableListing;
   });
 
 export const updateListing = createServerFn({ method: "POST" })
@@ -333,7 +388,10 @@ export const updateListing = createServerFn({ method: "POST" })
     if (!userRes.user?.email_confirmed_at) throw new Error("Bitte bestätige zuerst deine E-Mail-Adresse.");
     const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
     if (!plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
-    validateDigitalFile(data, isProActive(!!plan?.is_pro, plan?.pro_expires_at));
+    const activePro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
+    const usedStorageBytes = await fetchStorageUsedBytes(context.userId);
+    validateDigitalFile(data, activePro, usedStorageBytes);
+    const externalDownload = resolveExternalDownload(data);
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
       .select("status,kind,order_bump_listing_id")
@@ -353,10 +411,7 @@ export const updateListing = createServerFn({ method: "POST" })
       existingListing.order_bump_listing_id,
     );
     if (existingListing.status !== "published") {
-      if (!plan.shop_imprint?.trim()) {
-        await ensureShopImprint(context.supabase, context.userId, data.shopImprint);
-      }
-      const activePro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
+      await ensureShopImprint(context.supabase, context.userId, data.shopImprint);
       const quota = await fetchListingQuota(context.userId, activePro);
       const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
       if (quotaError) throw new Error(quotaError);
@@ -376,6 +431,7 @@ export const updateListing = createServerFn({ method: "POST" })
         price_model: "fixed",
         billing_interval: data.billingInterval,
         ...extras,
+        ...externalDownload,
         order_bump_listing_id: orderBumpListingId,
         shipping_mode: "digital",
         shipping_price_cents: 0,
@@ -423,6 +479,7 @@ export const createListing = createServerFn({ method: "POST" })
       if (monthlyPriceError) throw new Error(monthlyPriceError);
     }
     const extras = listingExtras(data);
+    const externalDownload = resolveExternalDownload(data);
     const orderBumpListingId = await resolveOrderBumpListing(supabase, userId, data.orderBumpListingId);
 
     const { data: userRes } = await supabase.auth.getUser();
@@ -432,12 +489,9 @@ export const createListing = createServerFn({ method: "POST" })
     const { profile: plan } = await fetchSellerProfile(supabase, userId);
     if (!plan) throw new Error("Dein Tarif und deine Shop-Angaben konnten nicht geprüft werden.");
     await ensureShopImprint(supabase, userId, data.shopImprint);
-    const taxStatus = await fetchSellerTaxStatus(supabase, userId);
-    if (taxStatus.columnAvailable && taxStatus.status === null) {
-      throw new Error(SELLER_TAX_STATUS_MESSAGE);
-    }
     const isPro = isProActive(!!plan?.is_pro, plan?.pro_expires_at);
-    validateDigitalFile(data, isPro);
+    const usedStorageBytes = await fetchStorageUsedBytes(userId);
+    validateDigitalFile(data, isPro, usedStorageBytes);
 
     const quota = await fetchListingQuota(userId, isPro);
     const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
@@ -470,6 +524,7 @@ export const createListing = createServerFn({ method: "POST" })
         price_model: "fixed",
         billing_interval: data.billingInterval,
         ...extras,
+        ...externalDownload,
         order_bump_listing_id: orderBumpListingId,
         shipping_mode: "digital",
         shipping_price_cents: 0,
@@ -548,12 +603,8 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
       if (listing.moderation_status !== "approved") {
         throw new Error("Dieses Produkt kann erst nach der Moderationsfreigabe veröffentlicht werden.");
       }
-      const { profile: plan, shopImprintColumnAvailable } = await fetchSellerProfile(context.supabase, context.userId);
+      const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
       if (!plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
-      if (!shopImprintColumnAvailable) throw new Error(SHOP_IMPRINT_SCHEMA_MESSAGE);
-      if (!plan.shop_imprint?.trim()) {
-        throw new Error(`${SHOP_IMPRINT_REQUIRED_MESSAGE} Ergänze sie in den Einstellungen oder beim Anlegen eines Listings.`);
-      }
       const quota = await fetchListingQuota(context.userId, isProActive(!!plan.is_pro, plan.pro_expires_at));
       const quotaError = getListingLimitError(quota.activeListings, quota.listingLimit);
       if (quotaError) throw new Error(quotaError);
@@ -625,6 +676,8 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
     }
     const isPro = isProActive(!!profile?.is_pro, profile?.pro_expires_at);
     const quota = await fetchListingQuota(context.userId, isPro);
+    const payout = await fetchSellerPayout(context.supabase, context.userId);
+    const storageUsedBytes = await fetchStorageUsedBytes(context.userId).catch(() => 0);
     return {
       email: userRes.user?.email ?? null,
       emailConfirmed: Boolean(userRes.user?.email_confirmed_at),
@@ -638,6 +691,8 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
       listingLimit: quota.listingLimit,
       taxStatus: taxStatus.status,
       taxStatusColumnAvailable: taxStatus.columnAvailable,
+      storageUsedBytes,
+      ...payout,
     };
   });
 
@@ -683,19 +738,20 @@ export const registerListingFile = createServerFn({ method: "POST" })
     const { data: existingFiles, error: existingFilesError } = await supabaseAdmin
       .from("listing_files")
       .select("size_bytes")
-      .eq("listing_id", data.listingId);
+      .eq("seller_id", context.userId);
     if (existingFilesError) {
       await supabaseAdmin.storage.from("listing-files").remove([data.path]);
-      throw new Error("Die bestehenden Produktdateien konnten nicht geprüft werden.");
+      throw new Error("Dein Speicherverbrauch konnte nicht geprüft werden.");
     }
 
     try {
       validateDigitalFile(
         { kind: "digital", downloadFileName: data.fileName, downloadFileSize: sizeBytes } as CreateListingInput,
         isPro,
+        0,
       );
-      const totalSize = sumFileSizes([...(existingFiles ?? []).map((file) => file.size_bytes), sizeBytes]);
-      const totalError = getTotalFileSizeError(totalSize, isPro);
+      const usedBytes = sumFileSizes((existingFiles ?? []).map((file) => file.size_bytes));
+      const totalError = getStorageQuotaError(usedBytes, sizeBytes, isPro);
       if (totalError) throw new Error(totalError);
     } catch (error) {
       await supabaseAdmin.storage.from("listing-files").remove([data.path]);
@@ -711,4 +767,152 @@ export const registerListingFile = createServerFn({ method: "POST" })
     });
     if (error) throw new Error("Datei konnte nicht gespeichert werden.");
     return { sizeBytes };
+  });
+
+export type SellerPayoutStatus = {
+  payoutEnabled: boolean;
+  payoutName: string;
+  payoutAddress: string;
+  payoutIban: string;
+  payoutStripeAccount: string;
+};
+
+async function fetchSellerPayout(supabase: SupabaseClient<Database>, userId: string): Promise<SellerPayoutStatus> {
+  const empty: SellerPayoutStatus = {
+    payoutEnabled: false,
+    payoutName: "",
+    payoutAddress: "",
+    payoutIban: "",
+    payoutStripeAccount: "",
+  };
+  const result = await supabase
+    .from("profiles")
+    .select("payout_enabled,payout_name,payout_address,payout_iban,payout_stripe_account")
+    .eq("id", userId)
+    .maybeSingle();
+  if (result.error) return empty;
+  const row = (result.data ?? {}) as unknown as Record<string, unknown>;
+  return {
+    payoutEnabled: row.payout_enabled === true,
+    payoutName: typeof row.payout_name === "string" ? row.payout_name : "",
+    payoutAddress: typeof row.payout_address === "string" ? row.payout_address : "",
+    payoutIban: typeof row.payout_iban === "string" ? row.payout_iban : "",
+    payoutStripeAccount: typeof row.payout_stripe_account === "string" ? row.payout_stripe_account : "",
+  };
+}
+
+export const fetchSellerPayoutStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<SellerPayoutStatus> => {
+    return fetchSellerPayout(context.supabase, context.userId);
+  });
+
+/** Auszahlung aktivieren: erst hier werden Name, Anschrift und IBAN/Stripe Connect abgefragt. */
+export const saveSellerPayoutDetails = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    name?: unknown;
+    address?: unknown;
+    iban?: unknown;
+    stripeAccount?: unknown;
+  }) => ({
+    name: String(d?.name ?? "").trim().slice(0, 200),
+    address: String(d?.address ?? "").trim().slice(0, 500),
+    iban: String(d?.iban ?? "").trim().replace(/\s+/g, "").toUpperCase().slice(0, 40),
+    stripeAccount: String(d?.stripeAccount ?? "").trim().slice(0, 120),
+  }))
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    if (data.name.length < 2) throw new Error("Bitte gib deinen Namen für die Auszahlung an.");
+    if (data.address.length < 5) throw new Error("Bitte gib deine Anschrift für die Auszahlung an.");
+    const ibanValid = /^[A-Z]{2}[0-9A-Z]{13,32}$/.test(data.iban);
+    const stripeValid = /^acct_[A-Za-z0-9]{6,}$/.test(data.stripeAccount);
+    if (!ibanValid && !stripeValid) {
+      throw new Error("Bitte gib eine gültige IBAN oder eine Stripe-Connect-Konto-ID (acct_…) an.");
+    }
+    const { error } = await context.supabase
+      .from("profiles")
+      .update({
+        payout_name: data.name,
+        payout_address: data.address,
+        payout_iban: ibanValid ? data.iban : null,
+        payout_stripe_account: stripeValid ? data.stripeAccount : null,
+        payout_enabled: true,
+        payout_activated_at: new Date().toISOString(),
+      } as never)
+      .eq("id", context.userId);
+    if (error) {
+      if (error.code === "42703" || error.code === "PGRST204") {
+        throw new Error("Die Datenbankmigration für Auszahlungsdaten fehlt noch. Bitte führe die neueste Migration aus.");
+      }
+      throw new Error("Deine Auszahlungsdaten konnten nicht gespeichert werden.");
+    }
+    return { ok: true };
+  });
+
+/** Eigenes Produkt löschen und verwaiste Storage-Dateien sofort entfernen. */
+export const deleteListingOwn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => ({ id: String(d?.id ?? "") }))
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    const { data: listing, error: listingError } = await context.supabase
+      .from("listings")
+      .select("id,seller_id")
+      .eq("id", data.id)
+      .eq("seller_id", context.userId)
+      .maybeSingle();
+    if (listingError) throw new Error("Produkt konnte nicht geprüft werden.");
+    if (!listing) throw new Error("Produkt nicht gefunden.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: files } = await supabaseAdmin
+      .from("listing_files")
+      .select("file_path")
+      .eq("listing_id", data.id)
+      .eq("seller_id", context.userId);
+    const paths = (files ?? []).map((file) => file.file_path).filter(Boolean);
+    if (paths.length) {
+      const { error: removeError } = await supabaseAdmin.storage.from("listing-files").remove(paths);
+      if (removeError) console.warn("Listing storage cleanup failed.", removeError);
+    }
+    const { error } = await supabaseAdmin
+      .from("listings")
+      .delete()
+      .eq("id", data.id)
+      .eq("seller_id", context.userId);
+    if (error) throw new Error("Produkt konnte nicht gelöscht werden.");
+    return { ok: true };
+  });
+
+/** Einzelne Produktdatei entfernen (z. B. beim Ersetzen) und Storage sofort bereinigen. */
+export const removeListingFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { fileId: string }) => ({ fileId: String(d?.fileId ?? "") }))
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    const { data: file, error: fileError } = await context.supabase
+      .from("listing_files")
+      .select("id,listing_id,seller_id,file_path")
+      .eq("id", data.fileId)
+      .eq("seller_id", context.userId)
+      .maybeSingle();
+    if (fileError) throw new Error("Datei konnte nicht geprüft werden.");
+    if (!file) throw new Error("Datei nicht gefunden.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: sold } = await supabaseAdmin
+      .from("order_items")
+      .select("id")
+      .eq("listing_id", file.listing_id)
+      .limit(1);
+    if (sold && sold.length > 0) {
+      throw new Error("Bereits verkaufte Dateien bleiben zum Käuferschutz erhalten.");
+    }
+    const { error: removeError } = await supabaseAdmin.storage
+      .from("listing-files")
+      .remove([file.file_path]);
+    if (removeError) throw new Error("Die Datei im Speicher konnte nicht entfernt werden.");
+    const { error: deleteError } = await supabaseAdmin
+      .from("listing_files")
+      .delete()
+      .eq("id", file.id)
+      .eq("seller_id", context.userId);
+    if (deleteError) throw new Error("Der Dateieintrag konnte nicht entfernt werden.");
+    return { ok: true };
   });

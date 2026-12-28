@@ -37,7 +37,7 @@ async function fetchPublicShopImprint(supa: ReturnType<typeof serverPublic>, pro
   return data?.shop_imprint ?? null;
 }
 
-const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility/;
+const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility|external_download/;
 
 function isMissingListingDetailColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
@@ -705,6 +705,8 @@ export type ListingDetail = ListingCard & {
   order_bump_listing_id: string | null;
   generates_license_key: boolean;
   compatibility: string | null;
+  external_download_url: string | null;
+  external_download_provider: string | null;
   is_public: boolean;
   preview_state: ListingPreviewState | null;
   status: string;
@@ -722,10 +724,14 @@ export type ListingDetail = ListingCard & {
     shop_badges: Json;
     shop_imprint: string | null;
     shop_theme: Json;
+    is_founding_creator?: boolean;
+    tax_status?: string | null;
+    business_name?: string | null;
+    business_address?: string | null;
   } | null;
 };
 
-const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility";
+const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,external_download_url,external_download_provider,external_file_info";
 const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note,${DETAIL_EXTRA_COLS}`;
 const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note`;
 
@@ -752,6 +758,8 @@ function normalizeDetailRow(raw: unknown): DetailRow {
     order_bump_listing_id: typeof row.order_bump_listing_id === "string" && row.order_bump_listing_id ? row.order_bump_listing_id : null,
     generates_license_key: row.generates_license_key === true,
     compatibility: typeof row.compatibility === "string" && row.compatibility.trim() ? row.compatibility.trim() : null,
+    external_download_url: typeof row.external_download_url === "string" && row.external_download_url.trim() ? row.external_download_url.trim() : null,
+    external_download_provider: typeof row.external_download_provider === "string" && row.external_download_provider.trim() ? row.external_download_provider.trim() : null,
   };
 }
 
@@ -849,17 +857,54 @@ export const fetchListingById = createServerFn({ method: "GET" })
     }
     if (!row) return null;
 
-    const { data: seller, error: sellerError } = await supa
+    type SellerProfile = {
+      id: string;
+      handle: string | null;
+      display_name: string | null;
+      avatar_url: string | null;
+      is_pro: boolean;
+      pro_expires_at: string | null;
+      is_verified: boolean;
+      shop_badges: Json;
+      shop_theme: Json;
+      tax_status?: string | null;
+      payout_name?: string | null;
+      payout_address?: string | null;
+    };
+    let seller: SellerProfile | null = null;
+    const sellerResult = await supa
       .from("profiles")
-      .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme")
+      .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,tax_status,payout_name,payout_address")
       .eq("id", row.seller_id)
       .maybeSingle();
-    if (sellerError) console.warn("Listing seller profile is unavailable.", sellerError);
+    if (!sellerResult.error) {
+      seller = (sellerResult.data ?? null) as SellerProfile | null;
+    } else {
+      const fallbackSeller = await supa
+        .from("profiles")
+        .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme")
+        .eq("id", row.seller_id)
+        .maybeSingle();
+      if (!fallbackSeller.error) seller = (fallbackSeller.data ?? null) as SellerProfile | null;
+      else console.warn("Listing seller profile is unavailable.", fallbackSeller.error);
+    }
+    let isFoundingCreator = false;
+    try {
+      const founding = await supa.from("founding_creators").select("user_id").eq("user_id", row.seller_id).maybeSingle();
+      isFoundingCreator = !founding.error && Boolean(founding.data);
+    } catch {
+      isFoundingCreator = false;
+    }
     const activeSeller = seller
       ? {
           ...seller,
           is_pro: isProActive(seller.is_pro, seller.pro_expires_at),
           shop_imprint: await fetchPublicShopImprint(supa, seller.id),
+          is_founding_creator: isFoundingCreator,
+          tax_status: seller.tax_status ?? null,
+          // Privat/Hobby: Wohnadresse bleibt intern. Nur gewerbliche Verkäufer zeigen Anbieter-Infos.
+          business_name: seller.tax_status === "business" ? seller.payout_name ?? null : null,
+          business_address: seller.tax_status === "business" ? seller.payout_address ?? null : null,
         }
       : null;
     const downloadCount = await fetchListingDownloadCount(row.id);

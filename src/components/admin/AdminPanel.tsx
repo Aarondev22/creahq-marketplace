@@ -25,6 +25,8 @@ import {
   ChevronRight,
   Landmark,
   Percent,
+  Rocket,
+  Crown,
 } from "lucide-react";
 import {
   listReports,
@@ -36,6 +38,7 @@ import {
   banUser,
   toggleUserRole,
   setUserPro,
+  setFoundingCreator,
   setUserVerified,
   pauseUser,
   clearUserPause,
@@ -69,9 +72,10 @@ import { BroadcastTab } from "@/components/admin/BroadcastTab";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TaxSettingsTab } from "@/components/admin/TaxSettingsTab";
 import { Dac7Tab } from "@/components/admin/Dac7Tab";
+import { PlatformLaunchSettings } from "@/components/admin/PlatformLaunchSettings";
 import { fetchDac7Report, type Dac7SellerRow } from "@/lib/admin-dashboard.functions";
 
-type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post" | "tax" | "dac7";
+type Tab = "reports" | "queue" | "products" | "users" | "contact" | "disputes" | "codes" | "ai" | "news" | "post" | "tax" | "launch" | "dac7";
 const POS_KEY = "creahq.adminPanel.pos";
 const SIZE_KEY = "creahq.adminPanel.size";
 const PRODUCT_PAGE_SIZE = 25;
@@ -176,6 +180,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
   const doBan = useServerFn(banUser);
   const doRole = useServerFn(toggleUserRole);
   const doPro = useServerFn(setUserPro);
+  const doFounding = useServerFn(setFoundingCreator);
   const doSetVerified = useServerFn(setUserVerified);
   const doPause = useServerFn(pauseUser);
   const doClearPause = useServerFn(clearUserPause);
@@ -466,6 +471,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
           ["post", "Post", <Mail key="p" className="h-4 w-4" />],
           ["disputes", "Bestellfälle", <ShoppingBag key="o" className="h-4 w-4" />],
           ["tax", "Steuern", <Percent key="s" className="h-4 w-4" />],
+          ["launch", "Launch-Hinweis", <Rocket key="l" className="h-4 w-4" />],
           ["dac7", `Finanzamt (DAC7) (${dac7Rows.length})`, <Landmark key="f" className="h-4 w-4" />],
         ] as [Tab, string, React.ReactNode][])
           .filter(([key]) => key !== "dac7" || dac7Rows.length > 0)
@@ -506,6 +512,8 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
           <Dac7Tab rows={dac7Rows} />
         ) : tab === "tax" ? (
           <TaxSettingsTab />
+        ) : tab === "launch" ? (
+          <PlatformLaunchSettings />
         ) : tab === "contact" ? (
           <>
             <div className="mb-3 flex flex-wrap gap-2">
@@ -1212,6 +1220,15 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         onClick={async () => {
                           await doPro({ data: { userId: u.id, pro: !u.is_pro } });
                           toast.success(u.is_pro ? "Jetzt Standard" : "Jetzt Pro");
+                          void load();
+                        }}
+                      />
+                      <Action
+                        label={<><Crown className="h-3.5 w-3.5" /> {u.is_founding_creator ? "Founding Creator entziehen" : "Founding Creator"}</>}
+                        variant={u.is_founding_creator ? "gold" : "ghost"}
+                        onClick={async () => {
+                          await doFounding({ data: { userId: u.id, founding: !u.is_founding_creator } });
+                          toast.success(u.is_founding_creator ? "Founding-Creator-Status entzogen" : "Als Founding Creator markiert");
                           void load();
                         }}
                       />

@@ -12,6 +12,7 @@ import {
   PLATFORM_TAX_MODE_LABEL,
   STRIPE_WORST_CASE_FIXED_CENTS,
   STRIPE_WORST_CASE_PERCENT,
+  PRO_MONTHLY_PRICE_LABEL,
   buildCsv,
   estimateTaxCents,
   splitGrossForTax,
@@ -71,6 +72,23 @@ export function OperatorDashboard() {
     } finally {
       setSavingYear(false);
     }
+  }
+
+  function exportElsterCsv() {
+    if (!data) return;
+    const rows = [
+      ["1. Einnahmen (Schutzgebühren + Provisionen + Pro-Abos)", euroDecimal(data.yearIncomeCents)],
+      ["2. Ausgaben (Stripe-Gebühren-Schätzung)", euroDecimal(data.yearStripeEstimateCents)],
+      ["3. Gewinn", euroDecimal(data.yearProfitCents)],
+    ];
+    const csv = buildCsv(["ELSTER-EÜR", `Wert ${year} in EUR`], rows);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `creahq-elster-euer-${year}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   function exportCsv() {
@@ -152,7 +170,7 @@ export function OperatorDashboard() {
       <section aria-label="Betreiber-Kennzahlen" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Metric icon={<Wallet className="h-5 w-5" />} label="Provisionen" value={euro(data.commissionCents)} hint={`davon ${euro(data.tipFeeCents)} Trinkgeld-Gebühren`} />
         <Metric icon={<ShieldCheck className="h-5 w-5" />} label="Käuferschutzgebühren gesamt" value={euro(data.protectionCents)} />
-        <Metric icon={<Receipt className="h-5 w-5" />} label="Pro-Abo-Umsätze" value={euro(data.proSubscriptionCents)} hint={`${data.activeProCount} aktive Abos × 4,99 €`} />
+        <Metric icon={<Receipt className="h-5 w-5" />} label="Pro-Abo-Umsätze" value={euro(data.proSubscriptionCents)} hint={`${data.activeProCount} bezahlte Abos × ${PRO_MONTHLY_PRICE_LABEL} (kein Pro-Checkout; Geschenk-/Code-Pro zählt nicht)`} />
         <Metric icon={<TrendingUp className="h-5 w-5" />} label="Brutto-Gesamtvolumen (GMV)" value={euro(data.gmvCents)} hint="Produkte, Versand und Trinkgeld" />
         <Metric icon={<Landmark className="h-5 w-5" />} label="Offene Treuhand" value={euro(data.openEscrowCents)} hint="noch nicht freigegebene Bestellungen" />
         <Metric icon={<Wallet className="h-5 w-5" />} label={`Umsatz ${year}`} value={euro(data.yearRevenueCents)} hint="Provisionen, Käuferschutz und Pro-Abos" />
@@ -276,10 +294,31 @@ export function OperatorDashboard() {
           </table>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          Stripe-Gebühren als Puffer mit {String(STRIPE_WORST_CASE_PERCENT).replace(".", ",")} % + {euroDecimal(STRIPE_WORST_CASE_FIXED_CENTS)} € je Zahlung auf den vollen Zahlbetrag inklusive Verkäuferanteil. Pro-Abos zählen als eigene Zahlung.
+          Stripe-Gebühren als Puffer mit {String(STRIPE_WORST_CASE_PERCENT).replace(".", ",")} % + {euroDecimal(STRIPE_WORST_CASE_FIXED_CENTS)} € je Zahlung auf den vollen Zahlbetrag inklusive Verkäuferanteil. Bezahlte Pro-Abos würden als eigene Zahlung zählen; Geschenk- und Code-Pro sind ausgenommen. Der direkte Pro-Abschluss ist derzeit nicht verfügbar, daher fallen derzeit keine Pro-Umsätze an.
           {data.platformTaxMode === "kleinunternehmer" ? " Aktuell Kleinunternehmer: keine MwSt. ausgewiesen." : " Aktuell regelbesteuert: MwSt. ist im Umsatz enthalten und herausgerechnet."}
           {" "}Keine Steuerberatung.
         </p>
+      </section>
+
+      <section className="rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="ELSTER-EÜR-Übersicht">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-xl font-black text-brand-ink">Jahresübersicht für ELSTER (EÜR) {year}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Drei Gesamtsummen für die Einnahmen-Überschuss-Rechnung. Keine Steuerberatung.</p>
+          </div>
+          <button
+            type="button"
+            onClick={exportElsterCsv}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-bold text-brand-ink hover:border-brand hover:text-brand"
+          >
+            <Download className="h-4 w-4" /> EÜR als CSV exportieren
+          </button>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <Metric icon={<Wallet className="h-5 w-5" />} label="1. Einnahmen" value={euro(data.yearIncomeCents)} hint="Schutzgebühren + Provisionen + Pro-Abos" />
+          <Metric icon={<Receipt className="h-5 w-5" />} label="2. Ausgaben" value={euro(data.yearStripeEstimateCents)} hint="Stripe-Gebühren-Schätzung (Worst Case)" />
+          <Metric icon={<TrendingUp className="h-5 w-5" />} label="3. Gewinn" value={euro(data.yearProfitCents)} hint="Einnahmen minus Ausgaben" />
+        </div>
       </section>
     </div>
   );

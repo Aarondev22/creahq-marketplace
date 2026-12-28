@@ -150,6 +150,18 @@ function RootComponent() {
   const isShopStudio = location.pathname === "/einstellungen" && location.searchStr.includes("section=studio");
 
   useEffect(() => {
+    try {
+      const ref = new URL(window.location.href).searchParams.get("ref");
+      if (ref) {
+        const clean = ref.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
+        if (clean.length >= 4) window.localStorage.setItem("creahq_ref", clean);
+      }
+    } catch {
+      // Referral-Parameter ist optional.
+    }
+  }, [location.searchStr]);
+
+  useEffect(() => {
     document.documentElement.lang = getInitialLanguage();
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;

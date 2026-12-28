@@ -1,27 +1,40 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatStorageUsage,
   getDailyListingLimit,
-  getFileSizeLimitBytes,
   getListingLimit,
   getListingLimitError,
+  getRemainingStorageBytes,
+  getStorageQuotaBytes,
+  getStorageQuotaError,
   getTotalFileSizeError,
   sumFileSizes,
 } from "./listing-limits";
 
-describe("Upload-Limits (gesamt pro Produkt)", () => {
-  it("erlaubt Free-Accounts maximal 75 MB insgesamt", () => {
-    expect(getFileSizeLimitBytes(false)).toBe(75 * 1024 * 1024);
+describe("Speicher-Gesamtkontingent pro Konto", () => {
+  it("erlaubt Free-Accounts 1,5 GB gesamt", () => {
+    expect(getStorageQuotaBytes(false)).toBe(Math.round(1.5 * 1024 * 1024 * 1024));
   });
-  it("erlaubt Pro-Accounts maximal 1 GB insgesamt", () => {
-    expect(getFileSizeLimitBytes(true)).toBe(1024 * 1024 * 1024);
+  it("erlaubt Pro-Accounts 20 GB gesamt", () => {
+    expect(getStorageQuotaBytes(true)).toBe(20 * 1024 * 1024 * 1024);
   });
-  it("summiert Dateigrößen und meldet Überschreitungen", () => {
+  it("summiert Dateigrößen und meldet Überschreitungen des Kontos", () => {
     const total = sumFileSizes([100 * 1024 * 1024, 50 * 1024 * 1024, null]);
     expect(total).toBe(150 * 1024 * 1024);
-    expect(getTotalFileSizeError(75 * 1024 * 1024, false)).toBeNull();
-    expect(getTotalFileSizeError(75 * 1024 * 1024 + 1, false)).toContain("75 MB");
-    expect(getTotalFileSizeError(1024 * 1024 * 1024, true)).toBeNull();
-    expect(getTotalFileSizeError(1024 * 1024 * 1024 + 1, true)).toContain("1 GB");
+    const quota = Math.round(1.5 * 1024 * 1024 * 1024);
+    expect(getStorageQuotaError(0, quota, false)).toBeNull();
+    expect(getStorageQuotaError(0, quota + 1, false)).toContain("1,5 GB");
+    expect(getTotalFileSizeError(20 * 1024 * 1024 * 1024, true)).toBeNull();
+    expect(getTotalFileSizeError(20 * 1024 * 1024 * 1024 + 1, true)).toContain("20 GB");
+  });
+  it("zieht den bereits genutzten Speicher ab", () => {
+    const used = 1024 * 1024 * 1024;
+    expect(getRemainingStorageBytes(used, false)).toBe(Math.round(0.5 * 1024 * 1024 * 1024));
+    expect(getStorageQuotaError(used, 300 * 1024 * 1024, false)).toBeNull();
+    expect(getStorageQuotaError(used, 600 * 1024 * 1024, false)).not.toBeNull();
+  });
+  it("formatiert den Verbrauch verständlich", () => {
+    expect(formatStorageUsage(142 * 1024 * 1024, false)).toBe("142 MB von 1,5 GB genutzt");
   });
 });
 

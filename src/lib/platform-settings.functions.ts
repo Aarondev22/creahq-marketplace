@@ -84,6 +84,7 @@ export type AdminPlatformSettings = {
   apiKeyMasked: string | null;
   migrationMissing: boolean;
   platformTaxMode: PlatformTaxMode;
+  launchNoticeEnabled: boolean;
 };
 
 export const fetchAdminPlatformSettings = createServerFn({ method: "GET" })
@@ -97,10 +98,15 @@ export const fetchAdminPlatformSettings = createServerFn({ method: "GET" })
       .eq("id", SETTINGS_ID)
       .maybeSingle();
     if (error) {
-      return { heroSlides: [], moderationMode: "manual", storedModerationMode: "manual", apiKeyMasked: null, migrationMissing: true, platformTaxMode: "kleinunternehmer" };
+      return { heroSlides: [], moderationMode: "manual", storedModerationMode: "manual", apiKeyMasked: null, migrationMissing: true, platformTaxMode: "kleinunternehmer", launchNoticeEnabled: false };
     }
     const row = (data ?? {}) as { hero_slides?: unknown; moderation_mode?: string | null; ai_api_key?: string | null; platform_tax_mode?: string | null };
     const hasKey = !!row.ai_api_key;
+    const launchResult = await db
+      .from("platform_settings")
+      .select("launch_notice_enabled")
+      .eq("id", SETTINGS_ID)
+      .maybeSingle();
     return {
       heroSlides: await resolveProductSlideImages(sanitizeHeroSlides(row.hero_slides)),
       moderationMode: effectiveModerationMode(row.moderation_mode, hasKey),
@@ -108,10 +114,41 @@ export const fetchAdminPlatformSettings = createServerFn({ method: "GET" })
       apiKeyMasked: maskApiKey(row.ai_api_key),
       migrationMissing: false,
       platformTaxMode: normalizePlatformTaxMode(row.platform_tax_mode),
+      launchNoticeEnabled: Boolean((launchResult.data as { launch_notice_enabled?: unknown } | null)?.launch_notice_enabled),
     };
   });
 
 export const PLATFORM_TAX_CONFIRM_PHRASE = "UMSTELLEN";
+
+/** Öffentlich: Vorab-Launch-Hinweis (ersetzt ggf. den Kaufen-Button). */
+export const fetchPublicLaunchSettings = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{ launchNoticeEnabled: boolean }> => {
+    try {
+      const db = await admin();
+      const { data, error } = await db
+        .from("platform_settings")
+        .select("launch_notice_enabled")
+        .eq("id", SETTINGS_ID)
+        .maybeSingle();
+      if (error) return { launchNoticeEnabled: false };
+      return {
+        launchNoticeEnabled: Boolean((data as { launch_notice_enabled?: unknown } | null)?.launch_notice_enabled),
+      };
+    } catch {
+      return { launchNoticeEnabled: false };
+    }
+  },
+);
+
+/** Admin: Verkaufsstart-Hinweis an-/ausschalten (Standard: aus). */
+export const saveLaunchNoticeEnabled = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { enabled: unknown }) => ({ enabled: Boolean(d?.enabled) }))
+  .handler(async ({ data, context }): Promise<{ enabled: boolean }> => {
+    await assertAdmin(context as AdminCtx);
+    await upsertSettings({ launch_notice_enabled: data.enabled });
+    return { enabled: data.enabled };
+  });
 
 /** Öffentlich: aktueller Steuerstatus der Plattform (für Preis- und Checkout-Hinweise). */
 export const fetchPlatformTaxMode = createServerFn({ method: "GET" }).handler(

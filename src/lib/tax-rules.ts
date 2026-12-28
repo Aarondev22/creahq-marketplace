@@ -7,7 +7,8 @@ export type PlatformTaxMode = "kleinunternehmer" | "regular";
 export type SellerTaxStatus = "kleinunternehmer" | "business";
 
 export const DEFAULT_PLATFORM_TAX_MODE: PlatformTaxMode = "kleinunternehmer";
-export const PRO_MONTHLY_PRICE_CENTS = 499;
+export const PRO_MONTHLY_PRICE_CENTS = 549;
+export const PRO_MONTHLY_PRICE_LABEL = "5,49 €";
 export const VAT_RATE_PERCENT = 19;
 
 /** § 19 UStG: Vorjahresumsatz- und laufende Jahresgrenze in Brutto-Cent. */
@@ -128,6 +129,36 @@ export function vatLimitProgress(
     exceedsCurrentYearLimit: annual > activeLimitCents,
     status,
   };
+}
+
+/** Fortlaufende Beleg-/Rechnungsnummer: INV-YYYY-NNNN bzw. MP-YYYY-NNNN. */
+export function formatInvoiceNumber(prefix: "INV" | "MP", year: number, sequence: number): string {
+  const safeYear = Math.max(2000, Math.floor(Number(year) || 0));
+  const safeSeq = Math.max(1, Math.floor(Number(sequence) || 0));
+  return `${prefix}-${safeYear}-${String(safeSeq).padStart(4, "0")}`;
+}
+
+export type ElsterSummary = {
+  incomeCents: number;
+  stripeEstimateCents: number;
+  profitCents: number;
+};
+
+/** ELSTER-EÜR-Übersicht: 1. Einnahmen, 2. Stripe-Ausgaben (Schätzung), 3. Gewinn. */
+export function buildElsterSummary(input: {
+  protectionCents: number;
+  commissionCents: number;
+  tipFeeCents: number;
+  proSubscriptionCents: number;
+  stripeEstimateCents: number;
+}): ElsterSummary {
+  const incomeCents =
+    Math.max(0, Math.round(input.protectionCents || 0)) +
+    Math.max(0, Math.round(input.commissionCents || 0)) +
+    Math.max(0, Math.round(input.tipFeeCents || 0)) +
+    Math.max(0, Math.round(input.proSubscriptionCents || 0));
+  const stripeEstimateCents = Math.max(0, Math.round(input.stripeEstimateCents || 0));
+  return { incomeCents, stripeEstimateCents, profitCents: incomeCents - stripeEstimateCents };
 }
 
 export const STRIPE_WORST_CASE_PERCENT = 2.9;

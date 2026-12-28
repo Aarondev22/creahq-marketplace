@@ -168,7 +168,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
                   <div className="flex items-start gap-3">
                     <Crown className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
                     <div className="min-w-0">
-                      <p className="text-sm leading-relaxed text-brand-ink">Schalte CreaHQ Pro für 4,99 €/Monat frei, um deinen Shop individuell mit HTML/CSS und exklusiven Designs zu gestalten.</p>
+                      <p className="text-sm leading-relaxed text-brand-ink">Schalte CreaHQ Pro für 5,49 €/Monat frei, um deinen Shop individuell mit HTML/CSS und exklusiven Designs zu gestalten.</p>
                       <Button asChild size="sm" className="mt-3"><Link to="/pro">Zu CreaHQ Pro</Link></Button>
                     </div>
                   </div>
