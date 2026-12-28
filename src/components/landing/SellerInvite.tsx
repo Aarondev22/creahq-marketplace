@@ -68,9 +68,9 @@ export function SellerInvite() {
                 </span>
                 <span className="text-xs font-semibold text-muted-foreground">Keine versteckten Kosten</span>
               </div>
-              <p className="mt-3 font-display text-2xl font-black leading-tight text-brand-ink sm:text-3xl">
+              <h2 className="mt-3 font-display text-2xl font-black leading-tight text-brand-ink sm:text-3xl">
                 Du zahlst nur, wenn du <span className="text-brand">verkaufst.</span>
-              </p>
+              </h2>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-3">
                 {PERKS.map(({ icon: Icon, value, title, text }) => (
@@ -80,7 +80,7 @@ export function SellerInvite() {
                         <Icon className="h-5 w-5" />
                       </span>
                       <div className="min-w-0">
-                        <p className="font-display text-xl font-black leading-tight text-brand-ink">{value}</p>
+                        <h3 className="font-display text-xl font-black leading-tight text-brand-ink">{value}</h3>
                         <p className="text-xs font-bold uppercase tracking-widest text-brand">{title}</p>
                         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
                       </div>

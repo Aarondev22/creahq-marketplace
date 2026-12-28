@@ -41,6 +41,7 @@ import { Route as ShopHandleRouteImport } from './routes/shop.$handle'
 import { Route as VerkaufenGuideRouteImport } from './routes/verkaufen.guide'
 import { Route as AuthenticatedChatIdRouteImport } from './routes/_authenticated/chat.$id'
 import { Route as AuthenticatedVerkaufenNeuRouteImport } from './routes/_authenticated/verkaufen.neu'
+import { Route as ApiPublicLifecycleJobRouteImport } from './routes/api/public/lifecycle-job'
 import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe-webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -205,6 +206,11 @@ const AuthenticatedVerkaufenNeuRoute =
     path: '/verkaufen/neu',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicLifecycleJobRoute = ApiPublicLifecycleJobRouteImport.update({
+  id: '/api/public/lifecycle-job',
+  path: '/api/public/lifecycle-job',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
   id: '/api/public/stripe-webhook',
   path: '/api/public/stripe-webhook',
@@ -243,6 +249,7 @@ export interface FileRoutesByFullPath {
   '/verkaufen/guide': typeof VerkaufenGuideRoute
   '/chat/$id': typeof AuthenticatedChatIdRoute
   '/verkaufen/neu': typeof AuthenticatedVerkaufenNeuRoute
+  '/api/public/lifecycle-job': typeof ApiPublicLifecycleJobRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -277,6 +284,7 @@ export interface FileRoutesByTo {
   '/verkaufen/guide': typeof VerkaufenGuideRoute
   '/chat/$id': typeof AuthenticatedChatIdRoute
   '/verkaufen/neu': typeof AuthenticatedVerkaufenNeuRoute
+  '/api/public/lifecycle-job': typeof ApiPublicLifecycleJobRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
 }
 export interface FileRoutesById {
@@ -313,6 +321,7 @@ export interface FileRoutesById {
   '/verkaufen/guide': typeof VerkaufenGuideRoute
   '/_authenticated/chat/$id': typeof AuthenticatedChatIdRoute
   '/_authenticated/verkaufen/neu': typeof AuthenticatedVerkaufenNeuRoute
+  '/api/public/lifecycle-job': typeof ApiPublicLifecycleJobRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
 }
 export interface FileRouteTypes {
@@ -349,6 +358,7 @@ export interface FileRouteTypes {
     | '/verkaufen/guide'
     | '/chat/$id'
     | '/verkaufen/neu'
+    | '/api/public/lifecycle-job'
     | '/api/public/stripe-webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -383,6 +393,7 @@ export interface FileRouteTypes {
     | '/verkaufen/guide'
     | '/chat/$id'
     | '/verkaufen/neu'
+    | '/api/public/lifecycle-job'
     | '/api/public/stripe-webhook'
   id:
     | '__root__'
@@ -418,6 +429,7 @@ export interface FileRouteTypes {
     | '/verkaufen/guide'
     | '/_authenticated/chat/$id'
     | '/_authenticated/verkaufen/neu'
+    | '/api/public/lifecycle-job'
     | '/api/public/stripe-webhook'
   fileRoutesById: FileRoutesById
 }
@@ -449,6 +461,7 @@ export interface RootRouteChildren {
   ListingIdRoute: typeof ListingIdRoute
   ShopHandleRoute: typeof ShopHandleRoute
   VerkaufenGuideRoute: typeof VerkaufenGuideRoute
+  ApiPublicLifecycleJobRoute: typeof ApiPublicLifecycleJobRoute
   ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
 }
 
@@ -678,6 +691,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedVerkaufenNeuRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/lifecycle-job': {
+      id: '/api/public/lifecycle-job'
+      path: '/api/public/lifecycle-job'
+      fullPath: '/api/public/lifecycle-job'
+      preLoaderRoute: typeof ApiPublicLifecycleJobRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/stripe-webhook': {
       id: '/api/public/stripe-webhook'
       path: '/api/public/stripe-webhook'
@@ -735,6 +755,7 @@ const rootRouteChildren: RootRouteChildren = {
   ListingIdRoute: ListingIdRoute,
   ShopHandleRoute: ShopHandleRoute,
   VerkaufenGuideRoute: VerkaufenGuideRoute,
+  ApiPublicLifecycleJobRoute: ApiPublicLifecycleJobRoute,
   ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
 }
 export const routeTree = rootRouteImport

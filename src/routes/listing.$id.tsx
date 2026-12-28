@@ -379,10 +379,10 @@ function ListingView({
               {l.category}
             </span>
           )}
-           <span className="inline-block rounded-lg border border-border bg-card px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+           <span className="inline-block rounded-lg border border-border bg-card px-3 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
             {isDigital ? "Digital" : "Physisch"}
           </span>
-          <span className="inline-block rounded-lg bg-brand px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-primary-foreground">
+          <span className="inline-block rounded-lg bg-brand px-3 py-1 text-xs font-bold uppercase tracking-wide text-primary-foreground">
             {clarity.badge}
           </span>
         </div>
@@ -395,7 +395,7 @@ function ListingView({
         )}
         {l.seller && <SellerBox seller={l.seller} />}
         {l.seller?.is_founding_creator && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-gold/20 px-3 py-1 text-[11px] font-black text-gold-foreground">
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-gold/20 px-3 py-1 text-xs font-black text-gold-foreground">
             <Crown className="h-3.5 w-3.5" /> Founding Creator
           </p>
         )}
@@ -495,13 +495,13 @@ function ListingView({
               <div className="font-bold uppercase tracking-widest text-brand">Spezifikationen</div>
               <dl className="mt-2.5 grid gap-2 sm:grid-cols-3">
                 <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dateiformat</dt>
+                  <dt className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Dateiformat</dt>
                   <dd className="mt-0.5 font-semibold text-brand-ink">
                     {[...new Set(fileInfo.map((file) => file.name.split(".").pop()?.toUpperCase() || "DATEI"))].join(", ")}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dateigröße</dt>
+                  <dt className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Dateigröße</dt>
                   <dd className="mt-0.5 font-semibold text-brand-ink">
                     {[formatTotalSize(fileInfo), `${fileInfo.length} ${fileInfo.length === 1 ? "Datei" : "Dateien"}`]
                       .filter(Boolean)
@@ -510,7 +510,7 @@ function ListingView({
                 </div>
                 {l.compatibility && (
                   <div>
-                    <dt className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Kompatibel mit</dt>
+                    <dt className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Kompatibel mit</dt>
                     <dd className="mt-0.5 break-words font-semibold text-brand-ink">{l.compatibility}</dd>
                   </div>
                 )}
@@ -522,7 +522,7 @@ function ListingView({
                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
                     <span className="min-w-0 break-words">
                       {fileExtension(file.name)}{formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ""}
-                      <span className="block truncate text-[10px] text-muted-foreground">{file.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{file.name}</span>
                     </span>
                   </li>
                 ))}
@@ -689,7 +689,7 @@ function Detail({
 }) {
   return (
     <div>
-      <dt className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+      <dt className="flex items-center gap-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
         {icon} {label}
       </dt>
       <dd className="mt-0.5 text-sm font-semibold text-brand-ink">{value}</dd>

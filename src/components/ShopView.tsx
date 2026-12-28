@@ -73,7 +73,7 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
       {rest.length === 0 ? (
         <div className="mt-4 grid place-items-center rounded-[2rem] border-2 border-dashed border-brand/30 bg-brand-soft/20 p-12 text-center">
           <Store className="h-9 w-9 text-brand" />
-          <p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nichts im Schaufenster.</p>
+          <h2 className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nichts im Schaufenster.</h2>
           <p className="mt-1 text-sm text-muted-foreground">Dieser Shop hat aktuell keine veröffentlichten Produkte.</p>
           <Link
             to="/browse"
@@ -137,15 +137,15 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
           )}
         </div>
         <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-widest text-brand">
+          <div className="text-xs font-bold uppercase tracking-widest text-brand">
             {highlight.category ?? (highlight.kind === "digital" ? "Digital" : "Physisch")}
           </div>
-          <p className="mt-1 font-display text-2xl font-black text-brand-ink">{highlight.title}</p>
+          <h3 className="mt-1 font-display text-2xl font-black text-brand-ink">{highlight.title}</h3>
           <p className="mt-2 font-display text-xl font-black text-brand">
             {(highlight.price_cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" })}
             {highlight.billing_interval === "monthly" ? " / Monat" : ""}
           </p>
-          <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+          <p className="mt-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
             {highlight.billing_interval === "monthly" ? "Monatliches Abo" : "Einmalzahlung"}
           </p>
         </div>
@@ -197,16 +197,16 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap gap-2">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-brand">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand">
                 <Store className="h-3 w-3" /> Shop
               </div>
               {isPro && (
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-brand px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-primary-foreground">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-brand px-3 py-1 text-xs font-bold uppercase tracking-widest text-primary-foreground">
                   <Crown className="h-3 w-3" /> Pro Creator
                 </div>
               )}
               {profile.is_verified && (
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-brand">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand">
                   <BadgeCheck className="h-3 w-3" /> Geprüfter Creator
                 </div>
               )}

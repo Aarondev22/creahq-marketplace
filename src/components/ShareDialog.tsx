@@ -70,7 +70,7 @@ export function ShareDialog({
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-brand-ink">{target.title}</p>
-            <p className="mt-0.5 break-all font-mono text-[11px] text-muted-foreground">{link}</p>
+            <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground">{link}</p>
           </div>
         </div>
         {canWebShare && (

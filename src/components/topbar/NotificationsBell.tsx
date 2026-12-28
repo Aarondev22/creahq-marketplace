@@ -51,7 +51,7 @@ export function NotificationsBell() {
       >
         <Bell className="h-5 w-5" />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-[10px] font-black text-primary-foreground">
+          <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-xs font-black text-primary-foreground">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -125,7 +125,7 @@ export function NotificationsBell() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-bold text-brand-ink">{n.title}</span>
                         {n.body && <span className="block truncate text-xs text-muted-foreground">{n.body}</span>}
-                        <span className="mt-0.5 block text-[10px] text-muted-foreground">{timeShort(n.created_at, language)}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{timeShort(n.created_at, language)}</span>
                       </span>
                     </button>
                     <button

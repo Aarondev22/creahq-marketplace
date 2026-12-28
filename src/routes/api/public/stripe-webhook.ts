@@ -1,4 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { addonStepsFromStripe, storageAddonEntitlement } from "@/lib/storage-addon-rules";
+import { isProActive } from "@/lib/shopTheme";
+import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
 
 export const Route = createFileRoute("/api/public/stripe-webhook")({
   component: () => null,
@@ -113,6 +116,85 @@ export async function POST(request: Request) {
     if (error) throw error;
   }
 
+  async function syncStorageAddon(subscription: import("stripe").Stripe.Subscription) {
+    const userId = subscription.metadata?.storage_addon_user_id;
+    if (!userId) return false;
+    const firstItem = subscription.items.data[0];
+    const requestedSteps = addonStepsFromStripe({
+      metadata: subscription.metadata,
+      quantity: firstItem?.quantity ?? 0,
+    });
+    const unitAmount = firstItem?.price?.unit_amount ?? null;
+    const entitlement = storageAddonEntitlement({
+      status: subscription.status,
+      requestedSteps,
+      pricePerStepCents: unitAmount === null ? undefined : unitAmount,
+      currency: firstItem?.price?.currency ?? null,
+    });
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .select("is_pro,pro_expires_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    const { error: updateError } = await supabaseAdmin
+      .from("profiles")
+      .update({
+        extra_storage_steps: entitlement.entitledSteps,
+        storage_addon_stripe_customer_id:
+          typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id,
+        storage_addon_stripe_subscription_id: subscription.id,
+        storage_addon_status: subscription.status,
+      } as never)
+      .eq("id", userId);
+    if (updateError) throw updateError;
+    if (entitlement.shouldPauseOverQuota) {
+      const proActive = isProActive(Boolean(profile?.is_pro), profile?.pro_expires_at ?? null);
+      await pauseListingsOverStorageQuota(userId, proActive, entitlement.entitledSteps);
+    }
+    return true;
+  }
+
+  async function markAddonPaymentFailed(subscription: import("stripe").Stripe.Subscription) {
+    const userId = subscription.metadata?.storage_addon_user_id;
+    if (!userId) return false;
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .select("is_pro,pro_expires_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    const { error: updateError } = await supabaseAdmin
+      .from("profiles")
+      .update({ extra_storage_steps: 0, storage_addon_status: "past_due" } as never)
+      .eq("id", userId);
+    if (updateError) throw updateError;
+    const proActive = isProActive(Boolean(profile?.is_pro), profile?.pro_expires_at ?? null);
+    await pauseListingsOverStorageQuota(userId, proActive, 0);
+    return true;
+  }
+
+  async function finalizeStorageAddonSession(session: import("stripe").Stripe.Checkout.Session) {
+    const userId = session.metadata?.storage_addon_user_id;
+    const stripeSubscriptionId = typeof session.subscription === "string"
+      ? session.subscription
+      : session.subscription?.id;
+    if (!userId || session.mode !== "subscription" || !stripeSubscriptionId) return;
+    if (session.payment_status === "unpaid" && session.status !== "complete") return;
+    const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+    await syncStorageAddon(subscription);
+  }
+
+  async function markAddonCheckoutExpired(session: import("stripe").Stripe.Checkout.Session) {
+    const userId = session.metadata?.storage_addon_user_id;
+    if (!userId) return;
+    const { error } = await supabaseAdmin
+      .from("profiles")
+      .update({ storage_addon_status: "incomplete_expired" } as never)
+      .eq("id", userId);
+    if (error) throw error;
+  }
+
   async function finalizeSession(session: import("stripe").Stripe.Checkout.Session) {
     const orderId = session.metadata?.order_id;
     if (!orderId || session.client_reference_id !== orderId || session.mode !== "payment") {
@@ -198,7 +280,9 @@ export async function POST(request: Request) {
   switch (event.type) {
     case "checkout.session.completed":
       try {
-        if (event.data.object.mode === "subscription") {
+        if (event.data.object.metadata?.storage_addon_user_id) {
+          await finalizeStorageAddonSession(event.data.object);
+        } else if (event.data.object.mode === "subscription") {
           await finalizeSubscriptionSession(event.data.object);
         } else {
           await finalizeSession(event.data.object);
@@ -210,7 +294,9 @@ export async function POST(request: Request) {
       break;
     case "checkout.session.async_payment_succeeded":
       try {
-        if (event.data.object.mode === "subscription") {
+        if (event.data.object.metadata?.storage_addon_user_id) {
+          await finalizeStorageAddonSession(event.data.object);
+        } else if (event.data.object.mode === "subscription") {
           await finalizeSubscriptionSession(event.data.object);
         } else {
           await finalizeSession(event.data.object);
@@ -221,6 +307,15 @@ export async function POST(request: Request) {
       }
       break;
     case "checkout.session.expired":
+      if (event.data.object.metadata?.storage_addon_user_id) {
+        try {
+          await markAddonCheckoutExpired(event.data.object);
+        } catch (err) {
+          console.error("[stripe-webhook] unable to expire storage addon checkout", err);
+          return new Response("Unable to expire storage addon checkout", { status: 500 });
+        }
+        break;
+      }
       if (event.data.object.mode === "subscription") {
         try {
           await markSubscriptionCheckoutExpired(event.data.object);
@@ -238,6 +333,15 @@ export async function POST(request: Request) {
       }
       break;
     case "checkout.session.async_payment_failed":
+      if (event.data.object.metadata?.storage_addon_user_id) {
+        try {
+          await markAddonCheckoutExpired(event.data.object);
+        } catch (err) {
+          console.error("[stripe-webhook] unable to fail storage addon checkout", err);
+          return new Response("Unable to fail storage addon checkout", { status: 500 });
+        }
+        break;
+      }
       if (event.data.object.mode === "subscription") {
         try {
           await markSubscriptionCheckoutExpired(event.data.object);
@@ -256,7 +360,15 @@ export async function POST(request: Request) {
       break;
     case "invoice.paid":
       try {
-        await finalizeSubscriptionInvoice(event.data.object);
+        const stripeSubscriptionId = invoiceSubscriptionId(event.data.object);
+        const subscription = stripeSubscriptionId
+          ? await stripe.subscriptions.retrieve(stripeSubscriptionId)
+          : null;
+        if (subscription?.metadata?.storage_addon_user_id) {
+          await syncStorageAddon(subscription);
+        } else {
+          await finalizeSubscriptionInvoice(event.data.object);
+        }
       } catch (err) {
         console.error("[stripe-webhook] unable to record subscription invoice", err);
         return new Response("Unable to record subscription invoice", { status: 500 });
@@ -267,7 +379,11 @@ export async function POST(request: Request) {
         const stripeSubscriptionId = invoiceSubscriptionId(event.data.object);
         if (stripeSubscriptionId) {
           const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
-          await syncListingSubscription(subscription);
+          if (subscription.metadata?.storage_addon_user_id) {
+            await markAddonPaymentFailed(subscription);
+          } else if (subscription.metadata?.listing_subscription_id) {
+            await syncListingSubscription(subscription);
+          }
         }
       } catch (err) {
         console.error("[stripe-webhook] unable to update past-due subscription", err);
@@ -277,7 +393,11 @@ export async function POST(request: Request) {
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
       try {
-        await syncListingSubscription(event.data.object);
+        if (event.data.object.metadata?.storage_addon_user_id) {
+          await syncStorageAddon(event.data.object);
+        } else {
+          await syncListingSubscription(event.data.object);
+        }
       } catch (err) {
         console.error("[stripe-webhook] unable to update subscription status", err);
         return new Response("Unable to update subscription status", { status: 500 });

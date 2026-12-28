@@ -184,7 +184,7 @@ function TiltBadge({ badge, accent, index, size }: { badge: ShopBadge; accent: s
   const ry = useMotionValue(0);
   const srx = useSpring(rx, { stiffness: 300, damping: 18 });
   const sry = useSpring(ry, { stiffness: 300, damping: 18 });
-  const pad = size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3.5 py-1.5 text-xs";
+  const pad = size === "sm" ? "px-2.5 py-1 text-xs" : "px-3.5 py-1.5 text-xs";
 
   const styleMap: Record<ShopBadge["style"], CSSProperties> = {
     pill: { background: `color-mix(in oklab, ${accent} 16%, var(--card))`, color: "var(--brand-ink)", border: `1px solid color-mix(in oklab, ${accent} 35%, transparent)` },

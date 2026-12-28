@@ -15,10 +15,11 @@ import {
   getStorageQuotaError,
   getStorageQuotaLabel,
   normalizeStorageAddonSteps,
-  selectListingsToPauseForStorageLimit,
   sumFileSizes,
 } from "@/lib/listing-limits";
 import { normalizeSellerTaxStatus, type SellerTaxStatus } from "@/lib/tax-rules";
+import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
+import { STORAGE_ADDON_PRICE_CENTS_PER_STEP, STORAGE_ADDON_STEP_GB } from "@/lib/listing-limits";
 
 const SELLER_TAX_STATUS_MESSAGE =
   "Bitte wähle zuerst deinen Steuerstatus (Kleinunternehmer oder gewerblicher Verkäufer), bevor du dein erstes Produkt veröffentlichst.";
@@ -704,94 +705,196 @@ export const fetchSellerStatus = createServerFn({ method: "GET" })
     };
   });
 
-/**
- * Pausiert aktive Produkte (größte zuerst, dann neueste), bis der aktive Speicher
- * wieder in das effektive Kontingent passt. Produkte werden nie gelöscht.
- * Gibt die pausierten Produkt-IDs zurück.
- */
-async function applyStorageLimitPause(
-  userId: string,
-  isPro: boolean,
-  extraStorageSteps: number,
-): Promise<string[]> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const admin = supabaseAdmin as unknown as SupabaseClient;
-  const { data: activeListings, error: listingsError } = await admin
-    .from("listings")
-    .select("id,created_at")
-    .eq("seller_id", userId)
-    .eq("status", "published");
-  if (listingsError) throw new Error("Deine aktiven Produkte konnten nicht geprüft werden.");
-  const ids = (activeListings ?? []).map((row: { id: string }) => row.id);
-  if (!ids.length) return [];
-  const { data: files, error: filesError } = await admin
-    .from("listing_files")
-    .select("listing_id,size_bytes")
-    .in("listing_id", ids);
-  if (filesError) throw new Error("Dein Speicherverbrauch konnte nicht geprüft werden.");
-  const sizeByListing = new Map<string, number>();
-  for (const file of (files ?? []) as { listing_id: string; size_bytes: number | null }[]) {
-    sizeByListing.set(file.listing_id, (sizeByListing.get(file.listing_id) ?? 0) + Math.max(0, Number(file.size_bytes) || 0));
-  }
-  const pauseIds = selectListingsToPauseForStorageLimit({
-    listings: (activeListings ?? []).map((row: { id: string; created_at: string }) => ({
-      id: row.id,
-      fileBytes: sizeByListing.get(row.id) ?? 0,
-      createdAt: row.created_at,
-      isActive: true,
-    })),
-    isPro,
-    extraStorageSteps,
-  });
-  if (!pauseIds.length) return [];
+type StorageAddonState = {
+  steps: number;
+  subscriptionId: string | null;
+  status: string | null;
+};
 
-  const { error } = await admin
-    .from("listings")
-    .update({ status: "draft", moderation_note: "storage_limit", pause_reason: "storage_limit" })
-    .in("id", pauseIds)
-    .eq("seller_id", userId);
-  if (error && /pause_reason/.test(error.message ?? "")) {
-    const { error: fallbackError } = await admin
-      .from("listings")
-      .update({ status: "draft", moderation_note: "storage_limit" })
-      .in("id", pauseIds)
-      .eq("seller_id", userId);
-    if (fallbackError) throw new Error("Produkte konnten nicht pausiert werden.");
-  } else if (error) {
-    throw new Error("Produkte konnten nicht pausiert werden.");
+/** Liest Add-on-Schritte und Stripe-Abo tolerant, auch ohne neue Spalten. */
+async function fetchStorageAddonState(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<StorageAddonState> {
+  const result = await supabase
+    .from("profiles")
+    .select("extra_storage_steps,storage_addon_stripe_subscription_id,storage_addon_status")
+    .eq("id", userId)
+    .maybeSingle();
+  if (!result.error) {
+    const row = (result.data ?? {}) as unknown as Record<string, unknown>;
+    return {
+      steps: normalizeStorageAddonSteps(row.extra_storage_steps),
+      subscriptionId: typeof row.storage_addon_stripe_subscription_id === "string" ? row.storage_addon_stripe_subscription_id : null,
+      status: typeof row.storage_addon_status === "string" ? row.storage_addon_status : null,
+    };
   }
-  return pauseIds;
+  const fallback = await supabase
+    .from("profiles")
+    .select("extra_storage_steps")
+    .eq("id", userId)
+    .maybeSingle();
+  if (fallback.error) return { steps: 0, subscriptionId: null, status: null };
+  return {
+    steps: normalizeStorageAddonSteps((fallback.data as unknown as Record<string, unknown> | null)?.extra_storage_steps),
+    subscriptionId: null,
+    status: null,
+  };
 }
 
-/** Pro-Speicher-Add-on setzen (nur aktive Pro-Konten). Pausiert bei Bedarf Produkte. */
+export type UpdateStorageAddonResult = {
+  steps: number;
+  monthlyCents: number;
+  quotaLabel: string;
+  quotaBytes: number;
+  pausedListingIds: string[];
+  activeListings: number;
+  /** Gesetzt, wenn der Nutzer zur echten Stripe-Zahlung weitergeleitet werden muss. */
+  url?: string;
+};
+
+/**
+ * Pro-Speicher-Add-on setzen (nur aktive Pro-Konten).
+ * - 0 Schritte: kündigt ein laufendes Stripe-Abo und pausiert Produkte über dem Kontingent.
+ * - Mehr Schritte ohne Abo: startet einen echten Stripe-Abo-Checkout (+20 GB je 1,00 €/Monat).
+ * - Mehr/weniger Schritte mit Abo: ändert die Menge im laufenden Stripe-Abo.
+ * Produkte werden bei Bedarf pausiert, nie gelöscht.
+ */
 export const updateStorageAddon = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { steps: number }) => ({ steps: normalizeStorageAddonSteps(d?.steps) }))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data, context }): Promise<UpdateStorageAddonResult> => {
     const { profile: plan } = await fetchSellerProfile(context.supabase, context.userId);
     if (!plan) throw new Error("Dein Tarif konnte nicht geprüft werden.");
     const isPro = isProActive(!!plan.is_pro, plan.pro_expires_at);
     if (!isPro) throw new Error("Das Speicher-Add-on ist nur mit aktivem CreaHQ Pro verfügbar.");
+    const state = await fetchStorageAddonState(context.supabase, context.userId);
+    const secret = process.env["STRIPE_SECRET_KEY"];
+
+    const baseResult = async (steps: number, pausedListingIds: string[]): Promise<UpdateStorageAddonResult> => {
+      const quota = await fetchListingQuota(context.userId, true);
+      return {
+        steps,
+        monthlyCents: getStorageAddonMonthlyCents(steps, true),
+        quotaLabel: getStorageQuotaLabel(true, steps),
+        quotaBytes: getEffectiveStorageQuotaBytes(true, steps),
+        pausedListingIds,
+        activeListings: quota.activeListings,
+      };
+    };
+
+    if (data.steps === state.steps && (data.steps === 0 || state.subscriptionId)) {
+      return baseResult(state.steps, []);
+    }
+
+    let subscriptionToUpdate: { id: string; itemId: string } | null = null;
+    if (state.subscriptionId && secret) {
+      const { default: Stripe } = await import("stripe");
+      const stripe = new Stripe(secret);
+      try {
+        const subscription = await stripe.subscriptions.retrieve(state.subscriptionId);
+        const item = subscription.items.data[0];
+        if (item && (subscription.status === "active" || subscription.status === "trialing" || subscription.status === "past_due")) {
+          subscriptionToUpdate = { id: subscription.id, itemId: item.id };
+        }
+      } catch (error) {
+        console.warn("[storage-addon] Stripe subscription lookup failed", error);
+      }
+    }
+
+    if (data.steps === 0) {
+      if (subscriptionToUpdate && secret) {
+        const { default: Stripe } = await import("stripe");
+        const stripe = new Stripe(secret);
+        try {
+          await stripe.subscriptions.cancel(subscriptionToUpdate.id);
+        } catch (error) {
+          console.warn("[storage-addon] Stripe subscription cancel failed", error);
+          throw new Error("Das Speicher-Add-on konnte bei Stripe nicht gekündigt werden. Bitte versuche es erneut.");
+        }
+      }
+      const { error } = await context.supabase
+        .from("profiles")
+        .update({
+          extra_storage_steps: 0,
+          storage_addon_status: "canceled",
+          storage_addon_stripe_subscription_id: null,
+        } as never)
+        .eq("id", context.userId);
+      if (error && !/storage_addon|extra_storage_steps/.test(error.message ?? "")) {
+        throw new Error("Das Speicher-Add-on konnte nicht gespeichert werden.");
+      }
+      const paused = await pauseListingsOverStorageQuota(context.userId, true, 0);
+      return baseResult(0, paused);
+    }
+
+    if (subscriptionToUpdate && secret) {
+      const { default: Stripe } = await import("stripe");
+      const stripe = new Stripe(secret);
+      const updated = await stripe.subscriptions.update(subscriptionToUpdate.id, {
+        items: [{ id: subscriptionToUpdate.itemId, quantity: data.steps }],
+        metadata: { addon_steps: String(data.steps) },
+      });
+      const { error } = await context.supabase
+        .from("profiles")
+        .update({ extra_storage_steps: data.steps, storage_addon_status: updated.status } as never)
+        .eq("id", context.userId);
+      if (error && !/storage_addon|extra_storage_steps/.test(error.message ?? "")) {
+        throw new Error("Das Speicher-Add-on konnte nicht gespeichert werden.");
+      }
+      const paused = await pauseListingsOverStorageQuota(context.userId, true, data.steps);
+      return baseResult(data.steps, paused);
+    }
+
+    // Neues Add-on: echter Stripe-Abo-Checkout über den Server.
+    if (!secret) {
+      throw new Error("Zahlungen sind wegen Wartungsarbeiten vorübergehend nicht verfügbar.");
+    }
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const { trustedCheckoutOrigin } = await import("@/lib/security-rules");
+    let origin: string;
+    try {
+      origin = trustedCheckoutOrigin(getRequest().url);
+    } catch {
+      throw new Error("Der Bezahlvorgang konnte nicht sicher gestartet werden.");
+    }
+    const { default: Stripe } = await import("stripe");
+    const stripe = new Stripe(secret);
+    const metadata = {
+      storage_addon_user_id: context.userId,
+      addon_steps: String(data.steps),
+    };
+    const session = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      client_reference_id: context.userId,
+      metadata,
+      subscription_data: { metadata },
+      line_items: [
+        {
+          quantity: data.steps,
+          price_data: {
+            currency: "eur",
+            unit_amount: STORAGE_ADDON_PRICE_CENTS_PER_STEP,
+            recurring: { interval: "month" },
+            product_data: {
+              name: `CreaHQ Pro-Speicher · +${STORAGE_ADDON_STEP_GB} GB pro Schritt`,
+              description: "Zusatzspeicher nur mit aktivem CreaHQ Pro. Kein Käuferschutz auf das Add-on.",
+            },
+          },
+        },
+      ],
+      success_url: `${origin}/pro?addon=success`,
+      cancel_url: `${origin}/pro?addon=cancelled`,
+    });
+    if (!session.url) throw new Error("Stripe hat keine Checkout-URL zurückgegeben.");
     const { error } = await context.supabase
       .from("profiles")
-      .update({ extra_storage_steps: data.steps } as never)
+      .update({ storage_addon_status: "pending" } as never)
       .eq("id", context.userId);
-    if (error) {
-      if (error.code === "42703" || error.code === "PGRST204") {
-        throw new Error("Die Datenbankspalte für das Speicher-Add-on fehlt. Bitte führe die neueste Migration aus.");
-      }
-      throw new Error("Das Speicher-Add-on konnte nicht gespeichert werden.");
+    if (error && !/storage_addon/.test(error.message ?? "")) {
+      throw new Error("Das Speicher-Add-on konnte nicht vorbereitet werden.");
     }
-    const pausedListingIds = await applyStorageLimitPause(context.userId, true, data.steps);
-    const quota = await fetchListingQuota(context.userId, true);
-    return {
-      steps: data.steps,
-      monthlyCents: getStorageAddonMonthlyCents(data.steps, true),
-      quotaLabel: getStorageQuotaLabel(true, data.steps),
-      quotaBytes: getEffectiveStorageQuotaBytes(true, data.steps),
-      pausedListingIds,
-      activeListings: quota.activeListings,
-    };
+    return { ...(await baseResult(state.steps, [])), url: session.url };
   });
 
 /** "Behalten / Reaktivieren": setzt den Inaktivitäts-Timer nach bewusster Bestätigung zurück. */

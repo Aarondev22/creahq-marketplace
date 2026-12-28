@@ -263,7 +263,7 @@ export function BroadcastTab() {
         <div className="space-y-3">
           <form onSubmit={sendBulk} className="space-y-3 rounded-2xl border border-border p-3">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Zielgruppe (mehrere möglich)
               </span>
               <div className="-mx-1 mt-1.5 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -320,7 +320,7 @@ export function BroadcastTab() {
                         key={user.id}
                         type="button"
                         onClick={() => toggleSelectedUser(user)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-brand px-2.5 text-[11px] font-bold text-primary-foreground"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-brand px-2.5 text-xs font-bold text-primary-foreground"
                       >
                         {user.display_name ?? user.handle ?? "Nutzer"}
                         <X className="h-3 w-3" />
@@ -360,13 +360,13 @@ export function BroadcastTab() {
                     })
                   )}
                 </div>
-                <p className="mt-2 text-[11px] text-muted-foreground">
+                <p className="mt-2 text-xs text-muted-foreground">
                   {selectedUsers.length} Nutzer ausgewählt
                 </p>
               </div>
             )}
 
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Betreff
               <input
                 value={title}
@@ -377,7 +377,7 @@ export function BroadcastTab() {
                 className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm normal-case text-brand-ink focus:border-brand focus:outline-none"
               />
             </label>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Nachricht
               <textarea
                 value={bulkBody}
@@ -401,14 +401,14 @@ export function BroadcastTab() {
                   : `An Zielgruppe senden${selectedUserIds.length ? ` (${selectedUserIds.length} bestimmte Nutzer)` : ""}`}
             </button>
             {!canSendBulk && (
-              <p className="text-[11px] font-semibold text-amber-700">
+              <p className="text-xs font-semibold text-amber-700">
                 Wähle mindestens eine Zielgruppe oder bestimmte Nutzer aus.
               </p>
             )}
           </form>
 
           <div className="rounded-2xl border border-border">
-            <p className="border-b border-border bg-brand-soft/50 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Frühere Sendungen</p>
+            <p className="border-b border-border bg-brand-soft/50 px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Frühere Sendungen</p>
             {history.length === 0 ? (
               <p className="px-3 py-6 text-center text-sm text-muted-foreground">Noch keine Massen-Nachrichten gesendet.</p>
             ) : (
@@ -417,7 +417,7 @@ export function BroadcastTab() {
                   <li key={item.id} className="px-3 py-2">
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-sm font-bold text-brand-ink">{item.title}</p>
-                      <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand-ink">
+                      <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-bold text-brand-ink">
                         {item.recipient_count} Empfänger
                       </span>
                     </div>

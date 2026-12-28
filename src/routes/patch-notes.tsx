@@ -50,11 +50,11 @@ function PatchNotesPage() {
                 )}
                 <div className="flex flex-col gap-2.5 p-5 sm:p-6">
                   {slide.badge && (
-                    <span className="w-fit rounded-md bg-brand px-2.5 py-1 text-[11px] font-black uppercase tracking-widest text-primary-foreground">
+                    <span className="w-fit rounded-md bg-brand px-2.5 py-1 text-xs font-black uppercase tracking-widest text-primary-foreground">
                       {slide.badge}
                     </span>
                   )}
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     {slide.patchVersion && <span className="rounded-md bg-brand-soft px-2 py-1 text-brand">{slide.patchVersion}</span>}
                     {slide.patchDate && <time dateTime={slide.patchDate}>{new Date(`${slide.patchDate}T00:00:00`).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" })}</time>}
                   </div>

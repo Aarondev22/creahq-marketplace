@@ -378,7 +378,7 @@ function CartPage() {
                       </span>
                       <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
                     </summary>
-                    <p className="mb-2 mt-1 pl-6 text-[11px] leading-4 text-muted-foreground">
+                    <p className="mb-2 mt-1 pl-6 text-xs leading-4 text-muted-foreground">
                       Freiwillig und unabhängig vom Produktpreis.
                     </p>
                     <div className="flex flex-wrap gap-1.5 pl-6">
@@ -393,7 +393,7 @@ function CartPage() {
                           type="button"
                           aria-pressed={!customTip && tipCents === tip.cents}
                           onClick={() => chooseQuickTip(item.id, tip.cents)}
-                          className={`min-h-8 rounded-full border px-3 text-[11px] font-semibold transition-colors ${
+                          className={`min-h-8 rounded-full border px-3 text-xs font-semibold transition-colors ${
                             !customTip && tipCents === tip.cents
                               ? "border-brand bg-brand text-primary-foreground"
                               : "border-border bg-background text-brand-ink hover:border-brand/50"
@@ -406,7 +406,7 @@ function CartPage() {
                         type="button"
                         aria-pressed={customTip}
                         onClick={() => chooseCustomTip(item.id, tipCents)}
-                        className={`min-h-8 rounded-full border px-3 text-[11px] font-semibold transition-colors ${
+                        className={`min-h-8 rounded-full border px-3 text-xs font-semibold transition-colors ${
                           customTip ? "border-brand bg-brand text-primary-foreground" : "border-border bg-background text-brand-ink hover:border-brand/50"
                         }`}
                       >
@@ -415,7 +415,7 @@ function CartPage() {
                     </div>
                     {customTip && (
                       <div className="mt-2 max-w-xs pl-6">
-                        <label htmlFor={`tip-${item.id}`} className="mb-1 block text-[11px] font-semibold text-brand-ink">
+                        <label htmlFor={`tip-${item.id}`} className="mb-1 block text-xs font-semibold text-brand-ink">
                           Eigener Betrag in Euro
                         </label>
                         <div className="relative">
@@ -528,7 +528,7 @@ function CartPage() {
                 {formatEuro(totalCents + protectionFeeCents + totalTipCents + (shippingCents ?? 0))}
               </strong>
             </div>
-            <p className="mt-2 text-[11px] text-muted-foreground">{taxNotice(taxMode)}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{taxNotice(taxMode)}</p>
 
             <details className="mt-4 rounded-2xl border border-border px-3.5 py-3">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-brand-ink [&::-webkit-details-marker]:hidden">
@@ -542,7 +542,7 @@ function CartPage() {
                 placeholder="Code eingeben"
                 className="mt-3 min-h-10 w-full rounded-xl border border-border bg-background px-3 font-mono text-sm"
               />
-              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
+              <p className="mt-2 text-xs leading-4 text-muted-foreground">
                 Creator-Rabattcodes und Shop-Gutscheine werden im Checkout geprüft. Plattform-Codes löst du in deinem Konto ein.
               </p>
             </details>
@@ -557,7 +557,7 @@ function CartPage() {
               <span>Vorhandenes Shop-Guthaben für diesen Kauf nutzen</span>
             </label>
 
-            <label className="mt-3 flex items-start gap-2.5 text-[11px] leading-4 text-muted-foreground">
+            <label className="mt-3 flex items-start gap-2.5 text-xs leading-4 text-muted-foreground">
               <input
                 type="checkbox"
                 checked={waiver}
@@ -577,7 +577,7 @@ function CartPage() {
               {busy ? <Loader2 className="relative z-10 h-4 w-4 animate-spin" /> : <Lock className="relative z-10 h-4 w-4" />}
               <span className="relative z-10">{busy ? "Checkout wird geöffnet …" : "Sicher bezahlen"}</span>
             </button>
-            <p className="mt-2 text-center text-[11px] text-muted-foreground">Verschlüsselte Zahlung über Stripe.</p>
+            <p className="mt-2 text-center text-xs text-muted-foreground">Verschlüsselte Zahlung über Stripe.</p>
           </div>
         </aside>
       </div>
@@ -607,7 +607,7 @@ function RecommendationCards({
             <Link to="/listing/$id" params={{ id: rec.id }} className="line-clamp-2 text-xs font-bold text-brand-ink hover:text-brand">
               {rec.title}
             </Link>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               {rec.seller_handle ? `@${rec.seller_handle}` : "Creator"}
             </p>
             <div className="mt-auto flex items-center justify-between gap-2 pt-1">
@@ -615,7 +615,7 @@ function RecommendationCards({
               <button
                 type="button"
                 onClick={() => onAdd(rec)}
-                className="rounded-full bg-brand px-2.5 py-1 text-[10px] font-bold text-primary-foreground hover:opacity-90"
+                className="rounded-full bg-brand px-2.5 py-1 text-xs font-bold text-primary-foreground hover:opacity-90"
               >
                 In den Warenkorb
               </button>

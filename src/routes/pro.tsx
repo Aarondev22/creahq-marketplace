@@ -102,6 +102,10 @@ function ProPage() {
     setSavingAddon(true);
     try {
       const result = await saveAddon({ data: { steps } });
+      if (result.url) {
+        window.location.assign(result.url);
+        return;
+      }
       setAddon((current) => ({ ...current, steps: result.steps }));
       toast.success(
         result.pausedListingIds.length
@@ -171,7 +175,7 @@ function ProPage() {
       )}
       {addon.loaded && addon.isPro && (
         <p className="mt-3 text-xs text-muted-foreground">
-          Sinkst du auf weniger Schritte oder endet Pro, werden aktive Produkte bei Überschreiten des Kontingents pausiert (größte zuerst) und nie sofort gelöscht.
+          Die Zahlung läuft als monatliches Stripe-Abo ohne Käuferschutz. Sinkst du auf weniger Schritte, zahlst du nicht weiter oder endet Pro, werden aktive Produkte bei Überschreiten des Kontingents pausiert (größte zuerst) und nie sofort gelöscht.
         </p>
       )}
 

@@ -68,7 +68,7 @@ export function AiAutopilotSettings() {
         <h3 id="ai-autopilot-heading" className="text-sm font-bold text-foreground">Meldungen & Streitfälle</h3>
         {loaded && (
           <span
-            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+            className={`rounded-full px-2.5 py-1 text-xs font-bold ${
               masked ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400"
             }`}
           >
@@ -110,7 +110,7 @@ export function AiAutopilotSettings() {
         }}
         className="flex flex-col gap-1.5"
       >
-        <label htmlFor="ai-api-key" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+        <label htmlFor="ai-api-key" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
           API-Schlüssel (OpenAI / Anthropic)
         </label>
         <div className="flex gap-1.5">
@@ -155,7 +155,7 @@ export function AiAutopilotSettings() {
             </button>
           )}
         </div>
-        <p className="text-[11px] text-muted-foreground">Der Key wird nur serverseitig gespeichert und nie vollständig angezeigt.</p>
+        <p className="text-xs text-muted-foreground">Der Key wird nur serverseitig gespeichert und nie vollständig angezeigt.</p>
       </form>
     </section>
   );

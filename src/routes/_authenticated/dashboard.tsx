@@ -290,6 +290,10 @@ function Dashboard() {
     setSavingAddon(true);
     try {
       const result = await saveStorageAddon({ data: { steps } });
+      if (result.url) {
+        window.location.assign(result.url);
+        return;
+      }
       setSellerInfo((s) => (s ? {
         ...s,
         extraStorageSteps: result.steps,
@@ -355,23 +359,6 @@ function Dashboard() {
   }
 
 
-  const trustSums = { held: 0, frozen: 0, released: 0 };
-  let nextTrustReleaseAt: number | null = null;
-  for (const sale of sales) {
-    const state = escrowState(sale.created_at, sale.report?.status === "open").state;
-    const fallbackPayout = sale.order_bump_source_listing_id
-      ? calculateOrderBumpSplit(sale.unit_price_cents * sale.qty).creatorShareCents
-      : sellerPayoutCents(sale.unit_price_cents, sale.seller_is_pro, "digital") * sale.qty;
-    const amount = (sale.payout_cents != null ? sale.payout_cents : fallbackPayout) + sale.shipping_cents + sale.creator_tip_cents;
-    trustSums[state] += amount;
-    if (state === "held") {
-      const releaseAt = new Date(sale.created_at).getTime() + ESCROW_DAYS * 86_400_000;
-      if (nextTrustReleaseAt === null || releaseAt < nextTrustReleaseAt) nextTrustReleaseAt = releaseAt;
-    }
-  }
-  const nextTrustReleaseLabel = nextTrustReleaseAt === null
-    ? null
-    : new Date(nextTrustReleaseAt).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
   const publishedCount = listings.filter((l) => l.status === "published" && l.moderation_status === "approved" && l.kind === "digital").length;
   const monthStart = new Date();
   monthStart.setDate(1);
@@ -393,12 +380,6 @@ function Dashboard() {
     feeInfo.nextRatePct !== null
       ? `Aktuelle Gebührenstufe: ${salesThisMonth} Verkäufe diesen Monat · Noch ${feeInfo.salesToNext} Verkäufe bis zum nächsten Rabatt (-1 % Provision)`
       : `Aktuelle Gebührenstufe: ${salesThisMonth} Verkäufe diesen Monat · Höchste Stufe erreicht (${feeInfo.ratePct} % Provision)`;
-  const bumpSales = sales.filter((sale) => sale.order_bump_source_listing_id);
-  const bumpGrossCents = bumpSales.reduce((sum, sale) => sum + sale.unit_price_cents * sale.qty, 0);
-  const bumpCreatorCents = bumpSales.reduce((sum, sale) => {
-    const gross = sale.unit_price_cents * sale.qty;
-    return sum + (sale.payout_cents ?? calculateOrderBumpSplit(gross).creatorShareCents);
-  }, 0);
   const analyticsByDay = new Map<string, { shopViews: number; listingViews: number; cartAdds: number }>();
   const analyticsByListing = new Map<string, { views: number; cartAdds: number }>();
   const analyticsByListingDay = new Map<string, { views: number; cartAdds: number }>();
@@ -465,16 +446,16 @@ function Dashboard() {
         <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-2 rounded-full bg-brand px-3 py-1 text-[11px] font-black uppercase tracking-widest text-primary-foreground">
+              <span className="inline-flex items-center gap-2 rounded-full bg-brand px-3 py-1 text-xs font-black uppercase tracking-widest text-primary-foreground">
                 <Store className="h-3.5 w-3.5" /> Dein Headquarter
               </span>
               {roles.map((r) => (
-                <span key={r} className="rounded-full border border-border bg-card/80 px-2.5 py-0.5 text-[11px] font-bold text-brand-ink backdrop-blur">
+                <span key={r} className="rounded-full border border-border bg-card/80 px-2.5 py-0.5 text-xs font-bold text-brand-ink backdrop-blur">
                   {ROLE_LABELS[r] ?? r}
                 </span>
               ))}
               {isPro && (
-                <span className="rounded-full bg-gold/20 px-2.5 py-0.5 text-[11px] font-black text-gold-foreground">PRO</span>
+                <span className="rounded-full bg-gold/20 px-2.5 py-0.5 text-xs font-black text-gold-foreground">PRO</span>
               )}
             </div>
             <h1 className="mt-3 font-display text-4xl font-black tracking-tight text-brand-ink sm:text-5xl">Dashboard</h1>
@@ -494,7 +475,7 @@ function Dashboard() {
         <section className="mt-4 rounded-3xl border border-gold/50 bg-gold/10 p-5" aria-label="Auszahlung aktivieren">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-display text-base font-black text-brand-ink">Auszahlungen erfolgen 1× monatlich.</p>
+              <h2 className="font-display text-base font-black text-brand-ink">Auszahlungen erfolgen 1× monatlich.</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Aktiviere deine Auszahlungsdaten, sobald du dein Guthaben abheben möchtest. Deine Wohnadresse bleibt aus dem öffentlichen Shop raus und wird nur intern für Auszahlung und Beleg genutzt.
               </p>
@@ -573,21 +554,32 @@ function Dashboard() {
         />
       </div>
 
-      <section className="mt-4 rounded-3xl border border-brand/25 bg-brand-soft/30 px-5 py-4" aria-label="Gebührenstufe diesen Monat">
+      <section className="mt-4 rounded-3xl border border-brand/25 bg-brand-soft/30 px-5 py-4" aria-label="Tarif, Gebührenstufe und Pro">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-card text-brand">
               <Receipt className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Gebührenstufe · {isPro ? "Pro" : "Free"}</p>
-              <p className="font-display text-base font-black leading-snug text-brand-ink sm:text-lg">{feeMotivationText}</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Gebührenstufe · {isPro ? "Pro" : "Free"}</p>
+              <h2 className="font-display text-base font-black leading-snug text-brand-ink sm:text-lg">{feeMotivationText}</h2>
             </div>
           </div>
           <span className="shrink-0 rounded-full bg-card px-3 py-1.5 text-xs font-bold text-brand">
             {feeInfo.ratePct} % Provision
           </span>
         </div>
+        {!isPro && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-brand/15 pt-3">
+            <p className="max-w-2xl text-sm text-muted-foreground">
+              <span className="font-bold text-brand-ink">CreaHQ Pro · {PRO_MONTHLY_PRICE_LABEL} / Monat:</span>{" "}
+              Startgebühr 10 % + 0,30 €, sinkt bis auf 5 %. Dazu 20 GB Speicher gesamt pro Konto, 10 Uploads pro Tag, Shop-Baukasten und Pro Spotlight.
+            </p>
+            <Link to="/pro" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
+              Pro entdecken <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        )}
       </section>
 
       <section className="mt-4 grid gap-4 rounded-3xl border border-border bg-card p-5 sm:grid-cols-2" aria-label={`Jahresübersicht ${currentYear}`}>
@@ -622,65 +614,6 @@ function Dashboard() {
         </div>
       </section>
 
-      {sales.length > 0 && (
-        <section className="mt-4 rounded-3xl border border-border bg-card p-5">
-          <h2 className="font-display text-lg font-black text-brand-ink">Einnahmen &amp; 10-Tage-Treuhand</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
-              <div className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">Verfügbar zur Auszahlung</div>
-              <strong className="mt-1 block font-display text-2xl font-black text-brand-ink">{formatEuro(trustSums.released)}</strong>
-            </div>
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
-              <div className="text-[11px] font-bold uppercase tracking-widest text-amber-700">In 10-Tage-Treuhand</div>
-              <strong className="mt-1 block font-display text-2xl font-black text-brand-ink">{formatEuro(trustSums.held)}</strong>
-              {nextTrustReleaseLabel && <div className="mt-1 text-xs text-amber-800">nächste Freigabe am {nextTrustReleaseLabel}</div>}
-            </div>
-          </div>
-          {trustSums.frozen > 0 && (
-            <p className="mt-3 rounded-2xl border border-red-200 bg-red-50/60 px-4 py-3 text-sm text-destructive">
-              Offene Meldung: {formatEuro(trustSums.frozen)} — Treuhand pausiert bis zur Klärung.
-            </p>
-          )}
-        </section>
-      )}
-
-      {bumpSales.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-brand/25 bg-brand-soft/30 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-card text-brand">
-              <Tag className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Order-Bumps</p>
-              <p className="font-display text-lg font-black text-brand-ink">
-                {bumpSales.length} Verkauf{bumpSales.length === 1 ? "" : "e"} · {formatEuro(bumpGrossCents)} Erlös
-              </p>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dein Anteil (80 %)</p>
-            <p className="font-display text-lg font-black text-brand">{formatEuro(bumpCreatorCents)}</p>
-          </div>
-        </div>
-      )}
-
-      {!isPro && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-gold/40 bg-gradient-to-r from-gold/15 via-gold/5 to-transparent p-5 sm:p-6">
-          <div className="flex items-start gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold/25 text-gold-foreground"><Sparkles className="h-5 w-5" /></span>
-            <div>
-              <div className="font-display text-lg font-black text-brand-ink">CreaHQ Pro · {PRO_MONTHLY_PRICE_LABEL} / Monat</div>
-              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                Startgebühr 10 % + 0,30 €, sinkt bis auf 5 %. Dazu 20 GB Speicher gesamt pro Konto, 10 Uploads pro Tag, Shop-Baukasten und Pro Spotlight.
-              </p>
-            </div>
-          </div>
-          <Link to="/pro" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
-            Pro entdecken <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-      )}
-
       <nav aria-label="Dashboard-Bereiche" className="mt-8 flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto rounded-3xl border border-border bg-card p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <TabBtn icon={<LayoutDashboard className="h-4 w-4" />} label="Übersicht" active={tab === "overview"} onClick={() => setTab("overview")} />
         <TabBtn icon={<Package className="h-4 w-4" />} label="Meine Listings" active={tab === "listings"} onClick={() => setTab("listings")} />
@@ -705,8 +638,8 @@ function Dashboard() {
             </div>
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={chartData}>
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
+                <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
                 <Tooltip formatter={(v: number) => `${v.toFixed(2)} €`} />
                 <Line type="monotone" dataKey="revenue" stroke="var(--brand)" strokeWidth={2} dot={false} />
               </LineChart>
@@ -769,8 +702,8 @@ function Dashboard() {
                 <div className="mt-6 h-72">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={filteredAnalyticsChart}>
-                      <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                       <Tooltip />
                       <Legend />
                       {!selectedAnalyticsListing && <Line type="monotone" dataKey="shopViews" name="Shop-Aufrufe" stroke="var(--brand)" strokeWidth={2} dot={false} />}
@@ -856,7 +789,7 @@ function Dashboard() {
                               {new Date(o.created_at).toLocaleDateString("de-DE")} · {o.total_cents === 0 ? "Kostenlos" : formatEuro(o.total_cents)}
                             </span>
                           </span>
-                          <span className="shrink-0 rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-bold text-brand">
+                          <span className="shrink-0 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-bold text-brand">
                             {ORDER_STATUS_LABEL[o.status] ?? o.status}
                           </span>
                         </button>
@@ -1021,7 +954,7 @@ function Dashboard() {
           {favorites.filter((f) => f.listing).length === 0 ? (
             <div className="rounded-[2rem] border-2 border-dashed border-brand/30 bg-card/40 p-10 text-center">
               <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><Heart className="h-6 w-6" /></span>
-              <p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nichts favorisiert.</p>
+              <h2 className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nichts favorisiert.</h2>
               <p className="mt-1 text-sm text-muted-foreground">Klick auf das Herz bei einem Produkt, dann landet es hier.</p>
             </div>
           ) : (
@@ -1079,7 +1012,7 @@ function Dashboard() {
       <div className="page-shell pb-0 pt-8">
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-border bg-card p-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Admin &amp; Founder</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Admin &amp; Founder</p>
             <h1 className="font-display text-lg font-black text-brand-ink">Betreiber-Ansicht</h1>
           </div>
           <div role="group" aria-label="Ansicht wählen" className="flex flex-wrap gap-2">
@@ -1246,17 +1179,17 @@ function PurchasedItemCard({
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               <span>von {seller?.handle ? `@${seller.handle}` : sellerName}</span>
               {seller?.is_verified && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand">
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-bold text-brand">
                   <BadgeCheck className="h-3 w-3" /> Verifiziert
                 </span>
               )}
               {seller?.is_pro && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-gold/20 px-2 py-0.5 text-[10px] font-bold text-gold-foreground">
+                <span className="inline-flex items-center gap-1 rounded-full bg-gold/20 px-2 py-0.5 text-xs font-bold text-gold-foreground">
                   <Crown className="h-3 w-3" /> Pro
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[11px] font-semibold text-muted-foreground">
+            <p className="mt-1 text-xs font-semibold text-muted-foreground">
               {licenseTypeLabel(item.license_type)}
               {item.qty > 1 ? ` · ${item.qty}×` : ""}
             </p>
@@ -1348,7 +1281,7 @@ function PurchasedItemCard({
                     }}
                   />
                 </label>
-                <span className="text-[11px] text-muted-foreground">JPG, PNG, WebP oder GIF · max. 5 MB pro Bild</span>
+                <span className="text-xs text-muted-foreground">JPG, PNG, WebP oder GIF · max. 5 MB pro Bild</span>
               </div>
               {reviewImages.length > 0 && (
                 <div className="flex flex-wrap gap-2">
@@ -1515,7 +1448,7 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">Downloads, Bewertungen und Problemfälle zu deinen Käufen.</p>
       </div>
-      {orders.length === 0 ? <div className="rounded-[2rem] border-2 border-dashed border-border bg-card/40 p-10 text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><ShoppingBag className="h-6 w-6" /></span><p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch keine Bestellungen.</p><p className="mt-1 text-sm text-muted-foreground">Deine Käufe erscheinen hier.</p></div> : (
+      {orders.length === 0 ? <div className="rounded-[2rem] border-2 border-dashed border-border bg-card/40 p-10 text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><ShoppingBag className="h-6 w-6" /></span><h2 className="mt-3 font-display text-lg font-bold text-brand-ink">Noch keine Bestellungen.</h2><p className="mt-1 text-sm text-muted-foreground">Deine Käufe erscheinen hier.</p></div> : (
         <ul className="space-y-3">
           {orders.map((o) => {
             const sh = ships.find((s) => s.order_id === o.id);
@@ -1557,7 +1490,7 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                 )}
                 {sh ? (
                   <a href={trackingUrl(sh.carrier, sh.tracking_number)} target="_blank" rel="noreferrer" className="mt-3 flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-brand-soft/50 px-4 py-2.5 hover:bg-brand-soft">
-                    <span><span className="block text-[10px] font-bold uppercase tracking-widest text-brand">Sendung verfolgen · {sh.carrier}</span><span className="font-mono text-sm font-bold text-brand-ink">{sh.tracking_number}</span></span>
+                    <span><span className="block text-xs font-bold uppercase tracking-widest text-brand">Sendung verfolgen · {sh.carrier}</span><span className="font-mono text-sm font-bold text-brand-ink">{sh.tracking_number}</span></span>
                     <Truck className="h-5 w-5 text-brand" />
                   </a>
                 ) : null}
@@ -1672,7 +1605,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
       </div>
       <div className="rounded-[2rem] border-2 border-dashed border-border bg-card/40 p-10 text-center">
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><TrendingUp className="h-6 w-6" /></span>
-        <p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nichts verkauft.</p>
+        <h2 className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nichts verkauft.</h2>
         <p className="mt-1 text-sm text-muted-foreground">Sobald jemand bei dir kauft, erscheint der Verkauf hier.</p>
       </div>
     </section>
@@ -1775,27 +1708,27 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                 Pauschal 20 % CreaHQ-Anteil, 80 % dein Anteil.
               </p>
             </div>
-            <span className="rounded-full bg-card px-3 py-1 text-[11px] font-bold text-brand-ink">
+            <span className="rounded-full bg-card px-3 py-1 text-xs font-bold text-brand-ink">
               {bumpSales.length} verkaufte Zusatz-Empfehlung{bumpSales.length === 1 ? "" : "en"}
             </span>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="rounded-2xl bg-card p-3">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Verkaufserlös</div>
+              <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Verkaufserlös</div>
               <strong className="mt-1 block font-display text-xl font-black text-brand-ink">{eur(bumpGrossCents)}</strong>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">CreaHQ-Anteil: {eur(bumpCreahqCents)}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">CreaHQ-Anteil: {eur(bumpCreahqCents)}</div>
             </div>
             <div className="rounded-2xl bg-card p-3">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dein Anteil (80 %)</div>
+              <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Dein Anteil (80 %)</div>
               <strong className="mt-1 block font-display text-xl font-black text-brand">{eur(bumpGrossCents - bumpCreahqCents)}</strong>
             </div>
           </div>
         </div>
       )}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-amber-700">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
-        <div className="rounded-3xl border border-red-200 bg-red-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-red-700">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
-        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5"><div className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
+        <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-amber-700">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
+        <div className="rounded-3xl border border-red-200 bg-red-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-red-700">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
+        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-emerald-700">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
       </div>
       <ul className="space-y-3">
         {sales.map((s) => (
@@ -1804,7 +1737,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
               <div className="min-w-0">
                 <div className="truncate font-display text-base font-bold text-brand-ink">{s.listing_title}</div>
                 {s.order_bump_source_listing_id && (
-                  <span className="mt-1 inline-flex rounded-full bg-brand-soft px-2.5 py-1 text-[10px] font-bold text-brand">
+                  <span className="mt-1 inline-flex rounded-full bg-brand-soft px-2.5 py-1 text-xs font-bold text-brand">
                     Zusatz-Empfehlung zu {s.order_bump_source_title ?? "einem Produkt"}
                   </span>
                 )}
@@ -1857,10 +1790,10 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                       </div>
                       <div>
                         <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">Status</div>
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${status.className}`}>
+                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${status.className}`}>
                           {status.label}
                         </span>
-                        <div className="mt-1 text-[11px] text-muted-foreground">{status.detail}</div>
+                        <div className="mt-1 text-xs text-muted-foreground">{status.detail}</div>
                       </div>
                     </div>
                     </>
@@ -1869,7 +1802,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
               </div>
               {s.listing_kind !== "service" ? null : s.shipment ? (
                 <div className="rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">Versendet mit {s.shipment.carrier}</div>
+                  <div className="text-xs font-bold uppercase tracking-widest text-emerald-700">Versendet mit {s.shipment.carrier}</div>
                   <div className="font-mono text-sm font-bold text-emerald-800">{s.shipment.tracking_number}</div>
                 </div>
               ) : (
@@ -1883,7 +1816,7 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
             </div>
             {s.listing_kind === "service" && (
               <div className="mt-4 rounded-2xl bg-surface px-4 py-3 text-sm text-brand-ink">
-                <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Lieferadresse</div>
+                <div className="mb-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">Lieferadresse</div>
                 {s.shipping_address ? (
                   <>
                     {s.shipping_address.name && <div className="font-semibold">{s.shipping_address.name}</div>}
@@ -1982,9 +1915,9 @@ function ReferralsTab() {
               </button>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl bg-surface p-3"><div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Eingeladen</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{data.invitedCount}</div></div>
-              <div className="rounded-2xl bg-surface p-3"><div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Bonus gutgeschrieben</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{data.rewardedCount}</div></div>
-              <div className="rounded-2xl bg-surface p-3"><div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Dein Code</div><div className="mt-1 font-mono text-lg font-black text-brand-ink">{data.code}</div></div>
+              <div className="rounded-2xl bg-surface p-3"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Eingeladen</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{data.invitedCount}</div></div>
+              <div className="rounded-2xl bg-surface p-3"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Bonus gutgeschrieben</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{data.rewardedCount}</div></div>
+              <div className="rounded-2xl bg-surface p-3"><div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Dein Code</div><div className="mt-1 font-mono text-lg font-black text-brand-ink">{data.code}</div></div>
             </div>
           </div>
           <div className="mt-5">
@@ -2143,7 +2076,7 @@ function StatCard({ icon, label, value, hint, tone = "brand" }: { icon: React.Re
   return (
     <div className="rounded-3xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${tones[tone]}`}>{icon}</span>
-      <div className="mt-4 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className="mt-4 text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
       <div className="mt-1 font-display text-3xl font-black tracking-tight text-brand-ink">{value}</div>
       {hint && <div className="mt-1 text-xs font-medium text-muted-foreground">{hint}</div>}
     </div>
@@ -2153,7 +2086,7 @@ function StatCard({ icon, label, value, hint, tone = "brand" }: { icon: React.Re
 function AnalyticsStat({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="rounded-2xl border border-border bg-surface p-4">
-      <div className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
       <div className="mt-1 font-display text-2xl font-black text-brand-ink">{typeof value === "number" ? value.toLocaleString("de-DE") : value}</div>
     </div>
   );
@@ -2177,7 +2110,7 @@ function EmptyListings() {
   return (
     <div className="rounded-[2rem] border-2 border-dashed border-brand/30 bg-card/40 p-10 text-center">
       <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand"><Package className="h-6 w-6" /></span>
-      <p className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nix online.</p>
+      <h2 className="mt-3 font-display text-lg font-bold text-brand-ink">Noch nix online.</h2>
       <p className="mt-1 text-sm text-muted-foreground">Klick "Neues Listing" und leg los.</p>
     </div>
   );

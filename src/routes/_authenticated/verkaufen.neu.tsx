@@ -557,7 +557,7 @@ function NewListingPage() {
         {STEP_GROUP_LABELS.map((label, i) => (
           <div key={label} className="flex-1">
             <div className={`h-2 rounded-full transition-colors ${currentStep.group >= i ? "bg-brand" : "bg-border"}`} />
-            <div className={`mt-1.5 hidden text-[11px] font-bold uppercase tracking-widest sm:block ${currentStep.group >= i ? "text-brand" : "text-muted-foreground"}`}>{label}</div>
+            <div className={`mt-1.5 hidden text-xs font-bold uppercase tracking-widest sm:block ${currentStep.group >= i ? "text-brand" : "text-muted-foreground"}`}>{label}</div>
           </div>
         ))}
       </div>
@@ -1014,7 +1014,7 @@ function NewListingPage() {
                     {existingImages.map((url, i) => (
                       <div key={url} className="relative overflow-hidden rounded-2xl border border-border bg-surface">
                         <img src={url} alt={`Vorhandenes Bild ${i + 1}`} className="aspect-square w-full object-cover" />
-                        {i === 0 && data.files.length === 0 && <span className="absolute left-0 top-0 rounded-br-xl bg-brand px-2 py-1 text-[10px] font-bold text-primary-foreground">Titelbild</span>}
+                        {i === 0 && data.files.length === 0 && <span className="absolute left-0 top-0 rounded-br-xl bg-brand px-2 py-1 text-xs font-bold text-primary-foreground">Titelbild</span>}
                         <button type="button" aria-label="Bild entfernen" onClick={() => setExistingImages((images) => images.filter((_, j) => j !== i))} className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-bl-xl bg-red-500 text-white">
                           <X className="h-4 w-4" />
                         </button>
@@ -1038,7 +1038,7 @@ function NewListingPage() {
                       <div key={`${f.name}-${i}`} className="relative overflow-hidden rounded-2xl border border-border bg-surface">
                         <img src={previews[i]} alt={f.name} className="aspect-square w-full object-cover" />
                         {i === 0 && (
-                          <span className="absolute left-0 top-0 rounded-br-xl bg-brand px-2 py-1 text-[10px] font-bold text-primary-foreground">Titelbild</span>
+                          <span className="absolute left-0 top-0 rounded-br-xl bg-brand px-2 py-1 text-xs font-bold text-primary-foreground">Titelbild</span>
                         )}
                         <button
                           type="button" aria-label="Bild entfernen"
@@ -1079,7 +1079,7 @@ function NewListingPage() {
 
               {sellerStatus && !sellerStatus.emailConfirmed && (
                 <div className="rounded-3xl border-2 border-amber-400/60 bg-amber-50/60 p-5 text-sm dark:bg-amber-500/10">
-                  <p className="font-display text-lg font-black text-brand-ink">E-Mail bestätigen</p>
+                  <h2 className="font-display text-lg font-black text-brand-ink">E-Mail bestätigen</h2>
                   <p className="mt-1 text-muted-foreground">
                     Bevor du verkaufen kannst, musst du deine E-Mail-Adresse{sellerStatus.email ? ` (${sellerStatus.email})` : ""} bestätigen.
                   </p>
@@ -1096,7 +1096,7 @@ function NewListingPage() {
 
               {sellerStatus && sellerStatus.taxStatusColumnAvailable && (!editId || !sellerStatus.taxStatus) && (
                 <div className="rounded-3xl border border-border bg-surface p-5">
-                  <p className="font-display text-lg font-black text-brand-ink">Steuerstatus</p>
+                  <h2 className="font-display text-lg font-black text-brand-ink">Steuerstatus</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Wähle einmalig, wie du steuerlich auftrittst. Du bist selbst für deine Steuern verantwortlich. Preise bleiben für Käufer brutto.
                   </p>
@@ -1175,19 +1175,19 @@ function NewListingPage() {
                 {previews[0] || existingImages[0] ? <img src={previews[0] ?? existingImages[0]} alt="Vorschau" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-brand/50"><Palette className="h-8 w-8" /></div>}
               </div>
               <div className="p-4">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-brand/70">{data.category || (data.kind === "digital" ? "Digital" : "Physisch")}</div>
+                <div className="text-xs font-bold uppercase tracking-widest text-brand/70">{data.category || (data.kind === "digital" ? "Digital" : "Physisch")}</div>
                 <div className="mt-0.5 line-clamp-2 font-display text-base font-bold text-brand-ink">{data.title || "Dein Titel"}</div>
                 <div className="mt-1 flex items-center justify-between">
                   <span className="font-display text-lg font-black text-brand">{(parseFloat(data.price.replace(",", ".")) || 0).toFixed(2)} €{data.billingInterval === "monthly" ? " / Monat" : ""}</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Star className="h-3 w-3" /> neu</span>
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Star className="h-3 w-3" /> neu</span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  <span className="rounded-md bg-brand/10 px-2 py-1 text-[10px] font-bold text-brand">{data.billingInterval === "monthly" ? "Monatliches Abo" : "Festpreis · Einmalzahlung"}</span>
+                  <span className="rounded-md bg-brand/10 px-2 py-1 text-xs font-bold text-brand">{data.billingInterval === "monthly" ? "Monatliches Abo" : "Festpreis · Einmalzahlung"}</span>
                   {data.hasCommercialLicense && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] font-bold text-brand-ink"><Tag className="h-3 w-3" /> Gewerbliche Lizenz</span>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-bold text-brand-ink"><Tag className="h-3 w-3" /> Gewerbliche Lizenz</span>
                   )}
                   {data.generatesLicenseKey && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[10px] font-bold text-brand-ink"><KeyRound className="h-3 w-3" /> Lizenzschlüssel</span>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-bold text-brand-ink"><KeyRound className="h-3 w-3" /> Lizenzschlüssel</span>
                   )}
                 </div>
               </div>
@@ -1280,7 +1280,7 @@ function PlanCard({ active, onClick, title, badge, desc }: { active: boolean; on
           {active && <Check className="h-3 w-3" />}
         </span>
         {title}
-        {badge && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand">{badge}</span>}
+        {badge && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-brand">{badge}</span>}
       </span>
       <span className="mt-1 block text-xs text-muted-foreground">{desc}</span>
     </button>

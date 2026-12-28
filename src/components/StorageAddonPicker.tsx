@@ -40,7 +40,7 @@ export function StorageAddonPicker({
           <h3 className="font-display text-base font-black text-brand-ink">Speicher-Add-on (nur Pro)</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             +{STORAGE_ADDON_STEP_GB} GB Speicher für {euro(STORAGE_ADDON_PRICE_CENTS_PER_STEP)}/Monat, in {STORAGE_ADDON_STEP_GB}-GB-Schritten wählbar.
-            Ohne aktives Pro zählen Add-on-Schritte nicht.
+            Die Zahlung läuft über Stripe. Ohne aktives Pro oder bei Nichtzahlung zählen Add-on-Schritte nicht.
           </p>
         </div>
       </div>

@@ -12,7 +12,7 @@ export function CartButton() {
     >
       <ShoppingCart className="h-5 w-5" />
       {totalCount > 0 && (
-        <span className="absolute right-1.5 top-1.5 grid h-4 w-4 place-items-center rounded-full bg-brand text-[9px] font-bold text-primary-foreground">
+        <span className="absolute right-1.5 top-1.5 grid h-4 w-4 place-items-center rounded-full bg-brand text-xs font-bold text-primary-foreground">
           {totalCount}
         </span>
       )}

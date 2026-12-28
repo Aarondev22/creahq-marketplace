@@ -182,12 +182,12 @@ export function SearchBar() {
               {state.recent.length > 0 && (
                 <section aria-label={t("Letzte Suchen")}>
                   <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t("Letzte Suchen")}</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("Letzte Suchen")}</span>
                     <button
                       type="button"
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={clearRecent}
-                      className="text-[11px] font-semibold text-brand hover:underline"
+                      className="text-xs font-semibold text-brand hover:underline"
                     >
                       {t("Alle löschen")}
                     </button>
@@ -219,7 +219,7 @@ export function SearchBar() {
                 </section>
               )}
               <section aria-label={t("Momentan beliebt")}>
-                <div className="px-4 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t("Momentan beliebt")}</div>
+                <div className="px-4 pb-1 pt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">{t("Momentan beliebt")}</div>
                 <ul>
                   {state.popular.map((term) => (
                     <li key={term}>

@@ -22,23 +22,23 @@ export function ListingGridCard({ listing, showKind = true }: { listing: Listing
           />
         ) : null}
         {listing.spotlight && (
-          <span className="absolute right-3 top-3 rounded-lg bg-brand px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-primary-foreground shadow">
+          <span className="absolute right-3 top-3 rounded-lg bg-brand px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-primary-foreground shadow">
             Pro Spotlight
           </span>
         )}
         {showKind && (
-          <span className="absolute left-3 top-3 rounded-lg bg-card/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-brand-ink backdrop-blur">
+          <span className="absolute left-3 top-3 rounded-lg bg-card/90 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-brand-ink backdrop-blur">
             {isDigital ? "Digital" : "Physisch"}
           </span>
         )}
       </div>
       <div className="flex flex-1 flex-col p-4">
-        <span className="min-h-4 truncate text-[10px] font-bold uppercase tracking-widest text-brand">{listing.category ?? "\u00a0"}</span>
+        <span className="min-h-4 truncate text-xs font-bold uppercase tracking-widest text-brand">{listing.category ?? "\u00a0"}</span>
         <h3 className="mt-0.5 min-h-[2.5rem] line-clamp-2 font-display text-sm font-bold leading-snug text-brand-ink">
           {listing.title}
         </h3>
         {typeof listing.download_count === "number" && listing.download_count > 0 && (
-          <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+          <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
             <Download className="h-3 w-3" /> {listing.download_count} Downloads
           </span>
         )}
@@ -47,11 +47,11 @@ export function ListingGridCard({ listing, showKind = true }: { listing: Listing
             {(listing.price_cents / 100).toFixed(2)} €{clarity.priceSuffix}
           </span>
           {listing.file_badge && (
-            <span className="inline-block rounded-lg border border-border bg-surface px-2 py-1 text-[10px] font-bold text-muted-foreground">
+            <span className="inline-block rounded-lg border border-border bg-surface px-2 py-1 text-xs font-bold text-muted-foreground">
               {listing.file_badge}
             </span>
           )}
-          <span className="inline-block rounded-lg border border-border bg-surface px-2 py-1 text-[10px] font-bold text-muted-foreground">
+          <span className="inline-block rounded-lg border border-border bg-surface px-2 py-1 text-xs font-bold text-muted-foreground">
             {clarity.badge}
           </span>
         </span>

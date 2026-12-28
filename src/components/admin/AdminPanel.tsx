@@ -481,7 +481,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
             type="button"
             onClick={() => setTab(key)}
             aria-pressed={tab === key}
-            className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-bold transition ${
+            className={`flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-bold transition ${
               tab === key
                 ? "border-brand bg-brand text-primary-foreground shadow-sm"
                 : "border-border bg-card/40 text-muted-foreground hover:border-brand/50 hover:text-foreground"
@@ -556,15 +556,15 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                     </div>
                     <span className="flex shrink-0 flex-wrap justify-end gap-1">
                       {message.priority === "high" && (
-                        <span className="rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white">Wichtig</span>
+                        <span className="rounded-full bg-red-600 px-2 py-1 text-xs font-bold text-white">Wichtig</span>
                       )}
-                      <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700"}`}>
+                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700"}`}>
                         {message.handled ? "Erledigt" : "Offen"}
                       </span>
                     </span>
                   </div>
                   {message.topic && (
-                    <p className="mt-2 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                    <p className="mt-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
                       Anliegen: {message.topic === "anfrage" ? "Tarif / Extras" : message.topic === "bug" ? "Bug" : message.topic === "kooperation" ? "Kooperation" : "Allgemeine Frage"}
                     </p>
                   )}
@@ -587,7 +587,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                     </p>
                   )}
                   <div className="mt-3 flex items-center justify-between gap-2">
-                    <time className="text-[10px] text-muted-foreground" dateTime={message.created_at}>
+                    <time className="text-xs text-muted-foreground" dateTime={message.created_at}>
                       {new Date(message.created_at).toLocaleString("de-DE")}
                     </time>
                     {!message.handled && (
@@ -624,17 +624,17 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       </p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">{dispute.reason}</p>
                       {dispute.resolution_note && (
-                        <p className="mt-1 rounded-xl bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-800">{dispute.resolution_note}</p>
+                        <p className="mt-1 rounded-xl bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-800">{dispute.resolution_note}</p>
                       )}
                     </div>
-                    <time className="shrink-0 text-[10px] text-muted-foreground">
+                    <time className="shrink-0 text-xs text-muted-foreground">
                       {new Date(dispute.created_at).toLocaleDateString("de-DE")}
                     </time>
                   </div>
                   <ol className="mt-3 max-h-56 space-y-2 overflow-y-auto rounded-xl bg-surface p-3">
                     {dispute.messages.map((message) => (
                       <li key={message.id} className="rounded-lg bg-card p-2">
-                        <div className="flex justify-between gap-2 text-[10px] font-bold text-muted-foreground">
+                        <div className="flex justify-between gap-2 text-xs font-bold text-muted-foreground">
                           <span>{message.sender_name}</span>
                           <time>{new Date(message.created_at).toLocaleString("de-DE")}</time>
                         </div>
@@ -717,9 +717,9 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                   </div>
                   {r.note && <p className="mt-1 text-xs text-muted-foreground">{r.note}</p>}
                   {r.evidence_url && /^https?:\/\//i.test(r.evidence_url) && <a href={r.evidence_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-brand underline">Nachweis / Original-Link ansehen</a>}
-                  {r.admin_note && <p className="mt-1 rounded-xl bg-brand-soft/60 px-2 py-1 text-[11px] text-brand-ink">{r.admin_note}</p>}
+                  {r.admin_note && <p className="mt-1 rounded-xl bg-brand-soft/60 px-2 py-1 text-xs text-brand-ink">{r.admin_note}</p>}
                   {r.status === "open" && (
-                    <p className="mt-1 text-[10px] text-muted-foreground">Status: {r.status}{r.ai_handled ? " · von KI erledigt" : ""}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Status: {r.status}{r.ai_handled ? " · von KI erledigt" : ""}</p>
                   )}
                   {r.status === "open" && (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -850,11 +850,11 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                   )}
                   {r.status !== "open" && (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-700">
                         <Check className="h-3 w-3" /> Erledigt von Admin
                       </span>
                       {r.resolved_at && (
-                        <time dateTime={r.resolved_at} className="text-[10px] text-muted-foreground">
+                        <time dateTime={r.resolved_at} className="text-xs text-muted-foreground">
                           {new Date(r.resolved_at).toLocaleString("de-DE")}
                         </time>
                       )}
@@ -966,19 +966,19 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-brand-ink">{l.title}</p>
-                      <p className="truncate text-[11px] text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {l.status === "published" ? "online" : "pausiert"}</p>
+                      <p className="truncate text-xs text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {l.status === "published" ? "online" : "pausiert"}</p>
                       <div className="mt-1 flex flex-wrap gap-1">
-                        {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-700">Gesperrt</span>}
+                        {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-black text-red-700">Gesperrt</span>}
                         {l.status === "draft" && (
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : "bg-orange-100 text-orange-800"}`}>
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : "bg-orange-100 text-orange-800"}`}>
                             {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : "Pausiert"}
                           </span>
                         )}
-                        {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-black text-blue-700">Offene Prüfung</span>}
-                        {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700">KI</span>}
+                        {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-black text-blue-700">Offene Prüfung</span>}
+                        {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-black text-violet-700">KI</span>}
                       </div>
-                      {l.moderation_note && <p className="mt-1 truncate text-[11px] text-muted-foreground">{l.moderation_note}</p>}
-                      <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
+                      {l.moderation_note && <p className="mt-1 truncate text-xs text-muted-foreground">{l.moderation_note}</p>}
+                      <p className="mt-0.5 text-xs font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
                     </div>
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -1026,7 +1026,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
           </div>
         ) : tab === "products" ? (
           <div className="space-y-3">
-            <p className="rounded-xl bg-brand-soft/50 px-3 py-2 text-[11px] text-muted-foreground">
+            <p className="rounded-xl bg-brand-soft/50 px-3 py-2 text-xs text-muted-foreground">
               Nur Ansicht. Freigeben, Sperren, Pausieren und Löschen findest du im Tab „Moderation“ – dort landen auch alle KI-Entscheidungen.
             </p>
             <form onSubmit={(e) => { e.preventDefault(); void load(); }} className="flex gap-2">
@@ -1035,12 +1035,12 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
             </form>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Kategorien (mehrere möglich)</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Kategorien (mehrere möglich)</span>
                 {categories.length > 0 && (
                   <button
                     type="button"
                     onClick={() => { setCategories([]); setProductPage(1); }}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-2 text-[10px] font-bold text-muted-foreground hover:text-foreground"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-2 text-xs font-bold text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-3 w-3" /> Auswahl löschen
                   </button>
@@ -1078,20 +1078,20 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       </span>
                       <div className="min-w-0 flex-1">
                         <a href={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-bold text-brand-ink hover:text-brand">{l.title}</a>
-                        <p className="text-[11px] text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.category ?? "ohne Kategorie"}</p>
+                        <p className="text-xs text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.category ?? "ohne Kategorie"}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-1">
-                          {l.status === "published" && l.moderation_status === "approved" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700">Online</span>}
-                          {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-black text-blue-700">Offene Prüfung</span>}
-                          {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-black text-red-700">Gesperrt</span>}
+                          {l.status === "published" && l.moderation_status === "approved" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-black text-emerald-700">Online</span>}
+                          {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-black text-blue-700">Offene Prüfung</span>}
+                          {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-black text-red-700">Gesperrt</span>}
                           {l.status !== "published" && (
-                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : l.moderation_note === "admin_paused" ? "bg-orange-100 text-orange-800" : "bg-muted text-muted-foreground"}`}>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : l.moderation_note === "admin_paused" ? "bg-orange-100 text-orange-800" : "bg-muted text-muted-foreground"}`}>
                               {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : l.status === "archived" ? "Archiviert" : "Pausiert / Entwurf"}
                             </span>
                           )}
-                          {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700">KI</span>}
+                          {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-black text-violet-700">KI</span>}
                         </div>
-                        {l.moderation_note && <p className="mt-1 truncate text-[11px] text-muted-foreground">{l.moderation_note}</p>}
-                        <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
+                        {l.moderation_note && <p className="mt-1 truncate text-xs text-muted-foreground">{l.moderation_note}</p>}
+                        <p className="mt-0.5 text-xs font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
                       </div>
                     </div>
                   </li>
@@ -1156,8 +1156,8 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-brand-ink">
                           {u.display_name ?? "Ohne Namen"}
-                          {u.is_pro && <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-black text-gold-foreground shadow-sm">PRO</span>}
-                          {u.is_verified && <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand"><BadgeCheck className="h-3 w-3" /> Verifiziert</span>}
+                          {u.is_pro && <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-black text-gold-foreground shadow-sm">PRO</span>}
+                          {u.is_verified && <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-bold text-brand"><BadgeCheck className="h-3 w-3" /> Verifiziert</span>}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
                           @{u.handle ?? "—"} · {u.roles.join(", ") || "buyer"}
@@ -1303,7 +1303,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
               className="w-full rounded-2xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
             />
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted-foreground">{messageDraft.length}/4000</span>
+              <span className="text-xs text-muted-foreground">{messageDraft.length}/4000</span>
               <button
                 type="submit"
                 disabled={messageSending || !messageDraft.trim()}

@@ -130,7 +130,7 @@ export function ProfileMenu() {
                 <ShoppingCart className="mr-2 h-4 w-4" />
                 {t("Warenkorb")}
                 {totalCount > 0 && (
-                  <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-primary-foreground">
+                  <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-primary-foreground">
                     {totalCount}
                   </span>
                 )}

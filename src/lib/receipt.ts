@@ -127,17 +127,17 @@ export function buildReceiptHtml(order: ReceiptOrder, buyerEmail: string | null,
   h1 { font-size: 24px; margin: 0 0 4px; }
   h2 { font-size: 14px; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .06em; color: #6b7280; }
   .muted { color: #6b7280; font-size: 12px; }
-  .small { color: #6b7280; font-size: 11px; margin-top: 2px; }
+  .small { color: #6b7280; font-size: 12px; margin-top: 2px; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .head { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #111827; padding-bottom: 16px; margin-bottom: 20px; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .box { border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 9px 0; border-bottom: 1px solid #e5e7eb; vertical-align: top; font-size: 13px; }
-  th { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #6b7280; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #6b7280; }
   .right { text-align: right; white-space: nowrap; }
   .total td { border-bottom: 0; font-size: 16px; font-weight: 800; padding-top: 14px; }
-  .footer { margin-top: 24px; font-size: 11px; color: #6b7280; line-height: 1.6; }
+  .footer { margin-top: 24px; font-size: 12px; color: #6b7280; line-height: 1.6; }
   @media print { body { padding: 0; } }
 </style>
 </head>
@@ -236,7 +236,7 @@ export function buildMonthlyInvoiceHtml(invoice: MonthlyInvoiceData): string {
   td { padding: 9px 0; border-bottom: 1px solid #e5e7eb; font-size: 13px; }
   .right { text-align: right; white-space: nowrap; }
   .total td { border-bottom: 0; font-size: 16px; font-weight: 800; padding-top: 14px; }
-  .footer { margin-top: 24px; font-size: 11px; color: #6b7280; line-height: 1.6; }
+  .footer { margin-top: 24px; font-size: 12px; color: #6b7280; line-height: 1.6; }
   @media print { body { padding: 0; } }
 </style>
 </head>
