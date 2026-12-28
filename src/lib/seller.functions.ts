@@ -20,6 +20,11 @@ import {
 import { normalizeSellerTaxStatus, type SellerTaxStatus } from "@/lib/tax-rules";
 import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
 import { STORAGE_ADDON_PRICE_CENTS_PER_STEP, STORAGE_ADDON_STEP_GB } from "@/lib/listing-limits";
+import {
+  isStripeSubscriptionEnded,
+  planStorageAddonChange,
+  storageAddonEntitlement,
+} from "@/lib/storage-addon-rules";
 
 const SELLER_TAX_STATUS_MESSAGE =
   "Bitte wähle zuerst deinen Steuerstatus (Kleinunternehmer oder gewerblicher Verkäufer), bevor du dein erstes Produkt veröffentlichst.";
@@ -783,31 +788,50 @@ export const updateStorageAddon = createServerFn({ method: "POST" })
       };
     };
 
-    if (data.steps === state.steps && (data.steps === 0 || state.subscriptionId)) {
-      return baseResult(state.steps, []);
-    }
-
-    let subscriptionToUpdate: { id: string; itemId: string } | null = null;
+    // Live-Status des laufenden Abos prüfen, damit nie ein zweiter Checkout entsteht.
+    let liveSubscription: { id: string; itemId: string | null; status: string } | null = null;
+    let lookupFailed = false;
     if (state.subscriptionId && secret) {
       const { default: Stripe } = await import("stripe");
       const stripe = new Stripe(secret);
       try {
         const subscription = await stripe.subscriptions.retrieve(state.subscriptionId);
-        const item = subscription.items.data[0];
-        if (item && (subscription.status === "active" || subscription.status === "trialing" || subscription.status === "past_due")) {
-          subscriptionToUpdate = { id: subscription.id, itemId: item.id };
-        }
+        liveSubscription = {
+          id: subscription.id,
+          itemId: subscription.items.data[0]?.id ?? null,
+          status: subscription.status,
+        };
       } catch (error) {
-        console.warn("[storage-addon] Stripe subscription lookup failed", error);
+        const err = error as { code?: string; raw?: { code?: string } } | null;
+        const code = err?.code ?? err?.raw?.code;
+        if (code === "resource_missing") {
+          // Abo existiert nicht mehr bei Stripe: als beendet behandeln.
+          liveSubscription = { id: state.subscriptionId, itemId: null, status: "canceled" };
+        } else {
+          lookupFailed = true;
+          console.warn("[storage-addon] Stripe subscription lookup failed", error);
+        }
       }
     }
 
-    if (data.steps === 0) {
-      if (subscriptionToUpdate && secret) {
+    const changePlan = planStorageAddonChange({
+      requestedSteps: data.steps,
+      currentSteps: state.steps,
+      subscriptionId: state.subscriptionId,
+      subscriptionStatus: liveSubscription?.status ?? state.status,
+      subscriptionLookupFailed: lookupFailed,
+      hasStripeSecret: Boolean(secret),
+      pendingCheckout: !state.subscriptionId && state.status === "pending",
+    });
+    if (changePlan.action === "blocked") throw new Error(changePlan.message);
+    if (changePlan.action === "noop") return baseResult(state.steps, []);
+
+    if (changePlan.action === "cancel") {
+      if (liveSubscription && !isStripeSubscriptionEnded(liveSubscription.status) && secret) {
         const { default: Stripe } = await import("stripe");
         const stripe = new Stripe(secret);
         try {
-          await stripe.subscriptions.cancel(subscriptionToUpdate.id);
+          await stripe.subscriptions.cancel(liveSubscription.id);
         } catch (error) {
           console.warn("[storage-addon] Stripe subscription cancel failed", error);
           throw new Error("Das Speicher-Add-on konnte bei Stripe nicht gekündigt werden. Bitte versuche es erneut.");
@@ -828,25 +852,51 @@ export const updateStorageAddon = createServerFn({ method: "POST" })
       return baseResult(0, paused);
     }
 
-    if (subscriptionToUpdate && secret) {
+    if (changePlan.action === "update") {
+      const itemId = liveSubscription?.itemId ?? null;
+      if (!itemId || !secret) {
+        throw new Error("Dein Speicher-Add-on konnte bei Stripe nicht geändert werden. Bitte versuche es erneut.");
+      }
       const { default: Stripe } = await import("stripe");
       const stripe = new Stripe(secret);
-      const updated = await stripe.subscriptions.update(subscriptionToUpdate.id, {
-        items: [{ id: subscriptionToUpdate.itemId, quantity: data.steps }],
-        metadata: { addon_steps: String(data.steps) },
+      let updated: import("stripe").Stripe.Subscription;
+      try {
+        // Mengenänderung im laufenden Abo: kein zweiter Checkout, keine Sofort-Rechnung.
+        updated = await stripe.subscriptions.update(changePlan.subscriptionId, {
+          items: [{ id: itemId, quantity: changePlan.steps }],
+          proration_behavior: "create_prorations",
+          metadata: { addon_steps: String(changePlan.steps) },
+        });
+      } catch (error) {
+        console.warn("[storage-addon] Stripe subscription update failed", error);
+        throw new Error("Die Menge des Speicher-Add-ons konnte bei Stripe nicht geändert werden. Bitte versuche es erneut.");
+      }
+      const updatedItem = updated.items.data[0];
+      const entitlement = storageAddonEntitlement({
+        status: updated.status,
+        requestedSteps: changePlan.steps,
+        pricePerStepCents: updatedItem?.price?.unit_amount ?? undefined,
+        currency: updatedItem?.price?.currency ?? null,
       });
       const { error } = await context.supabase
         .from("profiles")
-        .update({ extra_storage_steps: data.steps, storage_addon_status: updated.status } as never)
+        .update(
+          {
+            extra_storage_steps: entitlement.entitledSteps,
+            storage_addon_status: updated.status,
+          } as never,
+        )
         .eq("id", context.userId);
       if (error && !/storage_addon|extra_storage_steps/.test(error.message ?? "")) {
         throw new Error("Das Speicher-Add-on konnte nicht gespeichert werden.");
       }
-      const paused = await pauseListingsOverStorageQuota(context.userId, true, data.steps);
-      return baseResult(data.steps, paused);
+      const paused = entitlement.shouldPauseOverQuota
+        ? await pauseListingsOverStorageQuota(context.userId, true, entitlement.entitledSteps)
+        : [];
+      return baseResult(entitlement.entitledSteps, paused);
     }
 
-    // Neues Add-on: echter Stripe-Abo-Checkout über den Server.
+    // Neues Add-on oder beendetes Abo: echter Stripe-Abo-Checkout über den Server.
     if (!secret) {
       throw new Error("Zahlungen sind wegen Wartungsarbeiten vorübergehend nicht verfügbar.");
     }
@@ -889,7 +939,10 @@ export const updateStorageAddon = createServerFn({ method: "POST" })
     if (!session.url) throw new Error("Stripe hat keine Checkout-URL zurückgegeben.");
     const { error } = await context.supabase
       .from("profiles")
-      .update({ storage_addon_status: "pending" } as never)
+      .update({
+        storage_addon_status: "pending",
+        storage_addon_stripe_subscription_id: null,
+      } as never)
       .eq("id", context.userId);
     if (error && !/storage_addon/.test(error.message ?? "")) {
       throw new Error("Das Speicher-Add-on konnte nicht vorbereitet werden.");

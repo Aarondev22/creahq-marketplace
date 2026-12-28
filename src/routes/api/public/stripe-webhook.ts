@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { addonStepsFromStripe, storageAddonEntitlement } from "@/lib/storage-addon-rules";
 import { isProActive } from "@/lib/shopTheme";
 import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
+import { storageAddonPaymentFailedPatch } from "@/lib/storage-addon-rules";
 
 export const Route = createFileRoute("/api/public/stripe-webhook")({
   component: () => null,
@@ -166,7 +167,7 @@ export async function POST(request: Request) {
     if (profileError) throw profileError;
     const { error: updateError } = await supabaseAdmin
       .from("profiles")
-      .update({ extra_storage_steps: 0, storage_addon_status: "past_due" } as never)
+      .update(storageAddonPaymentFailedPatch() as never)
       .eq("id", userId);
     if (updateError) throw updateError;
     const proActive = isProActive(Boolean(profile?.is_pro), profile?.pro_expires_at ?? null);

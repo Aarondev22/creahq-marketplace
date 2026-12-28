@@ -2,6 +2,7 @@ import { evaluateListingLifecycle, evaluateShopCodeLifecycle, inactivityReferenc
 import { isProActive } from "@/lib/shopTheme";
 import { normalizeStorageAddonSteps } from "@/lib/listing-limits";
 import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
+import { isStripeSubscriptionEnded } from "@/lib/storage-addon-rules";
 
 export type LifecycleJobSummary = {
   ranAt: string;
@@ -168,10 +169,26 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
 
   // 3. Pro-Ablauf / Nichtzahlung: Pro beenden, Add-on kündigen, Shop-Code pausieren,
   //    Produkte über dem Free-Kontingent pausieren (nie löschen).
+  const stripeSecret = process.env["STRIPE_SECRET_KEY"];
+  const cancelAddonSubscription = async (
+    subscriptionId: string,
+  ): Promise<{ canceled: boolean; error?: string }> => {
+    if (!stripeSecret) return { canceled: false, error: "Stripe-Schlüssel fehlt" };
+    try {
+      const { default: Stripe } = await import("stripe");
+      const stripe = new Stripe(stripeSecret);
+      await stripe.subscriptions.cancel(subscriptionId);
+      return { canceled: true };
+    } catch (error) {
+      console.warn("[lifecycle-job] addon cancel failed", error);
+      return { canceled: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+  const failedAddonCancelIds = new Set<string>();
   try {
     const { data: proRows, error } = await admin
       .from("profiles")
-      .select("id,is_pro,pro_expires_at,extra_storage_steps,storage_addon_stripe_subscription_id,shop_theme,shop_code_paused_at")
+      .select("id,is_pro,pro_expires_at,extra_storage_steps,storage_addon_stripe_subscription_id,storage_addon_status,shop_theme,shop_code_paused_at")
       .eq("is_pro", true);
     if (error) throw error;
     for (const profile of (proRows ?? []) as {
@@ -180,26 +197,36 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
       pro_expires_at: string | null;
       extra_storage_steps: number | null;
       storage_addon_stripe_subscription_id: string | null;
+      storage_addon_status: string | null;
       shop_theme: Record<string, unknown> | null;
       shop_code_paused_at: string | null;
     }[]) {
       if (isProActive(Boolean(profile.is_pro), profile.pro_expires_at, nowMs)) continue;
       try {
-        if (profile.storage_addon_stripe_subscription_id && process.env["STRIPE_SECRET_KEY"]) {
-          const { default: Stripe } = await import("stripe");
-          const stripe = new Stripe(process.env["STRIPE_SECRET_KEY"]);
-          await stripe.subscriptions.cancel(profile.storage_addon_stripe_subscription_id).catch((error) => {
-            console.warn("[lifecycle-job] addon cancel failed", error);
-          });
+        let addonEnded = true;
+        if (profile.storage_addon_stripe_subscription_id) {
+          if (!isStripeSubscriptionEnded(profile.storage_addon_status)) {
+            const cancelResult = await cancelAddonSubscription(profile.storage_addon_stripe_subscription_id);
+            addonEnded = cancelResult.canceled;
+            if (!addonEnded) {
+              failedAddonCancelIds.add(profile.id);
+              summary.errors.push(
+                `addon_cancel:${profile.id}: ${cancelResult.error ?? "unbekannt"}`,
+              );
+            }
+          }
         }
         const theme = (profile.shop_theme && typeof profile.shop_theme === "object" ? profile.shop_theme : {}) as Record<string, unknown>;
         const hasCode = Boolean(String(theme.customHtml ?? "").trim() || String(theme.customCss ?? "").trim());
         const update: Record<string, unknown> = {
           is_pro: false,
           extra_storage_steps: 0,
-          storage_addon_status: "canceled",
-          storage_addon_stripe_subscription_id: null,
         };
+        // Abo-ID nur leeren, wenn das Abo bei Stripe wirklich beendet ist.
+        if (addonEnded) {
+          update.storage_addon_status = "canceled";
+          update.storage_addon_stripe_subscription_id = null;
+        }
         if (hasCode && !profile.shop_code_paused_at) update.shop_code_paused_at = nowIso;
         const { error: updateError } = await admin.from("profiles").update(update).eq("id", profile.id);
         if (updateError) throw updateError;
@@ -213,6 +240,44 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
     }
   } catch (error) {
     summary.errors.push(`pro_profiles: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  // 3b. Offene Add-on-Kündigungen ohne aktives Pro erneut versuchen.
+  try {
+    const { data: retryRows, error } = await admin
+      .from("profiles")
+      .select("id,storage_addon_stripe_subscription_id,storage_addon_status")
+      .eq("is_pro", false)
+      .not("storage_addon_stripe_subscription_id", "is", null);
+    if (error) throw error;
+    for (const profile of (retryRows ?? []) as {
+      id: string;
+      storage_addon_stripe_subscription_id: string | null;
+      storage_addon_status: string | null;
+    }[]) {
+      if (!profile.storage_addon_stripe_subscription_id) continue;
+      if (failedAddonCancelIds.has(profile.id)) continue;
+      if (!isStripeSubscriptionEnded(profile.storage_addon_status)) {
+        const cancelResult = await cancelAddonSubscription(profile.storage_addon_stripe_subscription_id);
+        if (!cancelResult.canceled) {
+          summary.errors.push(
+            `addon_cancel_retry:${profile.id}: ${cancelResult.error ?? "unbekannt"}`,
+          );
+          continue;
+        }
+      }
+      const { error: clearError } = await admin
+        .from("profiles")
+        .update({ storage_addon_status: "canceled", storage_addon_stripe_subscription_id: null })
+        .eq("id", profile.id);
+      if (clearError) {
+        summary.errors.push(
+          `addon_cancel_retry:${profile.id}: ${clearError instanceof Error ? clearError.message : String(clearError)}`,
+        );
+      }
+    }
+  } catch (error) {
+    summary.errors.push(`addon_retry: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   // 4. Pausierte Shop-Codes nach 90 Tagen löschen (mit Vorwarnung ab Tag 85 in der UI).
