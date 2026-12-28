@@ -34,6 +34,7 @@ const legal: Item[] = [
   { label: "Widerruf", to: "/widerruf" },
   { label: "Cookies", to: "/cookies" },
   { label: "Regeln", to: "/regeln" },
+  { label: "Barrierefreiheit", to: "/barrierefreiheit" },
 ];
 
 const socials = [

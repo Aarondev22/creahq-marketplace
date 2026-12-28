@@ -52,6 +52,7 @@ export const Route = createFileRoute("/browse")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
+    links: [{ rel: "canonical", href: "https://creahq.lovable.app/browse" }],
   }),
   component: BrowsePage,
   errorComponent: ({ error }) => <div className="p-10 text-center text-sm">{(error as Error).message}</div>,

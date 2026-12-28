@@ -2,5 +2,11 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /dashboard
+Disallow: /einstellungen
+Disallow: /nachrichten
+Disallow: /chat
+Disallow: /warenkorb
+Disallow: /checkout
+Disallow: /verkaufen/neu
 
 Sitemap: https://creahq.lovable.app/sitemap.xml

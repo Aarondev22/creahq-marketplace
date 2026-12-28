@@ -2,11 +2,18 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://creahq.lovable.app/</loc></url>
   <url><loc>https://creahq.lovable.app/browse</loc></url>
+  <url><loc>https://creahq.lovable.app/kategorien</loc></url>
   <url><loc>https://creahq.lovable.app/pro</loc></url>
   <url><loc>https://creahq.lovable.app/gebuehren</loc></url>
   <url><loc>https://creahq.lovable.app/hilfe</loc></url>
+  <url><loc>https://creahq.lovable.app/regeln</loc></url>
+  <url><loc>https://creahq.lovable.app/kontakt</loc></url>
+  <url><loc>https://creahq.lovable.app/cookies</loc></url>
+  <url><loc>https://creahq.lovable.app/ueber</loc></url>
+  <url><loc>https://creahq.lovable.app/verkaufen/guide</loc></url>
   <url><loc>https://creahq.lovable.app/agb</loc></url>
   <url><loc>https://creahq.lovable.app/datenschutz</loc></url>
   <url><loc>https://creahq.lovable.app/widerruf</loc></url>
   <url><loc>https://creahq.lovable.app/impressum</loc></url>
+  <url><loc>https://creahq.lovable.app/barrierefreiheit</loc></url>
 </urlset>

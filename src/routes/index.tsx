@@ -23,6 +23,37 @@ export const Route = createFileRoute("/")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    links: [{ rel: "canonical", href: "https://creahq.lovable.app/" }],
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify({
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Organization",
+              "@id": "https://creahq.lovable.app/#organization",
+              name: "CreaHQ",
+              url: "https://creahq.lovable.app/",
+              logo: "https://creahq.lovable.app/icon-512.png",
+            },
+            {
+              "@type": "WebSite",
+              "@id": "https://creahq.lovable.app/#website",
+              name: "CreaHQ",
+              url: "https://creahq.lovable.app/",
+              inLanguage: "de",
+              publisher: { "@id": "https://creahq.lovable.app/#organization" },
+              potentialAction: {
+                "@type": "SearchAction",
+                target: "https://creahq.lovable.app/browse?q={search_term_string}",
+                "query-input": "required name=search_term_string",
+              },
+            },
+          ],
+        }),
+      },
+    ],
   }),
   loader: async ({ context }) => {
     await Promise.all([

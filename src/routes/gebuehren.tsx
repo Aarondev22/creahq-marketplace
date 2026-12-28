@@ -13,6 +13,7 @@ export const Route = createFileRoute("/gebuehren")({
       { title: "Gebühren — CreaHQ" },
       { name: "description", content: "Keine monatliche Gebühr. Faire Provision pro Verkauf, die mit dir wächst." },
     ],
+    links: [{ rel: "canonical", href: "https://creahq.lovable.app/gebuehren" }],
   }),
   component: FeesPage,
 });

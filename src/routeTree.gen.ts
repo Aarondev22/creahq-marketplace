@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AgbRouteImport } from './routes/agb'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as BarrierefreiheitRouteImport } from './routes/barrierefreiheit'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as CookiesRouteImport } from './routes/cookies'
 import { Route as DatenschutzRouteImport } from './routes/datenschutz'
@@ -59,6 +60,11 @@ const AgbRoute = AgbRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BarrierefreiheitRoute = BarrierefreiheitRouteImport.update({
+  id: '/barrierefreiheit',
+  path: '/barrierefreiheit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BrowseRoute = BrowseRouteImport.update({
@@ -209,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agb': typeof AgbRoute
   '/auth': typeof AuthRoute
+  '/barrierefreiheit': typeof BarrierefreiheitRoute
   '/browse': typeof BrowseRoute
   '/cookies': typeof CookiesRoute
   '/datenschutz': typeof DatenschutzRoute
@@ -242,6 +249,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agb': typeof AgbRoute
   '/auth': typeof AuthRoute
+  '/barrierefreiheit': typeof BarrierefreiheitRoute
   '/browse': typeof BrowseRoute
   '/cookies': typeof CookiesRoute
   '/datenschutz': typeof DatenschutzRoute
@@ -277,6 +285,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/agb': typeof AgbRoute
   '/auth': typeof AuthRoute
+  '/barrierefreiheit': typeof BarrierefreiheitRoute
   '/browse': typeof BrowseRoute
   '/cookies': typeof CookiesRoute
   '/datenschutz': typeof DatenschutzRoute
@@ -312,6 +321,7 @@ export interface FileRouteTypes {
     | '/'
     | '/agb'
     | '/auth'
+    | '/barrierefreiheit'
     | '/browse'
     | '/cookies'
     | '/datenschutz'
@@ -345,6 +355,7 @@ export interface FileRouteTypes {
     | '/'
     | '/agb'
     | '/auth'
+    | '/barrierefreiheit'
     | '/browse'
     | '/cookies'
     | '/datenschutz'
@@ -379,6 +390,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/agb'
     | '/auth'
+    | '/barrierefreiheit'
     | '/browse'
     | '/cookies'
     | '/datenschutz'
@@ -414,6 +426,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AgbRoute: typeof AgbRoute
   AuthRoute: typeof AuthRoute
+  BarrierefreiheitRoute: typeof BarrierefreiheitRoute
   BrowseRoute: typeof BrowseRoute
   CookiesRoute: typeof CookiesRoute
   DatenschutzRoute: typeof DatenschutzRoute
@@ -467,6 +480,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/barrierefreiheit': {
+      id: '/barrierefreiheit'
+      path: '/barrierefreiheit'
+      fullPath: '/barrierefreiheit'
+      preLoaderRoute: typeof BarrierefreiheitRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/browse': {
@@ -692,6 +712,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AgbRoute: AgbRoute,
   AuthRoute: AuthRoute,
+  BarrierefreiheitRoute: BarrierefreiheitRoute,
   BrowseRoute: BrowseRoute,
   CookiesRoute: CookiesRoute,
   DatenschutzRoute: DatenschutzRoute,

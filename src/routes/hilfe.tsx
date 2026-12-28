@@ -7,5 +7,5 @@ export const Route = createFileRoute("/hilfe")({
     { property: "og:title", content: "Hilfe & Fragen — CreaHQ" },
     { property: "og:description", content: "Wichtige Informationen für Käufer und Verkäufer." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
-  ] }), component: FaqStickerBoard,
+  ], links: [{ rel: "canonical", href: "https://creahq.lovable.app/hilfe" }] }), component: FaqStickerBoard,
 });
