@@ -715,6 +715,28 @@ export const clearUserPause = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const warnUser = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { userId: string; note?: string }) => ({
+    userId: String(d.userId),
+    note: d?.note ? String(d.note).slice(0, 500) : null,
+  }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    if (data.userId === (context as Ctx).userId) throw new Error("Du kannst dich nicht selbst warnen.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const body = data.note ? `Warnung von CreaHQ: ${data.note}` : "Du hast eine Verwarnung von CreaHQ erhalten. Bitte halte dich an die Regeln.";
+    const { error } = await supabaseAdmin.from("notifications").insert({
+      user_id: data.userId,
+      category: "system",
+      title: "Verwarnung",
+      body: body.slice(0, 500),
+      link: "/dashboard",
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export const toggleUserRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { targetUserId: string; role: string; action: "add" | "remove" }) => {
@@ -885,6 +907,37 @@ export const pauseListing = createServerFn({ method: "POST" })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true, paused_until: pausedUntil };
+  });
+
+export const warnListing = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string; note?: string }) => ({
+    id: String(d.id),
+    note: d?.note ? String(d.note).slice(0, 500) : null,
+  }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: listing, error: listingError } = await supabaseAdmin
+      .from("listings")
+      .select("id,seller_id,title")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (listingError) throw new Error(listingError.message);
+    if (!listing) throw new Error("Produkt nicht gefunden.");
+    if (!listing.seller_id) throw new Error("Verkäufer nicht gefunden.");
+    const body = data.note
+      ? `Warnung zu deinem Produkt "${listing.title ?? "Produkt"}": ${data.note}`
+      : `Dein Produkt "${listing.title ?? "Produkt"}" hat eine Verwarnung von CreaHQ erhalten. Bitte prüfe den Inhalt.`;
+    const { error } = await supabaseAdmin.from("notifications").insert({
+      user_id: listing.seller_id,
+      category: "system",
+      title: "Verwarnung für dein Produkt",
+      body: body.slice(0, 500),
+      link: `/listing/${encodeURIComponent(listing.id)}`,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });
 
 export const deleteListingAdmin = createServerFn({ method: "POST" })

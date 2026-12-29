@@ -38,6 +38,8 @@ import {
   setUserPro,
   pauseUser,
   clearUserPause,
+  warnUser,
+  warnListing,
   listAllListings,
   bulkModerateListings,
   pauseListing,
@@ -181,6 +183,8 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
   const doPro = useServerFn(setUserPro);
   const doPause = useServerFn(pauseUser);
   const doClearPause = useServerFn(clearUserPause);
+  const doWarnUser = useServerFn(warnUser);
+  const doWarnListing = useServerFn(warnListing);
   const getAll = useServerFn(listAllListings);
   const doBulkModerate = useServerFn(bulkModerateListings);
   const doPauseListing = useServerFn(pauseListing);
@@ -873,6 +877,18 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
               className="min-h-11 w-full rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none"
             />
             {filteredQueue.length > 0 && (
+              <div className="flex justify-end">
+                <Action
+                  label="Alle freigeben"
+                  onClick={async () => {
+                    const result = await doBulkModerate({ data: { ids: filteredQueue.map((l) => l.id) } });
+                    toast.success(`${result.updated} Produkte freigegeben.`);
+                    await load();
+                  }}
+                />
+              </div>
+            )}
+            {filteredQueue.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-2">
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-brand-ink">
                   <input
@@ -898,10 +914,10 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                     <span className="text-xs text-muted-foreground">{queueSelected.size} ausgewählt</span>
                     <div className="ml-auto flex flex-wrap gap-2">
                       <Action
-                        label="Entsperren"
+                        label="Freigeben"
                         onClick={async () => {
                           const result = await doBulkModerate({ data: { ids: [...queueSelected] } });
-                          toast.success(`${result.updated} Produkte entsperrt.`);
+                          toast.success(`${result.updated} Produkte freigegeben.`);
                           await load();
                         }}
                       />
@@ -970,10 +986,10 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <Action
-                      label="Entsperren"
+                      label="Freigeben"
                       onClick={async () => {
                         await doModerate({ data: { id: l.id, moderation_status: "approved" } });
-                        toast.success("Entsperrt und veröffentlicht");
+                        toast.success("Freigegeben und veröffentlicht");
                         void load();
                       }}
                     />
@@ -1090,6 +1106,14 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                           }}
                         />
                       )}
+                      <Action
+                        variant="ghost"
+                        label="Warnung"
+                        onClick={async () => {
+                          await doWarnListing({ data: { id: l.id } });
+                          toast.success("Warnung gesendet");
+                        }}
+                      />
                     </div>
                   </li>
                 ))}
@@ -1206,6 +1230,14 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                           await doPro({ data: { userId: u.id, pro: !u.is_pro } });
                           toast.success(u.is_pro ? "Jetzt Standard" : "Jetzt Pro");
                           void load();
+                        }}
+                      />
+                      <Action
+                        variant="ghost"
+                        label="Warnung"
+                        onClick={async () => {
+                          await doWarnUser({ data: { userId: u.id } });
+                          toast.success("Warnung gesendet");
                         }}
                       />
                       </div>
