@@ -909,24 +909,6 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         }}
                       />
                       <Action
-                        variant="danger"
-                        label="Sperren"
-                        onClick={async () => {
-                          const result = await doBulkModerate({ data: { ids: [...queueSelected], action: "reject", moderation_note: "Sammelaktion im Admin-Panel" } });
-                          toast.success(`${result.updated} Produkte gesperrt.`);
-                          await load();
-                        }}
-                      />
-                      <Action
-                        variant="ghost"
-                        label="Pausieren"
-                        onClick={async () => {
-                          const result = await doBulkModerate({ data: { ids: [...queueSelected], action: "pause" } });
-                          toast.success(`${result.updated} Produkte pausiert.`);
-                          await load();
-                        }}
-                      />
-                      <Action
                         variant="ghost"
                         label="Auswahl aufheben"
                         onClick={async () => { setQueueSelected(new Set()); }}
@@ -992,29 +974,11 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                     />
                     <Action
                       variant="ghost"
-                      label={l.status === "published" ? "Pausieren" : "Online stellen"}
-                      onClick={async () => {
-                        await doStatus({ data: { id: l.id, status: l.status === "published" ? "draft" : "published" } });
-                        toast.success("Gespeichert");
-                        void load();
-                      }}
-                    />
-                    <Action
-                      variant="ghost"
                       label="Löschen"
                       onClick={async () => {
                         if (!confirm("Listing löschen oder archivieren?")) return;
                         const result = await doDeleteListing({ data: { id: l.id } });
                         toast.success(result.archived ? "Archiviert – Kaufbelege bleiben erhalten." : "Gelöscht.");
-                        void load();
-                      }}
-                    />
-                    <Action
-                      variant="ghost"
-                      label="Sperren"
-                      onClick={async () => {
-                        await doModerate({ data: { id: l.id, moderation_status: "rejected" } });
-                        toast.success("Gesperrt");
                         void load();
                       }}
                     />
@@ -1027,7 +991,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
         ) : tab === "products" ? (
           <div className="space-y-3">
             <p className="rounded-xl bg-brand-soft/50 px-3 py-2 text-xs text-muted-foreground">
-              Hier kannst du Produkte sperren. Freigeben, pausieren und löschen findest du im Tab „Moderation“.
+              Hier kannst du Produkte pausieren oder sperren. Pausierte und gesperrte Produkte erscheinen danach im Tab „Moderation“. Dort kannst du sie freigeben oder löschen.
             </p>
             <form onSubmit={(e) => { e.preventDefault(); void load(); }} className="flex gap-2">
               <input value={pq} onChange={(e) => { setPq(e.target.value); setProductPage(1); }} placeholder="Produkt oder Kategorie suchen …" className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none" />
@@ -1095,15 +1059,28 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       </div>
                     </div>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      <Action
-                        variant="ghost"
-                        label="Sperren"
-                        onClick={async () => {
-                          await doModerate({ data: { id: l.id, moderation_status: "rejected", moderation_note: "Im Admin-Panel gesperrt" } });
-                          toast.success("Gesperrt");
-                          void load();
-                        }}
-                      />
+                      {l.status === "published" && (
+                        <Action
+                          variant="ghost"
+                          label="Pausieren"
+                          onClick={async () => {
+                            await doStatus({ data: { id: l.id, status: "draft" } });
+                            toast.success("Pausiert");
+                            void load();
+                          }}
+                        />
+                      )}
+                      {l.moderation_status !== "rejected" && (
+                        <Action
+                          variant="ghost"
+                          label="Sperren"
+                          onClick={async () => {
+                            await doModerate({ data: { id: l.id, moderation_status: "rejected", moderation_note: "Im Admin-Panel gesperrt" } });
+                            toast.success("Gesperrt");
+                            void load();
+                          }}
+                        />
+                      )}
                     </div>
                   </li>
                 ))}
