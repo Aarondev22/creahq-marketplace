@@ -909,6 +909,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          auction_listing_id: string | null
           buyer_country: string | null
           buyer_id: string
           buyer_ip: string | null
@@ -935,6 +936,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          auction_listing_id?: string | null
           buyer_country?: string | null
           buyer_id: string
           buyer_ip?: string | null
@@ -960,6 +962,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          auction_listing_id?: string | null
           buyer_id?: string
           buyer_ip?: string | null
           buyer_card_fingerprint?: string | null

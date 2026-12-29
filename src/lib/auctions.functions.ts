@@ -261,20 +261,41 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
     const bidCents = Math.max(0, Math.round(listing.auction_current_bid_cents ?? 0));
     if (bidCents < 100) throw new Error("Der Gebotsbetrag ist ungültig.");
 
+    const { default: Stripe } = await import("stripe");
+    const stripe = new Stripe(secret);
+
     const existing = await supabaseAdmin
       .from("order_items")
-      .select("id,order_id,orders!inner(status,buyer_id)")
+      .select("id,order_id,orders!inner(status,buyer_id,stripe_session_id)")
       .eq("listing_id", listing.id)
       .in("orders.status", ["pending", "paid", "fulfilled"]);
     if (existing.error) throw new Error("Der Auktionsstatus konnte nicht geprüft werden.");
     for (const item of existing.data ?? []) {
-      const order = item.orders as unknown as { status?: string; buyer_id?: string } | null;
+      const order = item.orders as unknown as {
+        status?: string;
+        buyer_id?: string;
+        stripe_session_id?: string | null;
+      } | null;
       if (!order) continue;
       if (order.status === "paid" || order.status === "fulfilled") {
         throw new Error("Diese Auktion wurde bereits bezahlt.");
       }
       if (order.status === "pending" && order.buyer_id === context.userId) {
-        throw new Error("Für diese Auktion läuft bereits ein Bezahlvorgang. Bitte schließe ihn ab oder warte einen Moment.");
+        if (!order.stripe_session_id) {
+          await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", item.order_id).eq("status", "pending");
+          continue;
+        }
+        let oldSession: import("stripe").Stripe.Checkout.Session;
+        try {
+          oldSession = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
+        } catch {
+          throw new Error("Dein laufender Bezahlvorgang konnte nicht geprüft werden. Bitte versuche es gleich noch einmal.");
+        }
+        if (oldSession.status === "open" && oldSession.url) return { url: oldSession.url };
+        if (oldSession.status !== "expired") {
+          throw new Error("Dein Bezahlvorgang wird bereits bearbeitet. Bitte warte einen Moment.");
+        }
+        await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", item.order_id).eq("status", "pending");
       }
     }
 
@@ -300,6 +321,7 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
       .insert({
         buyer_id: context.userId,
         buyer_ip: buyerIp,
+        auction_listing_id: listing.id,
         total_cents: totalCents,
         shipping_cents: 0,
         currency,
@@ -310,6 +332,9 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
       })
       .select("id")
       .single();
+    if (orderError?.code === "23505") {
+      throw new Error("Für diese Auktion läuft bereits ein Bezahlvorgang. Bitte schließe ihn ab oder warte einen Moment.");
+    }
     if (orderError || !order) throw new Error("Die Bestellung konnte nicht angelegt werden.");
 
     const orderId = order.id;
@@ -345,8 +370,6 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
       throw new Error("Die Bestellung konnte nicht vorbereitet werden.");
     }
 
-    const { default: Stripe } = await import("stripe");
-    const stripe = new Stripe(secret);
     let stripeSessionId: string | null = null;
     try {
       const session = await stripe.checkout.sessions.create({

@@ -39,6 +39,15 @@ CREATE TABLE IF NOT EXISTS public.listing_bids (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Pro Auktion darf es höchstens eine offene oder bezahlte Bestellung geben.
+-- Das verhindert doppelte Checkouts und doppelte Belastungen in parallelen Anfragen.
+ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS auction_listing_id uuid REFERENCES public.listings(id) ON DELETE SET NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS orders_one_active_auction_idx
+  ON public.orders(auction_listing_id)
+  WHERE auction_listing_id IS NOT NULL AND status IN ('pending', 'paid', 'fulfilled');
+
 CREATE INDEX IF NOT EXISTS listing_bids_listing_created_idx
   ON public.listing_bids(listing_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS listing_bids_bidder_created_idx
@@ -61,10 +70,13 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
 BEGIN
-  IF NEW.billing_interval = 'monthly'
-    AND (TG_OP = 'INSERT' OR OLD.billing_interval IS DISTINCT FROM 'monthly')
-  THEN
-    RAISE EXCEPTION 'Monatliche Produkt-Abos werden nicht mehr angeboten. Wähle Einmaliger Kauf oder Auktion.';
+  IF NEW.billing_interval = 'monthly' THEN
+    IF TG_OP = 'INSERT' THEN
+      RAISE EXCEPTION 'Monatliche Produkt-Abos werden nicht mehr angeboten. Wähle Einmaliger Kauf oder Auktion.';
+    END IF;
+    IF OLD.billing_interval IS DISTINCT FROM 'monthly' THEN
+      RAISE EXCEPTION 'Monatliche Produkt-Abos werden nicht mehr angeboten. Wähle Einmaliger Kauf oder Auktion.';
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -87,6 +99,8 @@ DECLARE
     auth.role() = 'service_role'
     OR current_user IN ('postgres', 'service_role', 'supabase_admin')
     OR current_setting('creahq.allow_auction_update', true) = 'on'
+    OR public.has_role(auth.uid(), 'admin'::public.app_role)
+    OR public.has_role(auth.uid(), 'founder'::public.app_role)
   );
 BEGIN
   IF TG_OP <> 'UPDATE' OR _is_system THEN
@@ -223,6 +237,10 @@ AS $$
       CASE WHEN p.handle IS NOT NULL AND length(btrim(p.handle)) > 0 THEN '@' || p.handle ELSE 'Bieter' END
     ) AS bidder_name
   FROM public.listing_bids b
+  JOIN public.listings l
+    ON l.id = b.listing_id
+   AND l.status = 'published'
+   AND l.moderation_status = 'approved'
   LEFT JOIN public.profiles p ON p.id = b.bidder_id
   WHERE b.listing_id = _listing_id
   ORDER BY b.created_at DESC

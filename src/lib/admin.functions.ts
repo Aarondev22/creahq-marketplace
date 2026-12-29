@@ -874,11 +874,11 @@ export const setListingStatus = createServerFn({ method: "POST" })
     }
     const { error } = await supabaseAdmin
       .from("listings")
-      .update({
-        status: data.status,
-        moderation_note: data.status === "draft" ? "admin_paused" : null,
-        moderation_at: new Date().toISOString(),
-      })
+      .update(
+        data.status === "published"
+          ? { status: "published", moderation_status: "approved", moderation_note: null, moderation_at: new Date().toISOString() }
+          : { status: "draft", moderation_note: "admin_paused", moderation_at: new Date().toISOString() },
+      )
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };

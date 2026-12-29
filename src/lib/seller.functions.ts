@@ -338,7 +338,7 @@ function resolveListingSaleFields(
     };
   }
 
-  const startCents = wasAuction ? existing?.auction_start_cents ?? priceCents : priceCents;
+  const startCents = priceCents;
   const error = validateAuctionSetup({
     startCents,
     incrementCents,
