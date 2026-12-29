@@ -1027,7 +1027,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
         ) : tab === "products" ? (
           <div className="space-y-3">
             <p className="rounded-xl bg-brand-soft/50 px-3 py-2 text-xs text-muted-foreground">
-              Hier kannst du Produkte direkt freigeben, pausieren, sperren oder löschen.
+              Hier kannst du Produkte sperren. Freigeben, pausieren und löschen findest du im Tab „Moderation“.
             </p>
             <form onSubmit={(e) => { e.preventDefault(); void load(); }} className="flex gap-2">
               <input value={pq} onChange={(e) => { setPq(e.target.value); setProductPage(1); }} placeholder="Produkt oder Kategorie suchen …" className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none" />
@@ -1096,38 +1096,11 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                     </div>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
                       <Action
-                        label="Freigeben"
-                        onClick={async () => {
-                          await doModerate({ data: { id: l.id, moderation_status: "approved" } });
-                          toast.success("Freigegeben und veröffentlicht");
-                          void load();
-                        }}
-                      />
-                      <Action
-                        variant="ghost"
-                        label={l.status === "published" ? "Pausieren" : "Online stellen"}
-                        onClick={async () => {
-                          await doStatus({ data: { id: l.id, status: l.status === "published" ? "draft" : "published" } });
-                          toast.success("Gespeichert");
-                          void load();
-                        }}
-                      />
-                      <Action
                         variant="ghost"
                         label="Sperren"
                         onClick={async () => {
                           await doModerate({ data: { id: l.id, moderation_status: "rejected", moderation_note: "Im Admin-Panel gesperrt" } });
                           toast.success("Gesperrt");
-                          void load();
-                        }}
-                      />
-                      <Action
-                        variant="ghost"
-                        label="Löschen"
-                        onClick={async () => {
-                          if (!confirm("Listing löschen oder archivieren?")) return;
-                          const result = await doDeleteListing({ data: { id: l.id } });
-                          toast.success(result.archived ? "Archiviert – Kaufbelege bleiben erhalten." : "Gelöscht.");
                           void load();
                         }}
                       />
