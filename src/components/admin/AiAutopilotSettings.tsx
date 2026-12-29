@@ -100,7 +100,7 @@ export function AiAutopilotSettings() {
       <p className="text-xs leading-relaxed text-muted-foreground">
         {mode === "manual"
           ? "Alle Meldungen und Reklamationen landen wie gewohnt direkt bei dir."
-          : "Neue Meldungen und eskalierte Bestellfälle prüft die KI automatisch und antwortet im Chat. Eindeutige Fälle schließt sie selbst, unsichere landen mit Hinweis bei dir. Meldet ein Nutzer erneut, bleibt der Fall immer manuell."}
+          : "Neue Meldungen und eskalierte Bestellfälle prüft die KI automatisch und antwortet im Chat. Verbotene Produkte sperrt und löscht sie sofort. Bei anstößigen Shop-Inhalten warnt sie mit 24 Stunden Frist; danach wird der Shop gesperrt. Bei Beleidigungen warnt sie ohne Frist; nach 3 Verwarnungen sperrt sie das Konto. Unklare Fälle landen mit Hinweis bei dir. Meldet ein Nutzer erneut, bleibt der Fall immer manuell."}
       </p>
 
       <form

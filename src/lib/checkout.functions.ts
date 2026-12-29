@@ -85,7 +85,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const { data: listings, error } = await supabase
       .from("listings")
       .select(
-        "id,title,price_cents,price_model,billing_interval,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key,order_bump_listing_id,stock",
+        "id,title,price_cents,price_model,billing_interval,sale_type,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key,order_bump_listing_id,stock",
       )
       .in(
         "id",
@@ -125,7 +125,10 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       if (tipError) return { error: `Trinkgeld für „${line.listing.title}“: ${tipError}` };
     }
     if (lines.some((line) => line.listing.billing_interval !== "one_time")) {
-      return { error: "Monatsabos müssen direkt auf der Produktseite abgeschlossen werden." };
+      return { error: "Monatliche Produkt-Abos werden nicht mehr angeboten." };
+    }
+    if (lines.some((line) => (line.listing as { sale_type?: string | null }).sale_type === "auction")) {
+      return { error: "Auktionsprodukte werden direkt auf der Produktseite bezahlt." };
     }
     for (const line of lines) {
       if (line.item.offer_id && line.item.unit_price_cents !== undefined) {

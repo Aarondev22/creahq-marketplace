@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManageRole, canUseReservedSystemNames, isHiddenShopCssDeclaration, isReservedSystemName, trustedCheckoutOrigin, validateOfferAction } from "./security-rules";
+import { canManageRole, canUseReservedSystemNames, isHiddenShopCssDeclaration, isReservedSystemName, trustedCheckoutOrigin, validateOfferAction, validateRoleChange } from "./security-rules";
 import { hasDownloadConsent } from "./checkout-rules";
 
 describe("Sicherheitsgrenzen", () => {
@@ -11,6 +11,64 @@ describe("Sicherheitsgrenzen", () => {
     expect(canManageRole(["admin"], "founder")).toBe(false);
     expect(canManageRole(["admin"], "admin")).toBe(false);
     expect(canManageRole(["founder"], "admin")).toBe(true);
+  });
+  it("blockiert bei toggleUserRole jede Founder-Vergabe durch Admins", () => {
+    expect(() =>
+      validateRoleChange({
+        callerRoles: ["admin"],
+        actorId: "admin_1",
+        targetUserId: "admin_1",
+        role: "founder",
+        action: "add",
+      }),
+    ).toThrow(/nicht verwalten/i);
+    expect(() =>
+      validateRoleChange({
+        callerRoles: ["admin"],
+        actorId: "admin_1",
+        targetUserId: "other_user",
+        role: "founder",
+        action: "add",
+      }),
+    ).toThrow(/nicht verwalten/i);
+    expect(() =>
+      validateRoleChange({
+        callerRoles: ["admin"],
+        actorId: "admin_1",
+        targetUserId: "admin_1",
+        role: "admin",
+        action: "add",
+      }),
+    ).toThrow(/nicht verwalten/i);
+  });
+  it("erlaubt Admins nur einfache Rollen und Foundern die Founder-Rolle", () => {
+    expect(
+      validateRoleChange({
+        callerRoles: ["admin"],
+        actorId: "admin_1",
+        targetUserId: "user_1",
+        role: "seller",
+        action: "add",
+      }),
+    ).toEqual({ role: "seller", action: "add" });
+    expect(
+      validateRoleChange({
+        callerRoles: ["founder"],
+        actorId: "founder_1",
+        targetUserId: "user_1",
+        role: "founder",
+        action: "add",
+      }),
+    ).toEqual({ role: "founder", action: "add" });
+    expect(() =>
+      validateRoleChange({
+        callerRoles: ["admin"],
+        actorId: "admin_1",
+        targetUserId: "other_user",
+        role: "superadmin",
+        action: "add",
+      }),
+    ).toThrow(/Ungültige Rolle/i);
   });
   it("verhindert fremde Zahlungs-Rücksprungadressen", () => {
     expect(() => trustedCheckoutOrigin("https://attacker.example/checkout")).toThrow();

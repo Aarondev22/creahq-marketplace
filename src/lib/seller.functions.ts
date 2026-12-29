@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isProActive } from "@/lib/shopTheme";
-import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
+import { validatePaidPriceCents } from "@/lib/launch-rules";
 import { validateCommercialLicenseInput } from "@/lib/license-pricing";
 import {
   getDailyListingLimit,
@@ -18,6 +18,7 @@ import {
   sumFileSizes,
 } from "@/lib/listing-limits";
 import { normalizeSellerTaxStatus, type SellerTaxStatus } from "@/lib/tax-rules";
+import { auctionEndsAt, isAuctionDurationDays, validateAuctionSetup } from "@/lib/auction-rules";
 import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
 import { STORAGE_ADDON_PRICE_CENTS_PER_STEP, STORAGE_ADDON_STEP_GB } from "@/lib/listing-limits";
 import {
@@ -99,6 +100,9 @@ export type CreateListingInput = {
   priceCents: number;
   priceModel: "fixed" | "pwyw";
   billingInterval: "one_time" | "monthly";
+  saleType?: "fixed" | "auction";
+  auctionMinIncrementCents?: number;
+  auctionDurationDays?: number;
   hasCommercialLicense?: boolean;
   commercialPriceCents?: number;
   licenseStandardText?: string;
@@ -251,13 +255,13 @@ async function resolveOrderBumpListing(
   }
   const { data, error } = await supabase
     .from("listings")
-    .select("id,status,moderation_status,kind")
+    .select("id,status,moderation_status,kind,sale_type")
     .eq("id", id)
     .eq("seller_id", userId)
     .maybeSingle();
   if (error) throw new Error("Die Zusatz-Empfehlung konnte nicht geprüft werden.");
-  if (!data || data.status !== "published" || data.moderation_status !== "approved" || data.kind !== "digital") {
-    throw new Error("Die Zusatz-Empfehlung muss ein eigenes aktives digitales Produkt sein.");
+  if (!data || data.status !== "published" || data.moderation_status !== "approved" || data.kind !== "digital" || data.sale_type === "auction") {
+    throw new Error("Die Zusatz-Empfehlung muss ein eigenes aktives Digitalprodukt mit Festpreis sein.");
   }
   return data.id;
 }
@@ -266,6 +270,93 @@ function validateFixedPriceModel(priceModel: unknown) {
   if (priceModel !== "fixed") {
     throw new Error("Wunschpreis wird nicht mehr unterstützt. Bitte einen Festpreis wählen.");
   }
+}
+
+type ListingSaleState = {
+  sale_type?: string | null;
+  auction_start_cents?: number | null;
+  auction_min_increment_cents?: number | null;
+  auction_ends_at?: string | null;
+  auction_current_bid_cents?: number | null;
+  auction_current_bidder_id?: string | null;
+  auction_sold_at?: string | null;
+};
+
+type ListingSaleFields = {
+  sale_type: "fixed" | "auction";
+  auction_start_cents: number | null;
+  auction_min_increment_cents: number;
+  auction_ends_at: string | null;
+  auction_current_bid_cents: number | null;
+  auction_current_bidder_id: string | null;
+  auction_sold_at: string | null;
+};
+
+/** Bestimmt Festpreis- oder Auktionsfelder und schützt laufende Auktionen mit Geboten. */
+function resolveListingSaleFields(
+  input: Pick<CreateListingInput, "saleType" | "auctionMinIncrementCents" | "auctionDurationDays">,
+  priceCents: number,
+  existing?: ListingSaleState,
+): ListingSaleFields {
+  const requested = input.saleType === "auction" ? "auction" : "fixed";
+  const wasAuction = existing?.sale_type === "auction";
+  const hasBids = wasAuction && existing?.auction_current_bid_cents != null;
+
+  if (wasAuction && existing?.auction_sold_at) {
+    throw new Error("Bezahlte Auktionen können nicht mehr bearbeitet werden.");
+  }
+  if (requested === "fixed") {
+    if (hasBids) {
+      throw new Error("Eine Auktion mit Geboten kann nicht in einen Festpreis umgewandelt werden.");
+    }
+    return {
+      sale_type: "fixed",
+      auction_start_cents: null,
+      auction_min_increment_cents: 100,
+      auction_ends_at: null,
+      auction_current_bid_cents: null,
+      auction_current_bidder_id: null,
+      auction_sold_at: null,
+    };
+  }
+
+  const incrementCents = Math.round(
+    Number(input.auctionMinIncrementCents ?? (hasBids ? existing?.auction_min_increment_cents ?? 100 : 100)),
+  );
+  const durationDays = Number(input.auctionDurationDays ?? 7);
+
+  if (hasBids) {
+    const lockedStart = existing?.auction_start_cents ?? priceCents;
+    return {
+      sale_type: "auction",
+      auction_start_cents: lockedStart,
+      auction_min_increment_cents: existing?.auction_min_increment_cents ?? 100,
+      auction_ends_at: existing?.auction_ends_at ?? auctionEndsAt(7).toISOString(),
+      auction_current_bid_cents: existing?.auction_current_bid_cents ?? null,
+      auction_current_bidder_id: existing?.auction_current_bidder_id ?? null,
+      auction_sold_at: null,
+    };
+  }
+
+  const startCents = priceCents;
+  const error = validateAuctionSetup({
+    startCents,
+    incrementCents,
+    durationDays: isAuctionDurationDays(durationDays) ? durationDays : 7,
+  });
+  if (error) throw new Error(error);
+  const stillRunning = wasAuction && existing?.auction_ends_at
+    ? new Date(existing.auction_ends_at).getTime() > Date.now()
+    : false;
+  return {
+    sale_type: "auction",
+    auction_start_cents: startCents,
+    auction_min_increment_cents: incrementCents,
+    auction_ends_at: stillRunning ? existing!.auction_ends_at! : auctionEndsAt(durationDays).toISOString(),
+    auction_current_bid_cents: null,
+    auction_current_bidder_id: null,
+    auction_sold_at: null,
+  };
 }
 
 function validateDigitalFile(input: CreateListingInput, isPro: boolean, usedBytes = 0, extraStorageSteps = 0) {
@@ -296,6 +387,12 @@ export type EditableListing = {
   price_cents: number;
   price_model: "fixed" | "pwyw";
   billing_interval: "one_time" | "monthly";
+  sale_type: "fixed" | "auction";
+  auction_start_cents: number | null;
+  auction_min_increment_cents: number;
+  auction_ends_at: string | null;
+  auction_current_bid_cents: number | null;
+  auction_sold_at: string | null;
   has_commercial_license: boolean;
   commercial_price_cents: number;
   license_standard_text: string | null;
@@ -319,7 +416,7 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data, context }): Promise<EditableListing | null> => {
-    const baseCols = "id,title,description,category,kind,price_cents,price_model,billing_interval,has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time";
+    const baseCols = "id,title,description,category,kind,price_cents,price_model,billing_interval,sale_type,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_sold_at,has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time";
     const { data: listing, error } = await context.supabase
       .from("listings")
       .select(baseCols)
@@ -358,12 +455,11 @@ export const updateListing = createServerFn({ method: "POST" })
       throw new Error(priceError);
     }
     validateFixedPriceModel(data.priceModel);
-    if (!["one_time", "monthly"].includes(data.billingInterval)) {
-      throw new Error("Ungültige Abrechnungsart.");
-    }
     if (data.billingInterval === "monthly") {
-      const monthlyPriceError = validateMonthlyPriceCents(priceCents);
-      if (monthlyPriceError) throw new Error(monthlyPriceError);
+      throw new Error("Monatliche Produkt-Abos werden nicht mehr angeboten. Wähle Einmaliger Kauf oder Auktion.");
+    }
+    if (data.saleType === "auction" && priceCents < 100) {
+      throw new Error("Der Startpreis einer Auktion muss mindestens 1,00 € betragen.");
     }
     const extras = listingExtras(data);
     const { data: userRes } = await context.supabase.auth.getUser();
@@ -376,7 +472,7 @@ export const updateListing = createServerFn({ method: "POST" })
     validateDigitalFile(data, activePro, usedStorageBytes, extraStorageSteps);
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
-      .select("status,kind,order_bump_listing_id")
+      .select("status,kind,order_bump_listing_id,sale_type,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
@@ -385,13 +481,20 @@ export const updateListing = createServerFn({ method: "POST" })
     if (existingListing.kind !== "digital") {
       throw new Error("Dieses frühere Listing kann nicht bearbeitet werden. CreaHQ unterstützt nur digitale Produkte.");
     }
-    const orderBumpListingId = await resolveOrderBumpListing(
-      context.supabase,
-      context.userId,
-      data.orderBumpListingId,
-      data.id,
-      existingListing.order_bump_listing_id,
-    );
+    const auctionFields = resolveListingSaleFields(data, priceCents, existingListing as ListingSaleState);
+    const isAuction = auctionFields.sale_type === "auction";
+    const effectivePriceCents = isAuction
+      ? Number(auctionFields.auction_start_cents ?? priceCents)
+      : priceCents;
+    const orderBumpListingId = isAuction
+      ? null
+      : await resolveOrderBumpListing(
+          context.supabase,
+          context.userId,
+          data.orderBumpListingId,
+          data.id,
+          existingListing.order_bump_listing_id,
+        );
     if (existingListing.status !== "published") {
       await ensureShopImprint(context.supabase, context.userId, data.shopImprint);
       const quota = await fetchListingQuota(context.userId, activePro);
@@ -409,9 +512,10 @@ export const updateListing = createServerFn({ method: "POST" })
         category: String(data.category ?? "").slice(0, 80) || null,
         kind: "digital",
         ...directPublishState(),
-        price_cents: priceCents,
+        price_cents: effectivePriceCents,
         price_model: "fixed",
-        billing_interval: data.billingInterval,
+        billing_interval: "one_time",
+        ...auctionFields,
         ...extras,
         order_bump_listing_id: orderBumpListingId,
         shipping_mode: "digital",
@@ -452,15 +556,18 @@ export const createListing = createServerFn({ method: "POST" })
       throw new Error(priceError);
     }
     validateFixedPriceModel(data.priceModel);
-    if (!["one_time", "monthly"].includes(data.billingInterval)) {
-      throw new Error("Ungültige Abrechnungsart.");
-    }
     if (data.billingInterval === "monthly") {
-      const monthlyPriceError = validateMonthlyPriceCents(priceCents);
-      if (monthlyPriceError) throw new Error(monthlyPriceError);
+      throw new Error("Monatliche Produkt-Abos werden nicht mehr angeboten. Wähle Einmaliger Kauf oder Auktion.");
+    }
+    if (data.saleType === "auction" && priceCents < 100) {
+      throw new Error("Der Startpreis einer Auktion muss mindestens 1,00 € betragen.");
     }
     const extras = listingExtras(data);
-    const orderBumpListingId = await resolveOrderBumpListing(supabase, userId, data.orderBumpListingId);
+    const auctionFields = resolveListingSaleFields(data, priceCents);
+    const isAuction = auctionFields.sale_type === "auction";
+    const orderBumpListingId = isAuction
+      ? null
+      : await resolveOrderBumpListing(supabase, userId, data.orderBumpListingId);
 
     const { data: userRes } = await supabase.auth.getUser();
     if (!userRes.user?.email_confirmed_at) {
@@ -503,7 +610,8 @@ export const createListing = createServerFn({ method: "POST" })
         kind: "digital",
         price_cents: priceCents,
         price_model: "fixed",
-        billing_interval: data.billingInterval,
+        billing_interval: "one_time",
+        ...auctionFields,
         ...extras,
         order_bump_listing_id: orderBumpListingId,
         shipping_mode: "digital",
@@ -554,6 +662,7 @@ export const fetchOrderBumpOptions = createServerFn({ method: "GET" })
       .eq("status", "published")
       .eq("moderation_status", "approved")
       .eq("kind", "digital")
+      .eq("sale_type", "fixed")
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) throw new Error("Eigene Produkte für die Zusatz-Empfehlung konnten nicht geladen werden.");
@@ -569,12 +678,15 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: listing, error: listingError } = await context.supabase
       .from("listings")
-      .select("status,moderation_status,kind,moderation_note")
+      .select("status,moderation_status,kind,moderation_note,pause_reason,paused_until")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
     if (listingError) throw new Error("Das Produkt konnte nicht geprüft werden.");
     if (!listing) throw new Error("Produkt nicht gefunden.");
+    if (listing.pause_reason === "admin_paused" && listing.paused_until && new Date(listing.paused_until) > new Date()) {
+      throw new Error("Dieses Produkt wurde vom Admin pausiert.");
+    }
     if (data.status === "published" && listing.kind !== "digital") {
       throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
     }

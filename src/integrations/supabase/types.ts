@@ -488,7 +488,16 @@ export type Database = {
           price_model: string
           price_cents: number
           processing_time: string | null
+          pause_reason: string | null
+          paused_until: string | null
           billing_interval: string
+          sale_type: string
+          auction_start_cents: number | null
+          auction_min_increment_cents: number
+          auction_ends_at: string | null
+          auction_current_bid_cents: number | null
+          auction_current_bidder_id: string | null
+          auction_sold_at: string | null
           seller_id: string
           shipping_carrier: string | null
           shipping_mode: string
@@ -532,7 +541,16 @@ export type Database = {
           price_model?: string
           price_cents: number
           processing_time?: string | null
+          pause_reason?: string | null
+          paused_until?: string | null
           billing_interval?: string
+          sale_type?: string
+          auction_start_cents?: number | null
+          auction_min_increment_cents?: number
+          auction_ends_at?: string | null
+          auction_current_bid_cents?: number | null
+          auction_current_bidder_id?: string | null
+          auction_sold_at?: string | null
           seller_id: string
           shipping_carrier?: string | null
           shipping_mode?: string
@@ -575,7 +593,16 @@ export type Database = {
           price_model?: string
           price_cents?: number
           processing_time?: string | null
+          pause_reason?: string | null
+          paused_until?: string | null
           billing_interval?: string
+          sale_type?: string
+          auction_start_cents?: number | null
+          auction_min_increment_cents?: number
+          auction_ends_at?: string | null
+          auction_current_bid_cents?: number | null
+          auction_current_bidder_id?: string | null
+          auction_sold_at?: string | null
           seller_id?: string
           shipping_carrier?: string | null
           shipping_mode?: string
@@ -589,6 +616,31 @@ export type Database = {
           updated_at?: string
           verification_path?: string | null
           verification_status?: string
+        }
+        Relationships: []
+      }
+      listing_bids: {
+        Row: {
+          amount_cents: number
+          bidder_id: string
+          created_at: string
+          id: string
+          listing_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          bidder_id: string
+          created_at?: string
+          id?: string
+          listing_id: string
+        }
+        Update: {
+          amount_cents?: number
+          bidder_id?: string
+          created_at?: string
+          id?: string
+          listing_id?: string
         }
         Relationships: []
       }
@@ -863,6 +915,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          auction_listing_id: string | null
           buyer_country: string | null
           buyer_id: string
           buyer_ip: string | null
@@ -889,6 +942,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          auction_listing_id?: string | null
           buyer_country?: string | null
           buyer_id: string
           buyer_ip?: string | null
@@ -914,6 +968,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          auction_listing_id?: string | null
           buyer_id?: string
           buyer_ip?: string | null
           buyer_card_fingerprint?: string | null
@@ -1721,6 +1776,19 @@ export type Database = {
           _subscription_id: string
         }
         Returns: string
+      }
+      place_listing_bid: {
+        Args: { _listing_id: string; _amount_cents: number }
+        Returns: Json
+      }
+      public_listing_bids: {
+        Args: { _listing_id: string }
+        Returns: {
+          id: string
+          amount_cents: number
+          created_at: string
+          bidder_name: string
+        }[]
       }
     }
     Enums: {

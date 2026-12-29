@@ -26,13 +26,13 @@ import {
 } from "@/lib/listing-limits";
 import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
 import { PRO_MONTHLY_PRICE_CENTS, PRO_MONTHLY_PRICE_LABEL, taxNotice } from "@/lib/tax-rules";
-import { Store, ArrowRight, TrendingDown, BadgePercent, ShieldCheck, Coins, Wallet, Percent, HardDrive } from "lucide-react";
+import { Store, ArrowRight, TrendingDown, BadgePercent, BadgeCheck, ShieldCheck, Coins, Wallet, Percent, HardDrive, Gavel, CheckCircle2 } from "lucide-react";
 
 export const Route = createFileRoute("/gebuehren")({
   head: () => ({
     meta: [
       { title: "Gebühren — CreaHQ" },
-      { name: "description", content: "Keine monatliche Gebühr. Faire Provision pro Verkauf, die mit dir wächst." },
+      { name: "description", content: "Null Grundgebühr. Faire Provision pro Verkauf, die mit deinem Erfolg sinkt. Auktionen zum Festpreis-Modell – ohne monatliche Produkt-Abos." },
     ],
     links: [{ rel: "canonical", href: "https://creahq.lovable.app/gebuehren" }],
   }),
@@ -98,8 +98,8 @@ function FeesPage() {
   return (
     <PageShell
       eyebrow="Gebühren"
-      title="Transparente Gebühren. Keine Grundgebühr."
-      lead="Der Free-Tarif hat keine monatliche Grundgebühr. Pro Verkauf wird eine Provision plus Festanteil berechnet. Die Provision sinkt mit deinen bezahlten Verkäufen im Monat."
+      title="Faire Gebühren. Mehr für dich."
+      lead="Starte kostenlos, zahle nur bei Verkäufen und senke deine Provision mit jedem Erfolg. Keine versteckten Kosten, keine monatlichen Produkt-Abos. Auktionen laufen mit derselben fairen Provision wie Festpreis-Verkäufe."
     >
       <div className="not-prose mb-6 overflow-hidden rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
         <div className="flex items-start gap-4">
@@ -112,9 +112,12 @@ function FeesPage() {
               Bis auf {FEES.proFloorPct} % Provision (+ {euro(FEES.proFixedCents)} Festanteil)
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt. Free startet bei{" "}
+              Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt – automatisch. Free startet bei{" "}
               {FEES.digitalStartPct} % (+ {euro(FEES.freeFixedCents)} Festanteil), Pro bei {FEES.proDigitalStartPct} % (+{" "}
               {euro(FEES.proFixedCents)} Festanteil). Die Stufe bleibt bis zum Monatsende. Zusätzlich gilt pro Verkauf eine Mindestgebühr.
+            </p>
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-bold text-brand-ink">
+              <CheckCircle2 className="h-3.5 w-3.5 text-brand" /> Keine Einstellgebühr · Keine Grundgebühr im Free-Tarif · Jederzeit kündbar
             </p>
           </div>
         </div>
@@ -125,13 +128,18 @@ function FeesPage() {
         {taxMode === "regular" ? " Die MwSt. ist im Bruttopreis enthalten und wird herausgerechnet." : ""}
       </p>
 
-      <div className="not-prose grid gap-4 sm:grid-cols-3">
+      <div className="not-prose grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <CoreBenefit icon={<Coins className="h-5 w-5" />} title="0 € Einstellgebühr" text="Shop eröffnen und loslegen, ohne Startkosten." />
-        <CoreBenefit icon={<Store className="h-5 w-5" />} title="0 € monatliche Grundgebühr (Free)" text="Im Free-Tarif zahlst du nur bei Verkäufen." />
+        <CoreBenefit icon={<Store className="h-5 w-5" />} title="0 € Grundgebühr im Free-Tarif" text="Du zahlst nur, wenn du verkaufst. Kein Risiko, keine Bindung." />
         <CoreBenefit
           icon={<TrendingDown className="h-5 w-5" />}
-          title="Provision sinkt alle 25 Verkäufe um 1 Prozentpunkt"
-          text={`Free bis ${FEES.digitalFloorPct} %, Pro bis ${FEES.proFloorPct} % – automatisch pro Monat.`}
+          title={`Provision sinkt alle ${FEES.tierSize} Verkäufe um 1 Prozentpunkt`}
+          text={`Free bis ${FEES.digitalFloorPct} %, Pro bis ${FEES.proFloorPct} % – automatisch pro Monat, ohne Antrag.`}
+        />
+        <CoreBenefit
+          icon={<Gavel className="h-5 w-5" />}
+          title="Auktionen ohne Zusatzkosten"
+          text="Auktionsgewinn wird wie ein normaler Verkauf abgerechnet – mit fairer Provision und Käuferschutz."
         />
       </div>
 
@@ -160,6 +168,7 @@ function FeesPage() {
             `Bis zu ${PRO_LISTING_LIMIT} Produkte (ab ${SALES_FOR_LISTING_UPGRADE} Verkäufen ${PRO_LISTING_LIMIT_UPGRADED})`,
             `${getStorageQuotaLabel(true)} Speicher gesamt, optional erweiterbar`,
             "Eigener HTML/CSS-Bereich, Designs und Pro-Spotlight",
+            "Abschluss aktuell nur über Aktionscode oder direkten Kontakt",
           ]}
         />
       </div>
@@ -359,6 +368,23 @@ function FeesPage() {
         </div>
       </div>
 
+      <section className="not-prose mt-10 rounded-3xl border border-gold/50 bg-gold/10 p-5 sm:p-6">
+        <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink">
+          <BadgeCheck className="h-5 w-5 text-gold-foreground" /> CreaHQ Pro — lohnt sich ab dem ersten Verkauf
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-brand-ink">
+          Pro senkt deine Startprovision, erhöht dein Produktlimit und gibt dir mehr Speicher, Designs und Pro-Spotlight. Der Abschluss läuft aktuell über einen Aktionscode oder den direkten Kontakt – so vermeidest du Wartezeiten und bekommst alles persönlich eingerichtet.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <Link to="/pro" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground">
+            Pro ansehen <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link to="/redeem" className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-bold text-brand-ink hover:border-brand/50">
+            Aktionscode einlösen
+          </Link>
+        </div>
+      </section>
+
       <h2 className="mt-10">Gut zu wissen</h2>
       <div className="not-prose grid gap-4 sm:grid-cols-2">
         <InfoCard
@@ -385,6 +411,16 @@ function FeesPage() {
           icon={<TrendingDown className="h-5 w-5" />}
           title="Monatlicher Reset"
           text="Am 1. jedes Monats startet die Zählung der bezahlten Verkäufe wieder bei 0. Trinkgeld zählt nicht als Verkauf für die Stufen."
+        />
+        <InfoCard
+          icon={<Gavel className="h-5 w-5" />}
+          title="Auktionen"
+          text="Auktionen sind der neue Verkaufsweg für besondere digitale Produkte. Du legst Startpreis, Mindestschritt und Laufzeit fest. Der Höchstbieter bezahlt nach Auktionsende über Stripe. Die Gebühr wird auf das finale Höchstgebot berechnet und entspricht der normalen Verkaufsgebühr – ohne Zusatzgebühr, mit derselben Stufenlogik."
+        />
+        <InfoCard
+          icon={<ShieldCheck className="h-5 w-5" />}
+          title="Keine monatlichen Produkt-Abos mehr"
+          text="Monatliche Produkt-Abos wurden eingestellt. Bestehende Abos bleiben bis zum Ende der Laufzeit nutzbar und können im Dashboard gekündigt werden. Für wiederkehrende Einnahmen startest du jetzt Auktionen oder verkaufst deine Produkte zum Festpreis."
         />
       </div>
 

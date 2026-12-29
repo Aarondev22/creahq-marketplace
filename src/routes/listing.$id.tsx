@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery, queryOptions } from "@tanstack/react-query";
+import { useQuery, useQueryClient, queryOptions } from "@tanstack/react-query";
 import {
   Heart,
   Share2,
@@ -14,6 +14,10 @@ import {
   CheckCircle2,
   Crown,
   Upload,
+  Gavel,
+  Clock,
+  Timer,
+  Check,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,13 +27,15 @@ import {
 } from "@/lib/listings.functions";
 import { startConversation } from "@/lib/chat.functions";
 import { useCart } from "@/lib/cart";
+import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { ReportButton } from "@/components/ReportButton";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
-import { createListingSubscriptionCheckout } from "@/lib/subscriptions.functions";
 import { fetchPublicLaunchSettings } from "@/lib/platform-settings.functions";
 import { validateBuyerPriceCents } from "@/lib/launch-rules";
-import { buyerProtectionFeeCents, parseTipInputCents, validateTipCents } from "@/lib/fees";
+import { parseTipInputCents, validateTipCents } from "@/lib/fees";
+import { createAuctionCheckout, fetchListingBids, placeListingBid, type ListingBidRow } from "@/lib/auctions.functions";
+import { auctionPhase, formatTimeLeft, nextMinimumBidCents, validateBidAmount } from "@/lib/auction-rules";
 import { paymentClarity } from "@/lib/payment-clarity";
 import {
   normalizeLicenseType,
@@ -93,6 +99,7 @@ function RealListing({ id }: { id: string }) {
   const { data, error, isError, isFetching } = useQuery({
     ...listingQuery(id),
     refetchOnMount: "always",
+    refetchInterval: (query) => (query.state.data?.sale_type === "auction" ? 15000 : false),
   });
   if (isError) {
     return <div className="page-shell py-20 text-center text-sm text-muted-foreground">{(error as Error).message}</div>;
@@ -118,7 +125,6 @@ function ListingView({
   const [shareOpen, setShareOpen] = useState(false);
   const [fileInfo, setFileInfo] = useState<{ name: string; size?: number }[]>([]);
   const [buyerPrice, setBuyerPrice] = useState((l.price_cents / 100).toFixed(2));
-  const [subscriptionBusy, setSubscriptionBusy] = useState(false);
   const [licenseType, setLicenseType] = useState<LicenseType>("standard");
   const [freeTipOpen, setFreeTipOpen] = useState(false);
   const [tipChoice, setTipChoice] = useState<TipChoice>(0);
@@ -135,14 +141,12 @@ function ListingView({
     hasCommercialLicense: l.has_commercial_license,
     commercialPriceCents: l.commercial_price_cents,
   }) ?? l.price_cents;
-  const subscriptionPriceCents = selectedPriceCents;
-  const subscriptionProtectionCents = l.billing_interval === "monthly"
-    ? buyerProtectionFeeCents(subscriptionPriceCents)
-    : 0;
-  const isFreeOffer = l.billing_interval !== "monthly" && selectedPriceCents === 0 && l.kind === "digital";
+  const isAuction = l.sale_type === "auction";
+  const isLegacyMonthly = !isAuction && l.billing_interval === "monthly";
+  const isFreeOffer = !isAuction && !isLegacyMonthly && selectedPriceCents === 0 && l.kind === "digital";
   const stock = stockStatus(l.stock);
   const soldOut = !stock.canBuy;
-  const clarity = paymentClarity(l.price_model, l.billing_interval);
+  const clarity = paymentClarity(l.price_model, l.billing_interval, l.sale_type);
   const { data: launchSettings } = useQuery({
     queryKey: ["public-launch-settings"],
     queryFn: () => fetchPublicLaunchSettings(),
@@ -216,31 +220,6 @@ function ListingView({
       license_type: normalizeLicenseType(selectedLicense),
     });
     toast.success("In den Warenkorb gelegt!");
-  }
-
-  async function handleSubscribe() {
-    if (soldOut) {
-      toast.error("Dieses Produkt ist ausverkauft.");
-      return;
-    }
-    if (buyerPriceError) {
-      toast.error(buyerPriceError);
-      return;
-    }
-    setSubscriptionBusy(true);
-    try {
-      const result = await createListingSubscriptionCheckout({
-        data: {
-          listingId: l.id,
-          licenseType,
-          ...(l.price_model === "pwyw" ? { unitPriceCents: buyerPriceCents } : {}),
-        },
-      });
-      window.location.assign(result.url);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Das Abo konnte nicht gestartet werden.");
-      setSubscriptionBusy(false);
-    }
   }
 
   function openFreeTip() {
@@ -431,22 +410,40 @@ function ListingView({
           />
         </dl>
 
-        <div className="mt-8 flex items-end gap-4">
-           <div className="font-display text-4xl font-extrabold text-brand">
-            {l.price_model === "pwyw" ? "ab " : ""}
-            {(selectedPriceCents / 100).toFixed(2)} €
-            {clarity.priceSuffix}
+        {isAuction ? (
+          <div className="mt-8">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="font-display text-4xl font-extrabold text-brand">
+                {l.auction_current_bid_cents
+                  ? `${(l.auction_current_bid_cents / 100).toFixed(2)} €`
+                  : `ab ${((l.auction_start_cents ?? l.price_cents) / 100).toFixed(2)} €`}
+              </div>
+              <span className="mb-1 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">
+                {l.auction_current_bid_cents ? "Aktuelles Höchstgebot" : "Startpreis"}
+              </span>
+            </div>
+            <p className="mt-1 text-xs font-semibold text-muted-foreground">
+              Startpreis {((l.auction_start_cents ?? l.price_cents) / 100).toFixed(2)} € · Mindestschritt {(l.auction_min_increment_cents / 100).toFixed(2)} € · Gebote sind bindend.
+            </p>
           </div>
-        </div>
-        {clarity.note && <p className="mt-1 text-xs font-semibold text-muted-foreground">{clarity.note}</p>}
-        {licenseType === "commercial" && l.has_commercial_license && (
+        ) : (
+          <div className="mt-8 flex items-end gap-4">
+            <div className="font-display text-4xl font-extrabold text-brand">
+              {clarity.pricePrefix}
+              {(selectedPriceCents / 100).toFixed(2)} €
+              {clarity.priceSuffix}
+            </div>
+          </div>
+        )}
+        {!isAuction && clarity.note && <p className="mt-1 text-xs font-semibold text-muted-foreground">{clarity.note}</p>}
+        {!isAuction && licenseType === "commercial" && l.has_commercial_license && (
           <p className="mt-1 text-xs text-muted-foreground">
             Basispreis {(l.price_cents / 100).toFixed(2)} € + gewerbliche Lizenz {(commercialSurcharge / 100).toFixed(2)} €
           </p>
         )}
-        {l.price_model === "pwyw" && (
+        {!isAuction && l.price_model === "pwyw" && (
           <div className="mt-4 max-w-sm">
-            <label htmlFor="buyer-price" className="mb-1.5 block text-sm font-bold text-brand-ink">Dein Wunschpreis{l.billing_interval === "monthly" ? " pro Monat" : ""}</label>
+            <label htmlFor="buyer-price" className="mb-1.5 block text-sm font-bold text-brand-ink">Dein Wunschpreis</label>
             <div className="flex items-center gap-2">
               <input
                 id="buyer-price"
@@ -457,15 +454,15 @@ function ListingView({
                 onChange={(event) => setBuyerPrice(event.target.value)}
                 className="min-h-12 w-full rounded-xl border border-border bg-background px-4 text-base font-semibold focus:border-brand focus:outline-none"
               />
-              <span className="font-bold text-muted-foreground">€{l.billing_interval === "monthly" ? " / Monat" : ""}</span>
+              <span className="font-bold text-muted-foreground">€</span>
             </div>
             {buyerPriceError && <p role="alert" className="mt-1 text-xs font-semibold text-destructive">{buyerPriceError}</p>}
-            <p className="mt-1 text-xs text-muted-foreground">Mindestbetrag: {(l.price_cents / 100).toFixed(2)} €{l.billing_interval === "monthly" ? " pro Monat" : ""}. Du kannst freiwillig mehr zahlen.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Mindestbetrag: {(l.price_cents / 100).toFixed(2)} €. Du kannst freiwillig mehr zahlen.</p>
           </div>
         )}
-        {l.billing_interval === "monthly" && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Monatlich: {((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € gesamt inkl. Käuferschutz. Jederzeit kündbar.
+        {isLegacyMonthly && (
+          <p className="mt-2 rounded-2xl border border-border bg-surface px-4 py-3 text-xs font-semibold text-muted-foreground">
+            Monatliche Produkt-Abos werden nicht mehr angeboten. Dieses Produkt kann nicht mehr neu abonniert werden.
           </p>
         )}
         {isDigital && (
@@ -474,7 +471,7 @@ function ListingView({
           </p>
         )}
 
-        {l.is_public && (
+        {l.is_public && !isAuction && !isLegacyMonthly && (
           <LicenseSelector
             licenseType={licenseType}
             onChange={setLicenseType}
@@ -488,6 +485,8 @@ function ListingView({
             priceSuffix={clarity.priceSuffix}
           />
         )}
+
+        {isAuction && l.is_public && <AuctionBox listing={l} />}
 
         <div className="mt-6 flex flex-wrap gap-2">
           {isDigital && fileInfo.length > 0 && (
@@ -529,7 +528,7 @@ function ListingView({
               </ul>
             </div>
           )}
-          {launchNoticeEnabled ? (
+          {!isAuction && (launchNoticeEnabled ? (
             <Link
               to="/verkaufen/neu"
               search={{ edit: undefined }}
@@ -541,33 +540,29 @@ function ListingView({
             <button
               type="button"
               onClick={() => {
-                if (!l.is_public) return;
-                if (l.billing_interval === "monthly") {
-                  void handleSubscribe();
-                } else if (isFreeOffer) {
+                if (!l.is_public || isLegacyMonthly) return;
+                if (isFreeOffer) {
                   openFreeTip();
                 } else {
                   handleAddToCart(selectedPriceCents, licenseType);
                 }
               }}
-              disabled={!l.is_public || subscriptionBusy || Boolean(buyerPriceError) || soldOut}
+              disabled={!l.is_public || Boolean(buyerPriceError) || soldOut || isLegacyMonthly}
                className="min-w-[200px] flex-1 rounded-xl bg-brand px-6 py-3.5 text-base font-bold text-primary-foreground brand-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {!l.is_public
                 ? "Vorschau – nicht käuflich"
-                : soldOut
-                  ? "Ausverkauft"
-                : subscriptionBusy
-                  ? "Abo wird vorbereitet …"
-                  : l.billing_interval === "monthly"
-                    ? `Jetzt abonnieren für ${((subscriptionPriceCents + subscriptionProtectionCents) / 100).toFixed(2)} € / Monat`
+                : isLegacyMonthly
+                  ? "Monatliche Abos nicht mehr verfügbar"
+                  : soldOut
+                    ? "Ausverkauft"
                     : isFreeOffer
                       ? "In den Warenkorb · Kostenlos"
                       : l.price_model === "pwyw"
                           ? `Wunschpreis · ${((buyerPriceCents || 0) / 100).toFixed(2)} € · in den Warenkorb`
                           : `In den Warenkorb · ${(selectedPriceCents / 100).toFixed(2)} €`}
             </button>
-          )}
+          ))}
           <button
             type="button"
             onClick={handleFavorite}
@@ -658,6 +653,222 @@ function ListingView({
   );
 }
 
+function AuctionBox({ listing }: { listing: ListingDetail }) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const startCents = listing.auction_start_cents ?? listing.price_cents;
+  const incrementCents = listing.auction_min_increment_cents;
+  const minimumBid = nextMinimumBidCents({
+    startCents,
+    currentBidCents: listing.auction_current_bid_cents,
+    incrementCents,
+  });
+  const phase = auctionPhase(listing.auction_ends_at, new Date());
+  const [now, setNow] = useState(() => new Date());
+  const [bidValue, setBidValue] = useState((minimumBid / 100).toFixed(2));
+  const [bidBusy, setBidBusy] = useState(false);
+  const [waiverAccepted, setWaiverAccepted] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
+
+  useEffect(() => {
+    if (phase !== "live") return;
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    setNow(new Date());
+  }, [listing.auction_current_bid_cents, listing.auction_ends_at]);
+
+  useEffect(() => {
+    setBidValue((minimumBid / 100).toFixed(2));
+  }, [minimumBid]);
+
+  const livePhase = auctionPhase(listing.auction_ends_at, now);
+  const isSeller = Boolean(user && user.id === listing.seller_id);
+  const isWinner = Boolean(
+    phase === "ended" &&
+    user &&
+    listing.auction_current_bidder_id === user.id &&
+    !listing.auction_sold_at,
+  );
+
+  const bidsQuery = useQuery({
+    queryKey: ["listing-bids", listing.id],
+    queryFn: () => fetchListingBids({ data: { listingId: listing.id } }),
+    refetchInterval: 15000,
+    retry: false,
+  });
+  const bids: ListingBidRow[] = bidsQuery.data ?? [];
+
+  async function submitBid() {
+    if (!user) {
+      toast.error("Bitte melde dich an, um zu bieten.");
+      return;
+    }
+    const raw = parseFloat(bidValue.replace(",", "."));
+    const amountCents = Number.isFinite(raw) ? Math.round(raw * 100) : 0;
+    const error = validateBidAmount({
+      amountCents,
+      startCents,
+      currentBidCents: listing.auction_current_bid_cents,
+      incrementCents,
+      endsAt: listing.auction_ends_at ?? new Date(0),
+      now,
+      isSeller,
+    });
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    setBidBusy(true);
+    try {
+      await placeListingBid({ data: { listingId: listing.id, amountCents } });
+      toast.success("Dein Gebot ist eingegangen.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["listing", listing.id] }),
+        queryClient.invalidateQueries({ queryKey: ["listing-bids", listing.id] }),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Das Gebot konnte nicht gespeichert werden.");
+    } finally {
+      setBidBusy(false);
+    }
+  }
+
+  async function startWinnerCheckout() {
+    if (!waiverAccepted) {
+      toast.error("Bitte bestätige den Hinweis zum Widerrufsrecht.");
+      return;
+    }
+    setPayBusy(true);
+    try {
+      const result = await createAuctionCheckout({ data: { listingId: listing.id, waiverAccepted } });
+      window.location.assign(result.url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Der Bezahlvorgang konnte nicht gestartet werden.");
+      setPayBusy(false);
+    }
+  }
+
+  return (
+    <section className="mt-6 rounded-3xl border border-brand/20 bg-card p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Gavel className="h-5 w-5 text-brand" />
+          <h2 className="font-display text-xl font-black text-brand-ink">Auktion</h2>
+        </div>
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${livePhase === "live" ? "bg-brand-soft text-brand" : "bg-surface text-muted-foreground"}`}>
+          {livePhase === "live" ? <Timer className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+          {livePhase === "live" ? `Endet in ${formatTimeLeft(listing.auction_ends_at, now)}` : "Auktion beendet"}
+        </span>
+      </div>
+
+      {listing.auction_sold_at ? (
+        <p className="mt-4 rounded-2xl bg-surface px-4 py-3 text-sm font-semibold text-brand-ink">
+          Diese Auktion wurde für {((listing.auction_current_bid_cents ?? 0) / 100).toFixed(2)} € bezahlt.
+        </p>
+      ) : isWinner ? (
+        <div className="mt-4 rounded-2xl border border-brand/30 bg-brand-soft/50 p-4">
+          <p className="text-sm font-bold text-brand-ink">
+            Glückwunsch! Du hast die Auktion mit {((listing.auction_current_bid_cents ?? 0) / 100).toFixed(2)} € gewonnen.
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Bezahle jetzt dein Höchstgebot. Danach steht dir der Download bereit.
+          </p>
+          <label className="mt-3 flex items-start gap-2 text-xs font-semibold text-brand-ink">
+            <input
+              type="checkbox"
+              checked={waiverAccepted}
+              onChange={(event) => setWaiverAccepted(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-border"
+            />
+            <span>Ich verlange die sofortige Bereitstellung des digitalen Inhalts und bestätige, dass mein Widerrufsrecht mit Beginn des Downloads erlischt.</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => void startWinnerCheckout()}
+            disabled={payBusy || !waiverAccepted}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Check className="h-4 w-4" /> {payBusy ? "Bezahlung wird vorbereitet …" : `Jetzt bezahlen · ${((listing.auction_current_bid_cents ?? 0) / 100).toFixed(2)} €`}
+          </button>
+        </div>
+      ) : livePhase === "live" ? (
+        <div className="mt-4">
+          <p className="text-xs font-semibold text-muted-foreground">
+            {listing.auction_current_bid_cents
+              ? `Aktuelles Höchstgebot: ${(listing.auction_current_bid_cents / 100).toFixed(2)} €`
+              : `Startpreis: ${(startCents / 100).toFixed(2)} €`}
+            {" · "}Mindestschritt: {(incrementCents / 100).toFixed(2)} €
+          </p>
+          {isSeller ? (
+            <p className="mt-3 rounded-2xl bg-surface px-4 py-3 text-sm font-semibold text-brand-ink">
+              Du bist der Verkäufer. Du kannst bei deiner eigenen Auktion nicht bieten.
+            </p>
+          ) : !user ? (
+            <p className="mt-3 rounded-2xl bg-surface px-4 py-3 text-sm text-brand-ink">
+              <Link to="/auth" search={{ mode: "signin" as const }} className="font-bold text-brand underline">Melde dich an</Link>, um zu bieten.
+            </p>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <div className="min-w-[160px] flex-1">
+                <label htmlFor="auction-bid" className="mb-1 block text-xs font-bold text-brand-ink">
+                  Dein Gebot in € (mindestens {(minimumBid / 100).toFixed(2)} €)
+                </label>
+                <input
+                  id="auction-bid"
+                  type="number"
+                  min={(minimumBid / 100).toFixed(2)}
+                  step={(incrementCents / 100).toFixed(2)}
+                  value={bidValue}
+                  onChange={(event) => setBidValue(event.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-border bg-background px-4 text-base font-bold focus:border-brand focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void submitBid()}
+                disabled={bidBusy}
+                className="min-h-11 rounded-xl bg-brand px-5 text-sm font-bold text-primary-foreground brand-glow disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {bidBusy ? "Gebot wird geprüft …" : "Gebot abgeben"}
+              </button>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">
+            Gebote sind bindend. Gebote in den letzten 2 Minuten verlängern die Auktion um 2 Minuten.
+          </p>
+        </div>
+      ) : (
+        <p className="mt-4 rounded-2xl bg-surface px-4 py-3 text-sm font-semibold text-brand-ink">
+          {listing.auction_current_bid_cents
+            ? "Die Auktion ist beendet. Der Höchstbieter kann jetzt bezahlen."
+            : "Die Auktion ist ohne Gebot beendet."}
+        </p>
+      )}
+
+      <div className="mt-5 border-t border-border pt-4">
+        <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Gebotsverlauf</h3>
+        {bidsQuery.isLoading ? (
+          <p className="mt-2 text-xs text-muted-foreground">Gebote werden geladen …</p>
+        ) : bids.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">Noch keine Gebote.</p>
+        ) : (
+          <ul className="mt-2 space-y-1.5">
+            {bids.map((bid) => (
+              <li key={bid.id} className="flex items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2 text-xs">
+                <span className="font-semibold text-brand-ink">{bid.bidder_name}</span>
+                <span className="font-bold text-brand">{(bid.amount_cents / 100).toFixed(2)} €</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function formatTotalSize(files: { size?: number }[]): string {
   const total = files.reduce((sum, file) => sum + (file.size ?? 0), 0);
   return total > 0 ? formatFileSize(total) : "";
@@ -670,10 +881,11 @@ function previewNotice(l: ListingDetail): string {
   if (l.preview_state === "in_pruefung" || l.moderation_status === "pending") {
     return "Admin-Vorschau: Dieses Produkt wird noch geprüft und ist für normale Besucher nicht sichtbar.";
   }
+  if (l.pause_reason === "admin_paused" && l.paused_until && new Date(l.paused_until) > new Date()) {
+    return "Admin-Vorschau: Dieses Produkt wurde vom Admin pausiert.";
+  }
   if (l.status === "paused" || l.status === "draft") {
-    return l.moderation_note === "admin_paused"
-      ? "Admin-Vorschau: Dieses Produkt wurde vom Admin pausiert."
-      : "Admin-Vorschau: Dieses Produkt wurde vom Verkäufer pausiert.";
+    return "Admin-Vorschau: Dieses Produkt wurde vom Verkäufer pausiert.";
   }
   return "Admin-Vorschau: Dieses Produkt ist nicht öffentlich sichtbar.";
 }

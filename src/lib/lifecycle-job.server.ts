@@ -3,6 +3,7 @@ import { isProActive } from "@/lib/shopTheme";
 import { normalizeStorageAddonSteps } from "@/lib/listing-limits";
 import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
 import { isStripeSubscriptionEnded } from "@/lib/storage-addon-rules";
+import { processModerationWarnings } from "@/lib/moderation-enforcement.server";
 
 export type LifecycleJobSummary = {
   ranAt: string;
@@ -12,6 +13,8 @@ export type LifecycleJobSummary = {
   pausedByStorageLimit: number;
   pausedShopCodes: number;
   deletedPausedShopCodes: number;
+  blockedShops: number;
+  resolvedShopWarnings: number;
   errors: string[];
 };
 
@@ -44,6 +47,8 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
     pausedByStorageLimit: 0,
     pausedShopCodes: 0,
     deletedPausedShopCodes: 0,
+    blockedShops: 0,
+    resolvedShopWarnings: 0,
     errors: [],
   };
 
@@ -325,6 +330,16 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
     }
   } catch (error) {
     summary.errors.push(`shop_codes: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  // 5. Abgelaufene Moderations-Warnungen: Shop-Inhalt geändert -> erledigt, sonst Shop sperren.
+  try {
+    const moderation = await processModerationWarnings(admin, now);
+    summary.blockedShops += moderation.blockedShops;
+    summary.resolvedShopWarnings += moderation.resolvedShopWarnings;
+    summary.errors.push(...moderation.errors);
+  } catch (error) {
+    summary.errors.push(`moderation: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   return summary;
