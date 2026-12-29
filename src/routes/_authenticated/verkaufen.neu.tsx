@@ -689,6 +689,11 @@ function NewListingPage() {
                 />
               </div>
               {data.saleType === "auction" && (
+                <p className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+                  Auktionen sind nur für exklusive Einzelstücke / 1-of-1-Lizenzen geeignet — normale Downloads bitte als Festpreis einstellen. Die Auktion hat genau einen Gewinner.
+                </p>
+              )}
+              {data.saleType === "auction" && (
                 <div className="grid gap-4 rounded-2xl border border-border bg-surface/60 p-4 sm:grid-cols-2">
                   <Field label="Mindestschritt in €" hint="Mindestens 0,50 €. Jedes neue Gebot muss so viel über dem letzten liegen." error={errors.auctionMinIncrement}>
                     <input

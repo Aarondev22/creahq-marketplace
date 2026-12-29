@@ -57,6 +57,7 @@ BEGIN
     OR NEW.is_verified IS DISTINCT FROM OLD.is_verified
     OR NEW.banned IS DISTINCT FROM OLD.banned
     OR NEW.suspended_until IS DISTINCT FROM OLD.suspended_until
+    OR NEW.created_at IS DISTINCT FROM OLD.created_at
   THEN
     IF auth.role() = 'service_role'
       OR public.has_role(auth.uid(), 'admin'::public.app_role)

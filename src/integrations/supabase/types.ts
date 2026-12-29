@@ -498,6 +498,9 @@ export type Database = {
           auction_current_bid_cents: number | null
           auction_current_bidder_id: string | null
           auction_sold_at: string | null
+          boosted_until: string | null
+          boosted_at: string | null
+          publish_at: string | null
           seller_id: string
           shipping_carrier: string | null
           shipping_mode: string
@@ -551,6 +554,9 @@ export type Database = {
           auction_current_bid_cents?: number | null
           auction_current_bidder_id?: string | null
           auction_sold_at?: string | null
+          boosted_until?: string | null
+          boosted_at?: string | null
+          publish_at?: string | null
           seller_id: string
           shipping_carrier?: string | null
           shipping_mode?: string
@@ -603,6 +609,9 @@ export type Database = {
           auction_current_bid_cents?: number | null
           auction_current_bidder_id?: string | null
           auction_sold_at?: string | null
+          boosted_until?: string | null
+          boosted_at?: string | null
+          publish_at?: string | null
           seller_id?: string
           shipping_carrier?: string | null
           shipping_mode?: string
