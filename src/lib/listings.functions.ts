@@ -37,7 +37,7 @@ async function fetchPublicShopImprint(supa: ReturnType<typeof serverPublic>, pro
   return data?.shop_imprint ?? null;
 }
 
-const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility/;
+const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|sale_type|auction_|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility/;
 
 function isMissingListingDetailColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
@@ -93,12 +93,14 @@ export type ListingCard = {
   created_at: string;
   price_model?: "fixed" | "pwyw";
   billing_interval?: "one_time" | "monthly";
+  sale_type?: "fixed" | "auction";
+  auction_ends_at?: string | null;
   spotlight?: boolean;
   download_count?: number;
   file_badge?: string | null;
 };
 
-const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at,price_model,billing_interval";
+const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at,price_model,billing_interval,sale_type";
 
 type PaidOrderItem = {
   listing_id: string;
@@ -688,6 +690,13 @@ export type ListingPreviewState = "gesperrt" | "pausiert" | "in_pruefung";
 export type ListingDetail = ListingCard & {
   price_model: "fixed" | "pwyw";
   billing_interval: "one_time" | "monthly";
+  sale_type: "fixed" | "auction";
+  auction_start_cents: number | null;
+  auction_min_increment_cents: number;
+  auction_ends_at: string | null;
+  auction_current_bid_cents: number | null;
+  auction_current_bidder_id: string | null;
+  auction_sold_at: string | null;
   description: string | null;
   tags: string[];
   images: string[];
@@ -729,7 +738,7 @@ export type ListingDetail = ListingCard & {
   } | null;
 };
 
-const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility";
+const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at";
 const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note,${DETAIL_EXTRA_COLS}`;
 const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note`;
 
@@ -749,6 +758,13 @@ function normalizeDetailRow(raw: unknown): DetailRow {
     moderation_note: typeof row.moderation_note === "string" ? row.moderation_note : null,
     price_model: row.price_model === "pwyw" ? "pwyw" : "fixed",
     billing_interval: row.billing_interval === "monthly" ? "monthly" : "one_time",
+    sale_type: row.sale_type === "auction" ? "auction" : "fixed",
+    auction_start_cents: Number.isFinite(Number(row.auction_start_cents)) && Number(row.auction_start_cents) > 0 ? Math.round(Number(row.auction_start_cents)) : null,
+    auction_min_increment_cents: Number.isFinite(Number(row.auction_min_increment_cents)) && Number(row.auction_min_increment_cents) > 0 ? Math.round(Number(row.auction_min_increment_cents)) : 100,
+    auction_ends_at: typeof row.auction_ends_at === "string" && row.auction_ends_at ? row.auction_ends_at : null,
+    auction_current_bid_cents: Number.isFinite(Number(row.auction_current_bid_cents)) && Number(row.auction_current_bid_cents) > 0 ? Math.round(Number(row.auction_current_bid_cents)) : null,
+    auction_current_bidder_id: typeof row.auction_current_bidder_id === "string" && row.auction_current_bidder_id ? row.auction_current_bidder_id : null,
+    auction_sold_at: typeof row.auction_sold_at === "string" && row.auction_sold_at ? row.auction_sold_at : null,
     has_commercial_license: row.has_commercial_license === true,
     commercial_price_cents: Number.isFinite(surcharge) && surcharge > 0 ? Math.round(surcharge) : 0,
     license_standard_text: typeof row.license_standard_text === "string" && row.license_standard_text.trim() ? row.license_standard_text.trim() : null,
@@ -925,7 +941,7 @@ export const fetchCartOrderBumps = createServerFn({ method: "GET" })
     const supa = serverPublic();
     const { data: sources, error } = await supa
       .from("listings")
-      .select("id,order_bump_listing_id")
+      .select("id,order_bump_listing_id,sale_type")
       .in("id", data.listingIds);
     if (error) {
       if (!isMissingListingDetailColumn(error)) console.warn("Cart order bumps unavailable.", error);
@@ -935,6 +951,7 @@ export const fetchCartOrderBumps = createServerFn({ method: "GET" })
       (source) =>
         source.order_bump_listing_id &&
         source.order_bump_listing_id !== source.id &&
+        source.sale_type !== "auction" &&
         data.listingIds.includes(source.id),
     );
     const bumpIds = [...new Set(pairs.map((source) => source.order_bump_listing_id!))];
@@ -946,6 +963,7 @@ export const fetchCartOrderBumps = createServerFn({ method: "GET" })
       .eq("status", "published")
       .eq("moderation_status", "approved")
       .eq("kind", "digital")
+      .eq("sale_type", "fixed")
       .eq("billing_interval", "one_time");
     if (bumpError) throw new Error("Zusatz-Empfehlungen konnten nicht geladen werden.");
     const bumpById = new Map((bumps ?? []).map((listing) => [listing.id, listing as ListingCard]));
@@ -1157,12 +1175,14 @@ export const fetchQuickSearch = createServerFn({ method: "GET" })
         .limit(500),
       supa
         .from("profiles")
-        .select("id,handle,display_name,avatar_url,banner_url")
+        .select("id,handle,display_name,avatar_url,banner_url,banned,suspended_until")
         .not("handle", "is", null)
         .limit(300),
     ]);
     if (listingError) throw new Error("Suchergebnisse konnten nicht geladen werden.");
-    const handleRows = profileError ? [] : (profileRows ?? []);
+    const handleRows = (profileError ? [] : (profileRows ?? [])).filter(
+      (profile) => !profile.banned && (!profile.suspended_until || Date.parse(profile.suspended_until) <= Date.now()),
+    );
     const handleById = new Map(handleRows.map((profile) => [profile.id, profile.handle]));
     const products = rankSearchItems(
       ((listingRows ?? []) as unknown as (ListingCard & { description: string | null; tags: string[] | null })[]).map((row) => ({
@@ -1201,7 +1221,7 @@ export const fetchShopByHandle = createServerFn({ method: "GET" })
   .inputValidator((d: { handle: string }) => ({ handle: String(d.handle) }))
   .handler(async ({ data }) => {
     const supa = serverPublic();
-    const cols = "id,handle,display_name,bio,avatar_url,theme_color,banner_url,shop_sections,highlight_listing_id,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_shipping_default";
+    const cols = "id,handle,display_name,bio,avatar_url,theme_color,banner_url,shop_sections,highlight_listing_id,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_shipping_default,banned,suspended_until";
     const h = decodeURIComponent(data.handle).trim().replace(/^@/, "").toLowerCase().slice(0, 64);
     const safe = h.replace(/[^a-z0-9-]/gi, "");
     const handleResult = await supa.from("profiles").select(cols).ilike("handle", h).maybeSingle();
@@ -1233,6 +1253,8 @@ export const fetchShopByHandle = createServerFn({ method: "GET" })
       profile = handleMatchResult.data;
     }
     if (!profile) return null;
+    const access = profile as { banned?: boolean | null; suspended_until?: string | null };
+    if (access.banned || (access.suspended_until && Date.parse(access.suspended_until) > Date.now())) return null;
     const { data: listings, error: listingsError } = await supa
       .from("listings")
       .select(SAFE_COLS)

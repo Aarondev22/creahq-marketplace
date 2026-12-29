@@ -25,6 +25,11 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
     licenseType: normalizeLicenseType(input?.licenseType),
   }))
   .handler(async ({ data, context }): Promise<{ url: string }> => {
+    // Monatliche Produkt-Abos sind eingestellt. Bestehende Abos bleiben kündbar.
+    void data;
+    void context;
+    throw new Error("Monatliche Produkt-Abos werden nicht mehr angeboten. Auktionen sind der neue Verkaufsweg.");
+    /* legacy flow below remains unreachable and is kept only for reference
     const secret = process.env.STRIPE_SECRET_KEY;
     if (!secret) throw new Error("Zahlungen sind wegen Wartungsarbeiten vorübergehend nicht verfügbar.");
 
@@ -183,6 +188,7 @@ export const createListingSubscriptionCheckout = createServerFn({ method: "POST"
       console.error("[stripe] subscription checkout failed", error);
       throw new Error("Der Abo-Bezahlvorgang konnte nicht gestartet werden. Bitte versuche es später erneut.");
     }
+    */
   });
 
 export const fetchMyListingSubscriptions = createServerFn({ method: "GET" })

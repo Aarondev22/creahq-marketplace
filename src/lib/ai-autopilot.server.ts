@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { decideReportEnforcement } from "@/lib/report-moderation-rules";
+import { applyReportEnforcement } from "@/lib/moderation-enforcement.server";
 
 type AdminDb = SupabaseClient<Database>;
 
-const REPORT_ACTIONS = ["dismiss", "block_listing", "escalate"] as const;
 const DISPUTE_DECISIONS = ["buyer", "seller", "needs_human"] as const;
 
 async function adminDb(): Promise<AdminDb> {
@@ -177,8 +178,12 @@ export async function triageReport(reportId: string): Promise<AiTriageResult> {
   const system = [
     "Du bist der Moderations-Assistent von CreaHQ, einem deutschen Marktplatz für digitale Produkte.",
     "Bewerte die Meldung sachlich und vorsichtig. Antworte NUR mit einem JSON-Objekt:",
-    '{"action":"dismiss"|"block_listing"|"escalate","note":"kurze Begründung auf Deutsch"}',
-    'Regeln: "dismiss" nur bei eindeutig unbegründeten Meldungen. "block_listing" nur bei klaren Regel-/Rechtsverstößen (Urheberrecht, Betrug, verbotene Inhalte) UND nur wenn target_type listing ist. In allen Zweifelsfällen "escalate".',
+    '{"action":"dismiss"|"forbidden_product"|"shop_violation"|"insult"|"escalate","note":"kurze Begründung auf Deutsch"}',
+    'Regeln: "dismiss" nur bei eindeutig unbegründeten Meldungen.',
+    '"forbidden_product" nur wenn target_type listing ist und das Produkt klar verboten ist (illegale Waren wie Drogen, Waffen, Ausweisfälschung, Malware ODER sexuelle Inhalte wie Pornografie, Nacktbilder, sexuelle Darstellung Minderjähriger).',
+    '"shop_violation" nur wenn target_type shop ist und der Shop-Inhalt (Name, Bio, Bilder) anstößig, beleidigend, irreführend oder rechtswidrig ist.',
+    '"insult" nur bei klaren Beleidigungen, Hassrede oder persönlichen Angriffen.',
+    'Urheberrecht, Betrug, Fälschung von Rechten Dritter oder unklare Fälle immer "escalate".',
   ].join("\n");
   const user = [
     `Meldung: Grund=${report.reason}, Notiz=${report.note ?? "-"}, Nachweis=${report.evidence_url ?? "-"}`,
@@ -193,51 +198,30 @@ export async function triageReport(reportId: string): Promise<AiTriageResult> {
     return { handled: false, note };
   }
 
-  const rawAction = String(result.action ?? "");
-  const action = (REPORT_ACTIONS as readonly string[]).includes(rawAction) ? rawAction : "escalate";
+  const enforcement = decideReportEnforcement(result.action, {
+    targetType: report.target_type,
+    reason: report.reason,
+  });
   const note = String(result.note ?? "").trim().slice(0, 400) || "KI-Prüfung abgeschlossen.";
-  const now = new Date().toISOString();
 
-  if (action === "dismiss") {
-    await db
-      .from("reports")
-      .update({
-        status: "dismissed",
-        admin_note: `KI: ${note}`.slice(0, 500),
-        resolved_at: now,
-        ai_handled: true,
-      })
-      .eq("id", report.id);
-    return { handled: true, status: "dismissed", note };
+  try {
+    const outcome = await applyReportEnforcement(db, {
+      report: {
+        id: report.id,
+        target_type: report.target_type,
+        target_id: report.target_id,
+        reason: report.reason,
+      },
+      enforcement,
+      note,
+    });
+    return { handled: outcome.handled, status: outcome.status, note: outcome.note };
+  } catch (error) {
+    console.warn("[ai-autopilot] enforcement failed", error);
+    const manualNote = "KI-Prüfung fehlgeschlagen – manuelle Prüfung nötig.";
+    await db.from("reports").update({ admin_note: manualNote }).eq("id", report.id);
+    return { handled: false, note: manualNote };
   }
-
-  if (action === "block_listing" && report.target_type === "listing") {
-    const { error: listingError } = await db
-      .from("listings")
-      .update({
-        moderation_status: "rejected",
-        status: "draft",
-        moderation_note: `KI: ${note}`.slice(0, 500),
-        moderation_at: now,
-      })
-      .eq("id", report.target_id);
-    if (!listingError) {
-      await db
-        .from("reports")
-        .update({
-          status: "resolved",
-          admin_note: `KI: Produkt gesperrt – ${note}`.slice(0, 500),
-          resolved_at: now,
-          ai_handled: true,
-        })
-        .eq("id", report.id);
-      return { handled: true, status: "resolved", note };
-    }
-  }
-
-  const manualNote = `KI: manuelle Prüfung nötig – ${note}`.slice(0, 500);
-  await db.from("reports").update({ admin_note: manualNote }).eq("id", report.id);
-  return { handled: false, note: manualNote };
 }
 
 async function findSupportSenderId(db: AdminDb, excludeIds: string[]): Promise<string | null> {

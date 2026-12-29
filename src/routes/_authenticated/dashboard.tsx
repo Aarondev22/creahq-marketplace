@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X, Users, FileText } from "lucide-react";
+import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X, Users, FileText, Gavel } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -37,8 +37,10 @@ import {
   fetchMyListingSubscriptions,
   type BuyerListingSubscription,
 } from "@/lib/subscriptions.functions";
+import { fetchMyAuctions, type MyAuction, type MyBid } from "@/lib/auctions.functions";
+import { auctionPhase, formatTimeLeft } from "@/lib/auction-rules";
 
-const TABS = ["overview", "listings", "favorites", "orders", "sales", "invoices", "referrals", "vouchers"] as const;
+const TABS = ["overview", "listings", "auctions", "favorites", "orders", "sales", "invoices", "referrals", "vouchers"] as const;
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -84,7 +86,7 @@ type FavRow = {
     kind: "digital" | "service";
   } | null;
 };
-type Tab = "overview" | "listings" | "favorites" | "orders" | "sales" | "invoices" | "referrals" | "vouchers";
+type Tab = "overview" | "listings" | "auctions" | "favorites" | "orders" | "sales" | "invoices" | "referrals" | "vouchers";
 
 const ROLE_LABELS: Record<string, string> = { buyer: "Käufer", seller: "Verkäufer", admin: "Admin", founder: "Founder" };
 
@@ -120,6 +122,8 @@ function Dashboard() {
   const [creatorAnalytics, setCreatorAnalytics] = useState<CreatorAnalyticsEvent[]>([]);
   const [subscriptions, setSubscriptions] = useState<BuyerListingSubscription[]>([]);
   const [cancellingSubscriptionId, setCancellingSubscriptionId] = useState<string | null>(null);
+  const [auctionsData, setAuctionsData] = useState<{ selling: MyAuction[]; bids: MyBid[] }>({ selling: [], bids: [] });
+  const [auctionsTick, setAuctionsTick] = useState(() => new Date());
   const [selectedAnalyticsListingId, setSelectedAnalyticsListingId] = useState<string | null>(null);
   const updateListingStatus = useServerFn(setSellerListingStatus);
   const keepListing = useServerFn(keepListingActive);
@@ -153,7 +157,7 @@ function Dashboard() {
     const listingsResult = listingsFullQuery.error && /pause_reason|lifecycle_reset_at|moderation_note/.test(listingsFullQuery.error.message ?? "")
       ? await supabase.from("listings").select(listingsBaseCols).eq("seller_id", u.user.id).order("created_at", { ascending: false })
       : listingsFullQuery;
-    const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders] = await Promise.all([
+    const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders, myAuctions] = await Promise.all([
       Promise.resolve({ data: listingsResult.data }),
       supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url,status,moderation_status,kind)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
       fetchMySales().catch((error: unknown) => {
@@ -172,6 +176,10 @@ function Dashboard() {
         console.warn("Orders unavailable; showing the empty state.", error);
         return [] as MyOrderDetail[];
       }),
+      fetchMyAuctions().catch((error: unknown) => {
+        console.warn("Auctions unavailable; showing the empty state.", error);
+        return { selling: [] as MyAuction[], bids: [] as MyBid[] };
+      }),
     ]);
 
     setListings((l ?? []) as MyListing[]);
@@ -186,6 +194,7 @@ function Dashboard() {
     setSales(mySales);
     setCreatorAnalytics(analytics);
     setSubscriptions(mySubscriptions);
+    setAuctionsData(myAuctions);
     const tipRevenue = mySales.reduce((sum, sale) => sum + sale.creator_tip_cents, 0);
     const rev = mySales.reduce(
       (sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents + sale.creator_tip_cents,
@@ -241,6 +250,10 @@ function Dashboard() {
 
   useEffect(() => { load(); }, []);
   useEffect(() => { window.scrollTo(0, 0); }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => setAuctionsTick(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function deleteListing(id: string) {
     if (!confirm("Wirklich löschen? Die Produktdateien werden sofort aus dem Speicher entfernt.")) return;
@@ -378,8 +391,8 @@ function Dashboard() {
   const annualDac7 = dac7Progress(annualSalesCount, annualGrossCents);
   const feeMotivationText =
     feeInfo.nextRatePct !== null
-      ? `Aktuelle Gebührenstufe: ${salesThisMonth} Verkäufe diesen Monat · Noch ${feeInfo.salesToNext} Verkäufe bis zum nächsten Rabatt (-1 % Provision)`
-      : `Aktuelle Gebührenstufe: ${salesThisMonth} Verkäufe diesen Monat · Höchste Stufe erreicht (${feeInfo.ratePct} % Provision)`;
+      ? `${salesThisMonth} Verkäufe diesen Monat · noch ${feeInfo.salesToNext} bis zur nächsten Stufe (−1 %)`
+      : `${salesThisMonth} Verkäufe diesen Monat · höchste Stufe erreicht`;
   const analyticsByDay = new Map<string, { shopViews: number; listingViews: number; cartAdds: number }>();
   const analyticsByListing = new Map<string, { views: number; cartAdds: number }>();
   const analyticsByListingDay = new Map<string, { views: number; cartAdds: number }>();
@@ -561,7 +574,7 @@ function Dashboard() {
               <Receipt className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Gebührenstufe · {isPro ? "Pro" : "Free"}</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Tarif · {isPro ? "Pro" : "Free"}</p>
               <h2 className="font-display text-base font-black leading-snug text-brand-ink sm:text-lg">{feeMotivationText}</h2>
             </div>
           </div>
@@ -606,10 +619,10 @@ function Dashboard() {
             <span>{annualDac7.reportable ? "Meldepflicht erreicht" : "Noch keine Meldepflicht"}</span>
           </div>
           <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface">
-            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${annualDac7.salesPercent}%` }} />
+            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.max(annualDac7.salesPercent, annualDac7.revenuePercent)}%` }} />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Verkäufe: {annualSalesCount} / 30 · Vergütung: {(annualGrossCents / 100).toFixed(2)} € / 2.000,00 €
+            Verkäufe: {annualSalesCount} / 30 · Umsatz: {(annualGrossCents / 100).toFixed(2)} € / 2.000,00 €
           </p>
         </div>
       </section>
@@ -617,6 +630,7 @@ function Dashboard() {
       <nav aria-label="Dashboard-Bereiche" className="mt-8 flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto rounded-3xl border border-border bg-card p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <TabBtn icon={<LayoutDashboard className="h-4 w-4" />} label="Übersicht" active={tab === "overview"} onClick={() => setTab("overview")} />
         <TabBtn icon={<Package className="h-4 w-4" />} label="Meine Listings" active={tab === "listings"} onClick={() => setTab("listings")} />
+        <TabBtn icon={<Gavel className="h-4 w-4" />} label={`Auktionen (${auctionsData.selling.length})`} active={tab === "auctions"} onClick={() => setTab("auctions")} />
         <TabBtn icon={<Heart className="h-4 w-4" />} label={`Favoriten (${favorites.length})`} active={tab === "favorites"} onClick={() => setTab("favorites")} />
         <TabBtn icon={<ShoppingBag className="h-4 w-4" />} label="Meine Bestellungen" active={tab === "orders"} onClick={() => setTab("orders")} />
         <TabBtn icon={<TrendingUp className="h-4 w-4" />} label="Meine Verkäufe" active={tab === "sales"} onClick={() => setTab("sales")} />
@@ -628,13 +642,12 @@ function Dashboard() {
 
       {tab === "overview" && (
         <>
-          <section className="mt-8 rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+          <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
               <div>
                 <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><TrendingUp className="h-5 w-5 text-brand" /> Umsatz — letzte 14 Tage</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Dein Umsatz inklusive Versand und Trinkgeld.</p>
+                <p className="mt-1 text-sm text-muted-foreground">Tagesumsatz inklusive Versand und Trinkgeld. Den Gesamtumsatz siehst du oben.</p>
               </div>
-              <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">{(revenueCents / 100).toFixed(2)} € gesamt</span>
             </div>
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={chartData}>
@@ -646,7 +659,7 @@ function Dashboard() {
             </ResponsiveContainer>
           </section>
 
-          <section className="mt-6 rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+          <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl font-black text-brand-ink">Shop- und Produktinteresse</h2>
@@ -738,7 +751,7 @@ function Dashboard() {
           </section>
 
           <section className="mt-6 grid gap-5 lg:grid-cols-2">
-            <div className="rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+            <div className="rounded-3xl border border-border bg-card p-5 sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><Package className="h-5 w-5 text-brand" /> Neueste Listings</h2>
                 <button type="button" onClick={() => setTab("listings")} className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">Alle ansehen <ArrowRight className="h-3.5 w-3.5" /></button>
@@ -757,7 +770,7 @@ function Dashboard() {
                 </ul>
               )}
             </div>
-            <div className="rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+            <div className="rounded-3xl border border-border bg-card p-5 sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><ShoppingBag className="h-5 w-5 text-brand" /> Letzte Bestellungen</h2>
                 <button type="button" onClick={() => setTab("orders")} className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">Alle ansehen <ArrowRight className="h-3.5 w-3.5" /></button>
@@ -800,12 +813,72 @@ function Dashboard() {
               )}
             </div>
           </section>
-          <section className="mt-6 rounded-[2rem] border border-border bg-card p-5 sm:p-6">
+          <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><Gavel className="h-5 w-5 text-brand" /> Auktionen</h2>
+              <button type="button" onClick={() => setTab("auctions")} className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">Alle ansehen <ArrowRight className="h-3.5 w-3.5" /></button>
+            </div>
+            <div className="grid gap-5 lg:grid-cols-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Meine Auktionen</p>
+                {auctionsData.selling.length === 0 ? (
+                  <p className="mt-2 rounded-2xl bg-surface px-4 py-5 text-center text-sm text-muted-foreground">
+                    Noch keine Auktion. <Link to="/verkaufen/neu" search={{ edit: undefined }} className="font-bold text-brand underline">Jetzt starten</Link>
+                  </p>
+                ) : (
+                  <ul className="mt-2 space-y-2">
+                    {auctionsData.selling.slice(0, 3).map((auction) => {
+                      const live = auctionPhase(auction.auction_ends_at, auctionsTick) === "live";
+                      return (
+                        <li key={auction.id}>
+                          <Link to="/listing/$id" params={{ id: auction.id }} className="flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-sm transition-colors hover:bg-brand-soft/50">
+                            <span className="min-w-0 flex-1 truncate font-semibold text-brand-ink">{auction.title}</span>
+                            <span className="shrink-0 text-xs font-bold text-brand">
+                              {auction.auction_current_bid_cents ? formatEuro(auction.auction_current_bid_cents) : `ab ${formatEuro(auction.auction_start_cents ?? 0)}`}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-muted-foreground">
+                              {auction.auction_sold_at ? "Bezahlt" : live ? formatTimeLeft(auction.auction_ends_at, auctionsTick) : "Beendet"}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Meine Gebote</p>
+                {auctionsData.bids.length === 0 ? (
+                  <p className="mt-2 rounded-2xl bg-surface px-4 py-5 text-center text-sm text-muted-foreground">Noch keine Gebote abgegeben.</p>
+                ) : (
+                  <ul className="mt-2 space-y-2">
+                    {auctionsData.bids.slice(0, 3).map((bid) => {
+                      const leading = bid.auction_current_bid_cents === bid.my_amount_cents;
+                      return (
+                        <li key={bid.listing_id}>
+                          <Link to="/listing/$id" params={{ id: bid.listing_id }} className="flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-sm transition-colors hover:bg-brand-soft/50">
+                            <span className="min-w-0 flex-1 truncate font-semibold text-brand-ink">{bid.title}</span>
+                            <span className="shrink-0 text-xs font-bold text-brand">{formatEuro(bid.my_amount_cents)}</span>
+                            <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-muted-foreground">
+                              {bid.auction_sold_at ? (leading ? "Bezahlt" : "Beendet") : leading ? "Höchstgebot" : "Überboten"}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {subscriptions.length > 0 && (
+          <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
             <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><Tag className="h-5 w-5 text-brand" /> Meine Monatsabos</h2>
-            {subscriptions.length === 0 ? (
-              <p className="mt-4 rounded-2xl bg-surface px-4 py-6 text-center text-sm text-muted-foreground">Keine aktiven Abos.</p>
-            ) : (
-              <ul className="mt-4 space-y-3">
+            <p className="mt-2 rounded-2xl bg-surface px-4 py-3 text-xs text-muted-foreground">
+              Monatliche Produkt-Abos werden nicht mehr angeboten. Bestehende Abos bleiben nutzbar und können hier gekündigt werden.
+            </p>
+            <ul className="mt-4 space-y-3">
                 {subscriptions.map((subscription) => {
                   const periodEnd = subscription.current_period_end
                     ? new Date(subscription.current_period_end).toLocaleDateString("de-DE")
@@ -843,9 +916,13 @@ function Dashboard() {
                   );
                 })}
               </ul>
-            )}
           </section>
+          )}
         </>
+      )}
+
+      {tab === "auctions" && (
+        <AuctionsTab selling={auctionsData.selling} bids={auctionsData.bids} now={auctionsTick} />
       )}
 
       {tab === "listings" && (
@@ -1045,6 +1122,90 @@ function Dashboard() {
         content
       )}
     </>
+  );
+}
+
+function AuctionsTab({ selling, bids, now }: { selling: MyAuction[]; bids: MyBid[]; now: Date }) {
+  return (
+    <section className="mt-8">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink"><Gavel className="h-5 w-5 text-brand" /> Auktionen</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Deine Auktionen und deine Gebote auf einen Blick.</p>
+        </div>
+        <Link to="/verkaufen/neu" search={{ edit: undefined }} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground">
+          <Plus className="h-4 w-4" /> Neue Auktion
+        </Link>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="rounded-3xl border border-border bg-card p-5 sm:p-6">
+          <h3 className="font-display text-lg font-black text-brand-ink">Meine Auktionen</h3>
+          {selling.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface p-6 text-center">
+              <p className="font-semibold text-brand-ink">Noch keine Auktion angelegt.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Lege ein digitales Produkt an und wähle als Verkaufsart „Auktion“.</p>
+            </div>
+          ) : (
+            <ul className="mt-4 space-y-2">
+              {selling.map((auction) => {
+                const live = auctionPhase(auction.auction_ends_at, now) === "live";
+                const status = auction.auction_sold_at
+                  ? "Bezahlt"
+                  : live
+                    ? `Läuft · endet in ${formatTimeLeft(auction.auction_ends_at, now)}`
+                    : auction.auction_current_bid_cents
+                      ? "Beendet · Gewinner benachrichtigt"
+                      : "Beendet · kein Gebot";
+                return (
+                  <li key={auction.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-sm">
+                    <Link to="/listing/$id" params={{ id: auction.id }} className="min-w-0 flex-1 truncate font-semibold text-brand-ink hover:underline">
+                      {auction.title}
+                    </Link>
+                    <span className="shrink-0 text-xs font-bold text-brand">
+                      {auction.auction_current_bid_cents ? formatEuro(auction.auction_current_bid_cents) : `ab ${formatEuro(auction.auction_start_cents ?? 0)}`}
+                      {" · "}{auction.bid_count} Gebot{auction.bid_count === 1 ? "" : "e"}
+                    </span>
+                    <span className="w-full shrink-0 rounded-full bg-card px-2.5 py-1 text-center text-xs font-bold text-muted-foreground sm:w-auto">{status}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-3xl border border-border bg-card p-5 sm:p-6">
+          <h3 className="font-display text-lg font-black text-brand-ink">Meine Gebote</h3>
+          {bids.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface p-6 text-center">
+              <p className="font-semibold text-brand-ink">Noch keine Gebote abgegeben.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Besuche eine Auktion und gib dein Höchstgebot ab.</p>
+            </div>
+          ) : (
+            <ul className="mt-4 space-y-2">
+              {bids.map((bid) => {
+                const live = auctionPhase(bid.auction_ends_at, now) === "live";
+                const leading = bid.auction_current_bid_cents === bid.my_amount_cents;
+                const status = bid.auction_sold_at
+                  ? leading ? "Gewonnen · bezahlt" : "Beendet"
+                  : live
+                    ? leading ? "Höchstgebot · führt" : "Überboten"
+                    : leading ? "Gewonnen · jetzt bezahlen" : "Nicht gewonnen";
+                return (
+                  <li key={bid.listing_id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-sm">
+                    <Link to="/listing/$id" params={{ id: bid.listing_id }} className="min-w-0 flex-1 truncate font-semibold text-brand-ink hover:underline">
+                      {bid.title}
+                    </Link>
+                    <span className="shrink-0 text-xs font-bold text-brand">Dein Gebot: {formatEuro(bid.my_amount_cents)}</span>
+                    <span className={`w-full shrink-0 rounded-full px-2.5 py-1 text-center text-xs font-bold sm:w-auto ${leading && !bid.auction_sold_at ? "bg-brand-soft text-brand" : "bg-card text-muted-foreground"}`}>{status}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -1765,28 +1926,21 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                       : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-emerald-300 bg-emerald-500/10 text-emerald-700" };
                   return (
                     <>
-                    {s.order_bump_source_listing_id && (
-                      <p className="mt-2 text-xs font-semibold text-brand">
-                        Order-Bump: {eur(grossCents)} · CreaHQ 20 % ({eur(platformFeeCents)}) · Du 80 % ({eur(payoutCents)})
-                      </p>
-                    )}
-                    {s.creator_tip_cents > 0 && (
-                      <p className="mt-2 text-xs font-semibold text-emerald-700">
-                        Verkaufserlös: {eur(grossCents)} · Trinkgeld (dein Anteil): +{eur(s.creator_tip_cents)}
-                      </p>
-                    )}
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border/70 pt-3 text-xs sm:grid-cols-4">
                       <div>
                         <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">Verkaufspreis</div>
                         <strong className="text-sm text-brand-ink">{eur(grossCents)}</strong>
                       </div>
                       <div>
-                        <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">CreaHQ Provision</div>
+                        <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">CreaHQ Anteil{ s.order_bump_source_listing_id ? " (20 %)" : "" }</div>
                         <strong className="text-sm text-brand-ink">{eur(platformFeeCents)}</strong>
                       </div>
                       <div>
                         <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">Deine Auszahlung</div>
-                        <strong className="text-sm text-brand">{eur(payoutCents + s.shipping_cents)}</strong>
+                        <strong className="text-sm text-brand">{eur(payoutCents + s.shipping_cents + s.creator_tip_cents)}</strong>
+                        {s.creator_tip_cents > 0 && (
+                          <div className="mt-1 text-xs text-muted-foreground">inkl. {eur(s.creator_tip_cents)} Trinkgeld</div>
+                        )}
                       </div>
                       <div>
                         <div className="mb-1 font-bold uppercase tracking-wide text-muted-foreground">Status</div>

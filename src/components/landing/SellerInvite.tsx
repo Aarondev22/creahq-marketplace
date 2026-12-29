@@ -1,7 +1,14 @@
 import { motion } from "motion/react";
 import { Store, ArrowRight, TrendingUp, BadgeEuro, CalendarOff, TrendingDown } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { FEES } from "@/lib/fees";
+import {
+  BUYER_PROTECTION_FIXED_CENTS,
+  BUYER_PROTECTION_PERCENT,
+  FEES,
+  MIN_FEE_CENTS,
+  PRO_MIN_FEE_CENTS,
+} from "@/lib/fees";
+import { PRO_MONTHLY_PRICE_LABEL } from "@/lib/tax-rules";
 import {
   FREE_LISTING_LIMIT,
   FREE_LISTING_LIMIT_UPGRADED,
@@ -29,8 +36,8 @@ const PERKS = [
   {
     icon: TrendingDown,
     value: `−${FEES.reductionPerTier} Prozentpunkt`,
-    title: `alle ${FEES.tierSize} Verkäufe`,
-    text: "Sinkende Gebührenstaffel: Mit jedem Erfolg wird deine Provision kleiner.",
+    title: `je ${FEES.tierSize} Verkäufe im Monat`,
+    text: "Die Provision sinkt mit jedem Verkauf im Monat. Am Monatsanfang beginnt die Stufe neu.",
   },
 ];
 
@@ -69,7 +76,7 @@ export function SellerInvite() {
                 <span className="text-xs font-semibold text-muted-foreground">Keine versteckten Kosten</span>
               </div>
               <h2 className="mt-3 font-display text-2xl font-black leading-tight text-brand-ink sm:text-3xl">
-                Du zahlst nur, wenn du <span className="text-brand">verkaufst.</span>
+                Free ohne Grundgebühr. <span className="text-brand">Pro mit festem Monatspreis.</span>
               </h2>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-3">
@@ -90,22 +97,39 @@ export function SellerInvite() {
               </div>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <div className="flex items-center justify-between gap-2 rounded-2xl bg-brand-soft/70 px-4 py-3">
-                  <span className="text-sm font-bold text-brand-ink">Free</span>
-                  <span className="font-display text-lg font-black text-brand-ink">
-                    {FEES.digitalStartPct} % <span className="text-muted-foreground">→</span> {FEES.digitalFloorPct} %
-                  </span>
+                <div className="rounded-2xl bg-brand-soft/70 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-brand-ink">Free</span>
+                    <span className="text-xs font-bold text-muted-foreground">0,00 € / Monat</span>
+                  </div>
+                  <div className="mt-1 font-display text-lg font-black text-brand-ink">
+                    {FEES.digitalStartPct} % <span className="text-muted-foreground">→</span> {FEES.digitalFloorPct} % Provision
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    + {euroCents(FEES.freeFixedCents)} Festanteil je Verkauf, mindestens {euroCents(MIN_FEE_CENTS)}
+                  </p>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-2xl bg-amber-100/70 px-4 py-3">
-                  <span className="text-sm font-bold text-brand-ink">Pro</span>
-                  <span className="font-display text-lg font-black text-brand-ink">
-                    {FEES.proDigitalStartPct} % <span className="text-muted-foreground">→</span> {FEES.proFloorPct} %
-                  </span>
+                <div className="rounded-2xl bg-amber-100/70 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-brand-ink">Pro</span>
+                    <span className="text-xs font-bold text-muted-foreground">{PRO_MONTHLY_PRICE_LABEL} / Monat</span>
+                  </div>
+                  <div className="mt-1 font-display text-lg font-black text-brand-ink">
+                    {FEES.proDigitalStartPct} % <span className="text-muted-foreground">→</span> {FEES.proFloorPct} % Provision
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    + {euroCents(FEES.proFixedCents)} Festanteil je Verkauf, mindestens {euroCents(PRO_MIN_FEE_CENTS)}
+                  </p>
                 </div>
               </div>
               <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                Provision je Verkauf, zzgl. Festanteil {euroCents(FEES.freeFixedCents)} (Free) bzw. {euroCents(FEES.proFixedCents)} (Pro).
-                Mindestgebühr 0,60 € (Free) bzw. 0,50 € (Pro). Kostenpflichtige Produkte ab 1,00 €.
+                Die Provision sinkt pro Monat: Je {FEES.tierSize} bezahlte Verkäufe im Monat {FEES.reductionPerTier} Prozentpunkt weniger,
+                bis {FEES.digitalFloorPct} % (Free) bzw. {FEES.proFloorPct} % (Pro). Am 1. des Monats beginnt die Stufe neu.
+                Der Festanteil kommt zur Prozentgebühr dazu. Es gilt immer mindestens die Mindestgebühr. Gratis-Downloads kosten keine Gebühr.
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                Käuferschutz nur für Käufer: {String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + {euroCents(BUYER_PROTECTION_FIXED_CENTS)} je Produktkauf.
+                Kostenpflichtige Produkte starten ab 1,00 €.
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 Free: bis zu {FREE_LISTING_LIMIT} Produkte (ab {SALES_FOR_LISTING_UPGRADE} Verkäufen bis zu {FREE_LISTING_LIMIT_UPGRADED}) und {getStorageQuotaLabel(false)} Speicher gesamt.

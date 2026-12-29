@@ -14,7 +14,8 @@ import { toast } from "sonner";
 import { createListing, fetchListingForEdit, fetchOrderBumpOptions, fetchSellerStatus, registerListingFile, removeListingFile, resendConfirmationEmail, saveSellerTaxStatus, updateListing } from "@/lib/seller.functions";
 import { SELLER_TAX_STATUS_LABEL, parseStockInput, type SellerTaxStatus } from "@/lib/tax-rules";
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
-import { validateMonthlyPriceCents, validatePaidPriceCents } from "@/lib/launch-rules";
+import { validatePaidPriceCents } from "@/lib/launch-rules";
+import { AUCTION_DURATION_DAYS, validateAuctionSetup } from "@/lib/auction-rules";
 import {
   FREE_LISTING_LIMIT,
   FREE_LISTING_LIMIT_UPGRADED,
@@ -57,6 +58,9 @@ type WizardData = {
   category: string;
   price: string;
   billingInterval: BillingInterval;
+  saleType: "fixed" | "auction";
+  auctionMinIncrement: string;
+  auctionDurationDays: string;
   hasCommercialLicense: boolean;
   commercialSurcharge: string;
   licenseStandardText: string;
@@ -100,7 +104,7 @@ function NewListingPage() {
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [data, setData] = useState<WizardData>({
-    title: "", description: "", category: "", price: "9.00", billingInterval: "one_time", kind: "digital",
+    title: "", description: "", category: "", price: "9.00", billingInterval: "one_time", saleType: "fixed", auctionMinIncrement: "1.00", auctionDurationDays: "7", kind: "digital",
     hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false, compatibility: "",
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
@@ -187,7 +191,10 @@ function NewListingPage() {
           description: listing.description ?? "",
           category: listing.category ?? "",
           price: (listing.price_cents / 100).toFixed(2),
-          billingInterval: listing.billing_interval,
+          billingInterval: "one_time",
+          saleType: listing.sale_type === "auction" ? "auction" : "fixed",
+          auctionMinIncrement: ((listing.auction_min_increment_cents ?? 100) / 100).toFixed(2),
+          auctionDurationDays: "7",
           hasCommercialLicense: listing.has_commercial_license,
           commercialSurcharge: ((listing.commercial_price_cents ?? 0) / 100).toFixed(2),
           licenseStandardText: listing.license_standard_text ?? "",
@@ -248,9 +255,10 @@ function NewListingPage() {
     seller_id: "",
     created_at: new Date().toISOString(),
     price_model: "fixed",
-    billing_interval: data.billingInterval,
+    billing_interval: "one_time",
+    sale_type: data.saleType,
     file_badge: buildFileBadge(data.downloadFiles.map((file) => ({ name: file.name, size: file.size }))),
-  }), [data.title, data.price, data.category, data.billingInterval, data.downloadFiles, previews, existingImages]);
+  }), [data.title, data.price, data.category, data.saleType, data.downloadFiles, previews, existingImages]);
 
   function update<K extends keyof WizardData>(key: K, value: WizardData[K]) {
     setData((d) => ({ ...d, [key]: value }));
@@ -267,12 +275,23 @@ function NewListingPage() {
   function validatePrice() {
     const e: Record<string, string> = {};
     const p = parseFloat(data.price.replace(",", "."));
-    if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) e.price = "Bitte einen gültigen Preis angeben.";
-    else {
-      const priceError = data.billingInterval === "monthly"
-        ? validateMonthlyPriceCents(Math.round(p * 100))
-        : validatePaidPriceCents(Math.round(p * 100));
+    if (!(p >= 0) || (!Number.isInteger(Math.round(p * 100)))) {
+      e.price = "Bitte einen gültigen Preis angeben.";
+    } else {
+      const cents = Math.round(p * 100);
+      const priceError = validatePaidPriceCents(cents);
       if (priceError) e.price = priceError;
+      if (data.saleType === "auction") {
+        const incrementRaw = parseFloat(data.auctionMinIncrement.replace(",", "."));
+        const incrementCents = Number.isFinite(incrementRaw) ? Math.round(incrementRaw * 100) : 0;
+        const days = Number(data.auctionDurationDays);
+        const auctionError = validateAuctionSetup({ startCents: cents, incrementCents, durationDays: days });
+        if (auctionError) {
+          if (/Startpreis/i.test(auctionError)) e.price = auctionError;
+          else if (/Mindestschritt/i.test(auctionError)) e.auctionMinIncrement = auctionError;
+          else e.auctionDurationDays = auctionError;
+        }
+      }
     }
     return e;
   }
@@ -381,7 +400,7 @@ function NewListingPage() {
   async function submit() {
           const validationErrors = validateAll();
       if (Object.keys(validationErrors).length > 0) {
-        const target: WizardStepId = validationErrors.price
+        const target: WizardStepId = validationErrors.price || validationErrors.auctionMinIncrement || validationErrors.auctionDurationDays
           ? "price"
           : validationErrors.commercialSurcharge
             ? (data.hasCommercialLicense ? "commercialSurcharge" : "commercial")
@@ -453,7 +472,10 @@ function NewListingPage() {
           kind: data.kind,
           priceCents: price_cents,
           priceModel: "fixed" as const,
-          billingInterval: data.billingInterval,
+          billingInterval: "one_time" as const,
+          saleType: data.saleType,
+          auctionMinIncrementCents: Math.round((parseFloat(data.auctionMinIncrement.replace(",", ".")) || 0) * 100),
+          auctionDurationDays: Number(data.auctionDurationDays),
           hasCommercialLicense: data.hasCommercialLicense,
           commercialPriceCents: commercial_price_cents,
           licenseStandardText: data.licenseStandardText,
@@ -648,27 +670,58 @@ function NewListingPage() {
 
           {step === "pricing" && (
             <div className="space-y-5">
-              <h2 className="font-display text-2xl font-black text-brand-ink">Preismodell</h2>
-              <p className="text-sm text-muted-foreground">Wähle, ob dein Produkt einmalig oder monatlich verkauft wird. Den Preis legst du im nächsten Schritt fest.</p>
+              <h2 className="font-display text-2xl font-black text-brand-ink">Verkaufsart</h2>
+              <p className="text-sm text-muted-foreground">Wähle, ob dein Produkt zum Festpreis oder als Auktion verkauft wird. Den Preis legst du im nächsten Schritt fest.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <PlanCard
-                  active={data.billingInterval === "one_time"}
-                  onClick={() => update("billingInterval", "one_time")}
+                  active={data.saleType === "fixed"}
+                  onClick={() => update("saleType", "fixed")}
                   title="Einmaliger Kauf"
                   badge="Standard"
                   desc="Der Käufer zahlt einmal und behält den Zugriff auf den Download."
                 />
-                {data.kind === "digital" && (
-                  <PlanCard
-                    active={data.billingInterval === "monthly"}
-                    onClick={() => update("billingInterval", "monthly")}
-                    title="Monatliches Abo"
-                    desc="Nur für laufende Updates, neue Drops oder Mitgliedschaften. Käufer können jederzeit im Dashboard kündigen."
-                  />
-                )}
+                <PlanCard
+                  active={data.saleType === "auction"}
+                  onClick={() => update("saleType", "auction")}
+                  title="Auktion"
+                  badge="Neu"
+                  desc="Startpreis festlegen, Gebote empfangen, Höchstgebot gewinnt. Der Gewinner bezahlt nach dem Auktionsende."
+                />
               </div>
+              {data.saleType === "auction" && (
+                <div className="grid gap-4 rounded-2xl border border-border bg-surface/60 p-4 sm:grid-cols-2">
+                  <Field label="Mindestschritt in €" hint="Mindestens 0,50 €. Jedes neue Gebot muss so viel über dem letzten liegen." error={errors.auctionMinIncrement}>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.50"
+                      value={data.auctionMinIncrement}
+                      onChange={(e) => update("auctionMinIncrement", e.target.value)}
+                      className={inputCls(!!errors.auctionMinIncrement)}
+                    />
+                  </Field>
+                  <Field label="Laufzeit" hint="So lange können Käufer bieten. Gebote in den letzten 2 Minuten verlängern um 2 Minuten." error={errors.auctionDurationDays}>
+                    <div className="flex flex-wrap gap-2">
+                      {AUCTION_DURATION_DAYS.map((days) => (
+                        <button
+                          key={days}
+                          type="button"
+                          aria-pressed={data.auctionDurationDays === String(days)}
+                          onClick={() => update("auctionDurationDays", String(days))}
+                          className={`min-h-9 rounded-full border px-4 text-xs font-bold transition-colors ${data.auctionDurationDays === String(days) ? "border-brand bg-brand text-primary-foreground" : "border-border bg-card text-brand-ink hover:border-brand/50"}`}
+                        >
+                          {days} {days === 1 ? "Tag" : "Tage"}
+                        </button>
+                      ))}
+                    </div>
+                  </Field>
+                </div>
+              )}
               <p className="rounded-xl bg-brand-soft/60 px-3 py-2 text-xs font-semibold text-brand-ink">
-                So sehen es Käufer: {data.billingInterval === "monthly" ? "Monatliches Abo · Festpreis" : "Festpreis · Einmalzahlung"}.
+                So sehen es Käufer: {data.saleType === "auction" ? "Auktion · Höchstgebot gewinnt" : "Festpreis · Einmalzahlung"}.
+              </p>
+              <p className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+                Monatliche Produkt-Abos werden nicht mehr angeboten. Auktionen sind der neue Verkaufsweg für besondere Produkte.
               </p>
             </div>
           )}
@@ -680,8 +733,8 @@ function NewListingPage() {
                 <p className="mt-1 text-sm text-muted-foreground">Lege deinen Preis fest. Die Gebühren zeigen wir dir direkt darunter.</p>
               </div>
               <Field
-                label={data.billingInterval === "monthly" ? "Preis pro Monat in €" : "Preis in €"}
-                hint={data.billingInterval === "monthly" ? "Mindestens 1,00 € pro Monat" : "0,00 € für ein Freebie oder mindestens 1,00 € für Bezahlartikel"}
+                label={data.saleType === "auction" ? "Startpreis in €" : "Preis in €"}
+                hint={data.saleType === "auction" ? "Mindestens 1,00 €. Der Startpreis ist das erste zulässige Gebot." : "0,00 € für ein Freebie oder mindestens 1,00 € für Bezahlartikel"}
                 required
                 error={errors.price}
               >
@@ -720,6 +773,11 @@ function NewListingPage() {
                     <p className="text-xs text-muted-foreground">
                       Deine {sellerStatus.salesThisMonth} bezahlten Verkäufe in diesem Monat sind in der Staffel berücksichtigt. Der angezeigte Auszahlungsbetrag wird erst nach Abschluss der 10-Tage-Treuhandfrist und Auszahlung verfügbar.
                     </p>
+                    {data.saleType === "auction" && (
+                      <p className="text-xs font-semibold text-brand">
+                        Auktion: Die Gebühr wird auf das finale Höchstgebot berechnet. Diese Vorschau zeigt das Beispiel beim Startpreis.
+                      </p>
+                    )}
                   </div>
                 );
               })()}
@@ -940,6 +998,7 @@ function NewListingPage() {
                       />
                     )}
                   </Field>
+                  {data.saleType !== "auction" && (
                   <Field label="Order-Bump (optional) – Empfohlenes Zusatzprodukt an der Kasse" hint="Erscheint im Warenkorb als „Häufig dazu gekauft“ – nur für deine eigenen aktiven Produkte.">
                     <select
                       value={data.orderBumpListingId}
@@ -958,6 +1017,7 @@ function NewListingPage() {
                       ))}
                     </select>
                   </Field>
+                  )}
                 </div>
               ) : (
                 <>
@@ -1178,11 +1238,11 @@ function NewListingPage() {
                 <div className="text-xs font-bold uppercase tracking-widest text-brand/70">{data.category || (data.kind === "digital" ? "Digital" : "Physisch")}</div>
                 <div className="mt-0.5 line-clamp-2 font-display text-base font-bold text-brand-ink">{data.title || "Dein Titel"}</div>
                 <div className="mt-1 flex items-center justify-between">
-                  <span className="font-display text-lg font-black text-brand">{(parseFloat(data.price.replace(",", ".")) || 0).toFixed(2)} €{data.billingInterval === "monthly" ? " / Monat" : ""}</span>
+                  <span className="font-display text-lg font-black text-brand">{data.saleType === "auction" ? "ab " : ""}{(parseFloat(data.price.replace(",", ".")) || 0).toFixed(2)} €</span>
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Star className="h-3 w-3" /> neu</span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  <span className="rounded-md bg-brand/10 px-2 py-1 text-xs font-bold text-brand">{data.billingInterval === "monthly" ? "Monatliches Abo" : "Festpreis · Einmalzahlung"}</span>
+                  <span className="rounded-md bg-brand/10 px-2 py-1 text-xs font-bold text-brand">{data.saleType === "auction" ? "Auktion · Höchstgebot gewinnt" : "Festpreis · Einmalzahlung"}</span>
                   {data.hasCommercialLicense && (
                     <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-bold text-brand-ink"><Tag className="h-3 w-3" /> Gewerbliche Lizenz</span>
                   )}

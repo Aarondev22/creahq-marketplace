@@ -56,6 +56,36 @@ export function canManageRole(roles: string[], role: string) {
   return roles.includes("founder") || (roles.includes("admin") && role !== "founder" && role !== "admin");
 }
 
+export const USER_ROLES = ["buyer", "seller", "admin", "founder", "beta_tester"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+/** Prüft eine Rollenänderung durch Admin/Founder und wirft bei unerlaubter Eskalation. */
+export function validateRoleChange(input: {
+  callerRoles: string[];
+  actorId: string;
+  targetUserId: string;
+  role: string;
+  action: string;
+}): { role: UserRole; action: "add" | "remove" } {
+  if (!USER_ROLES.includes(input.role as UserRole)) throw new Error("Ungültige Rolle.");
+  if (input.action !== "add" && input.action !== "remove") throw new Error("Ungültige Aktion.");
+  const role = input.role as UserRole;
+  const action = input.action;
+  if (!canManageRole(input.callerRoles, role)) {
+    throw new Error("Du darfst diese Rolle nicht verwalten.");
+  }
+  if (role === "founder" && !input.callerRoles.includes("founder")) {
+    throw new Error("Nur Founder dürfen Founder-Rollen vergeben oder entziehen.");
+  }
+  if (input.targetUserId === input.actorId && action === "remove" && (role === "admin" || role === "founder")) {
+    throw new Error("Du kannst dir Admin/Founder nicht selbst entziehen.");
+  }
+  if (input.targetUserId === input.actorId && action === "add" && (role === "admin" || role === "founder")) {
+    throw new Error("Du kannst dir Admin/Founder nicht selbst zuweisen.");
+  }
+  return { role, action };
+}
+
 /** CSS-Deklarationen, die geschützte Shop-Bereiche (Impressum, Shop-Kopf, Kauf-Buttons) unsichtbar machen oder überdecken. */
 const HIDDEN_SHOP_CSS: RegExp[] = [
   /^\s*display\s*:\s*none\b/i,

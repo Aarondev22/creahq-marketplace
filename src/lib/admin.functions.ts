@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { isProActive } from "@/lib/shopTheme";
-import { canManageRole } from "@/lib/security-rules";
+import { validateRoleChange } from "@/lib/security-rules";
 import { PRODUCT_CATEGORIES, getProductCategory } from "@/lib/categories";
 import { normalizeContactStatus, type ContactStatus } from "@/lib/contact-rules";
 
@@ -713,34 +713,26 @@ export const toggleUserRole = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const callerRoles = await assertAdmin(context as Ctx);
-    if (
-      !["buyer", "seller", "admin", "founder", "beta_tester"].includes(data.role) ||
-      !canManageRole(callerRoles, data.role)
-    ) {
-      throw new Error("Du darfst diese Rolle nicht verwalten.");
-    }
     const me = (context as Ctx).userId;
-    if (data.role === "founder" && !callerRoles.includes("founder")) {
-      throw new Error("Nur Founder dürfen Founder-Rollen vergeben oder entziehen.");
-    }
-    if (data.targetUserId === me && data.action === "remove" && (data.role === "admin" || data.role === "founder")) {
-      throw new Error("Du kannst dir Admin/Founder nicht selbst entziehen.");
-    }
-    if (data.targetUserId === me && data.action === "add" && (data.role === "admin" || data.role === "founder")) {
-      throw new Error("Du kannst dir Admin/Founder nicht selbst zuweisen.");
-    }
+    const { role, action } = validateRoleChange({
+      callerRoles,
+      actorId: me,
+      targetUserId: data.targetUserId,
+      role: data.role,
+      action: data.action,
+    });
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    if (data.action === "add") {
+    if (action === "add") {
       const { error } = await supabaseAdmin
         .from("user_roles")
-        .upsert({ user_id: data.targetUserId, role: data.role }, { onConflict: "user_id,role" });
+        .upsert({ user_id: data.targetUserId, role }, { onConflict: "user_id,role" });
       if (error) throw new Error(error.message);
     } else {
       const { error } = await supabaseAdmin
         .from("user_roles")
         .delete()
         .eq("user_id", data.targetUserId)
-        .eq("role", data.role);
+        .eq("role", role);
       if (error) throw new Error(error.message);
     }
     return { ok: true };
