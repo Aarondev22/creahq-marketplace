@@ -234,12 +234,18 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
     const { data: listing, error: listingError } = await supabaseAdmin
       .from("listings")
       .select(
-        "id,title,price_cents,sale_type,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,status,moderation_status,kind,currency,cover_url,seller_id,generates_license_key",
+        "id,title,price_cents,sale_type,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,status,moderation_status,kind,currency,cover_url,seller_id,generates_license_key,pause_reason,paused_until",
       )
       .eq("id", data.listingId)
       .maybeSingle();
     if (listingError) throw new Error("Die Auktion konnte nicht geladen werden.");
-    if (!listing || listing.status !== "published" || listing.moderation_status !== "approved" || listing.kind !== "digital") {
+    if (
+      !listing ||
+      listing.status !== "published" ||
+      listing.moderation_status !== "approved" ||
+      listing.kind !== "digital" ||
+      (listing.pause_reason === "admin_paused" && listing.paused_until && new Date(listing.paused_until) > new Date())
+    ) {
       throw new Error("Diese Auktion ist nicht mehr verfügbar.");
     }
     const checkoutError = validateAuctionCheckout({

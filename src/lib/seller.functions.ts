@@ -678,12 +678,15 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: listing, error: listingError } = await context.supabase
       .from("listings")
-      .select("status,moderation_status,kind,moderation_note")
+      .select("status,moderation_status,kind,moderation_note,pause_reason,paused_until")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
     if (listingError) throw new Error("Das Produkt konnte nicht geprüft werden.");
     if (!listing) throw new Error("Produkt nicht gefunden.");
+    if (listing.pause_reason === "admin_paused" && listing.paused_until && new Date(listing.paused_until) > new Date()) {
+      throw new Error("Dieses Produkt wurde vom Admin pausiert.");
+    }
     if (data.status === "published" && listing.kind !== "digital") {
       throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
     }

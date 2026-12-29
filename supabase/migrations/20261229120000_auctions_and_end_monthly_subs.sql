@@ -148,6 +148,7 @@ BEGIN
     OR _listing.status <> 'published'
     OR _listing.moderation_status <> 'approved'
     OR _listing.kind <> 'digital'
+    OR (_listing.pause_reason = 'admin_paused' AND _listing.paused_until > now())
   THEN
     RAISE EXCEPTION 'Diese Auktion ist nicht mehr verfügbar.';
   END IF;
@@ -230,6 +231,8 @@ AS $$
     ON l.id = b.listing_id
    AND l.status = 'published'
    AND l.moderation_status = 'approved'
+   AND l.pause_reason IS DISTINCT FROM 'admin_paused'
+   AND (l.paused_until IS NULL OR l.paused_until <= now())
   LEFT JOIN public.profiles p ON p.id = b.bidder_id
   WHERE b.listing_id = _listing_id
   ORDER BY b.created_at DESC

@@ -60,7 +60,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 
-type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string; moderation_note?: string | null; pause_reason?: string | null; lifecycle_reset_at?: string | null };
+type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string; moderation_note?: string | null; pause_reason?: string | null; paused_until?: string | null; lifecycle_reset_at?: string | null };
 type MyOrder = MyOrderDetail;
 type OrderReport = { target_id: string; status: string; reason: string };
 
@@ -151,10 +151,10 @@ function Dashboard() {
     const listingsBaseCols = "id,title,price_cents,status,moderation_status,kind,cover_url,favorites_count,created_at";
     const listingsFullQuery = await supabase
       .from("listings")
-      .select(`${listingsBaseCols},moderation_note,pause_reason,lifecycle_reset_at`)
+      .select(`${listingsBaseCols},moderation_note,pause_reason,paused_until,lifecycle_reset_at`)
       .eq("seller_id", u.user.id)
       .order("created_at", { ascending: false });
-    const listingsResult = listingsFullQuery.error && /pause_reason|lifecycle_reset_at|moderation_note/.test(listingsFullQuery.error.message ?? "")
+    const listingsResult = listingsFullQuery.error && /pause_reason|paused_until|lifecycle_reset_at|moderation_note/.test(listingsFullQuery.error.message ?? "")
       ? await supabase.from("listings").select(listingsBaseCols).eq("seller_id", u.user.id).order("created_at", { ascending: false })
       : listingsFullQuery;
     const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders, myAuctions] = await Promise.all([
@@ -2274,6 +2274,7 @@ function listingStatus(l: MyListing): { label: string; className: string } {
   if (l.kind !== "digital") return { label: "Nicht verfügbar · nur digitale Produkte", className: "bg-muted text-muted-foreground" };
   if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700" };
   if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-red-500/10 text-red-700" };
+  if (l.status === "published" && l.paused_until && new Date(l.paused_until) > new Date()) return { label: "Pausiert", className: "bg-amber-500/10 text-amber-700" };
   if (l.status === "published") return { label: "Aktiv", className: "bg-emerald-500/10 text-emerald-700" };
   if (l.status === "draft") return { label: "Nicht öffentlich", className: "bg-amber-500/10 text-amber-700" };
   return { label: l.status, className: "bg-muted text-muted-foreground" };

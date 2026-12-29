@@ -83,6 +83,10 @@ function formatModerationTime(value: string | null | undefined) {
   return `Moderiert: ${date.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
+function pauseIsActive(pausedUntil: string | null | undefined) {
+  return Boolean(pausedUntil && Date.parse(pausedUntil) > Date.now());
+}
+
 export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClose: () => void; initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "reports");
   useEffect(() => {
@@ -894,10 +898,10 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                     <span className="text-xs text-muted-foreground">{queueSelected.size} ausgewählt</span>
                     <div className="ml-auto flex flex-wrap gap-2">
                       <Action
-                        label="Freigeben"
+                        label="Entsperren"
                         onClick={async () => {
                           const result = await doBulkModerate({ data: { ids: [...queueSelected] } });
-                          toast.success(`${result.updated} Produkte freigegeben.`);
+                          toast.success(`${result.updated} Produkte entsperrt.`);
                           await load();
                         }}
                       />
@@ -941,9 +945,12 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-brand-ink">{l.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {l.status === "published" ? "online" : "pausiert"}</p>
+                      <p className="truncate text-xs text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {pauseIsActive(l.paused_until) ? "pausiert" : l.status === "published" ? "online" : "pausiert"}</p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-black text-red-700">Gesperrt</span>}
+                        {pauseIsActive(l.paused_until) && (
+                          <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-black text-orange-800">Vom Admin pausiert</span>
+                        )}
                         {l.status === "draft" && (
                           <span className={`rounded-full px-2 py-0.5 text-xs font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : "bg-orange-100 text-orange-800"}`}>
                             {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : "Pausiert"}
@@ -954,14 +961,19 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       </div>
                       {l.moderation_note && <p className="mt-1 truncate text-xs text-muted-foreground">{l.moderation_note}</p>}
                       <p className="mt-0.5 text-xs font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
+                      {pauseIsActive(l.paused_until) && (
+                        <p className="mt-0.5 text-xs font-semibold text-amber-700">
+                          Pausiert bis {new Date(l.paused_until!).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <Action
-                      label="Freigeben"
+                      label="Entsperren"
                       onClick={async () => {
                         await doModerate({ data: { id: l.id, moderation_status: "approved" } });
-                        toast.success("Freigegeben und veröffentlicht");
+                        toast.success("Entsperrt und veröffentlicht");
                         void load();
                       }}
                     />
@@ -984,7 +996,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
         ) : tab === "products" ? (
           <div className="space-y-3">
             <p className="rounded-xl bg-brand-soft/50 px-3 py-2 text-xs text-muted-foreground">
-              Hier kannst du Produkte pausieren oder sperren. Pausierte und gesperrte Produkte erscheinen danach im Tab „Moderation“. Dort kannst du sie freigeben oder löschen.
+              Hier kannst du Produkte pausieren oder sperren. Pausierte und gesperrte Produkte erscheinen danach im Tab „Moderation“. Dort kannst du sie entsperren oder löschen.
             </p>
             <form onSubmit={(e) => { e.preventDefault(); void load(); }} className="flex gap-2">
               <input value={pq} onChange={(e) => { setPq(e.target.value); setProductPage(1); }} placeholder="Produkt oder Kategorie suchen …" className="min-h-11 flex-1 rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none" />
@@ -1037,9 +1049,10 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         <a href={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="block truncate text-sm font-bold text-brand-ink hover:text-brand">{l.title}</a>
                         <p className="text-xs text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.category ?? "ohne Kategorie"}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-1">
-                          {l.status === "published" && l.moderation_status === "approved" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-black text-emerald-700">Online</span>}
+                          {l.status === "published" && l.moderation_status === "approved" && !pauseIsActive(l.paused_until) && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-black text-emerald-700">Online</span>}
                           {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-black text-blue-700">Offene Prüfung</span>}
                           {l.moderation_status === "rejected" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-black text-red-700">Gesperrt</span>}
+                          {pauseIsActive(l.paused_until) && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-black text-orange-800">Vom Admin pausiert</span>}
                           {l.status !== "published" && (
                             <span className={`rounded-full px-2 py-0.5 text-xs font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : l.moderation_note === "admin_paused" ? "bg-orange-100 text-orange-800" : "bg-muted text-muted-foreground"}`}>
                               {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : l.status === "archived" ? "Archiviert" : "Pausiert / Entwurf"}
@@ -1049,15 +1062,15 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         </div>
                         {l.moderation_note && <p className="mt-1 truncate text-xs text-muted-foreground">{l.moderation_note}</p>}
                         <p className="mt-0.5 text-xs font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
-                        {l.paused_until && new Date(l.paused_until) > new Date() && (
+                        {pauseIsActive(l.paused_until) && (
                           <p className="mt-0.5 text-xs font-semibold text-amber-700">
-                            Pausiert bis {new Date(l.paused_until).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}
+                            Pausiert bis {new Date(l.paused_until!).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}
                           </p>
                         )}
                       </div>
                     </div>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      {l.status === "published" && (
+                      {l.status === "published" && l.moderation_status === "approved" && !pauseIsActive(l.paused_until) && (
                         <PauseMenu
                           onPause={async (hours) => {
                             await doPauseListing({ data: { id: l.id, hours } });

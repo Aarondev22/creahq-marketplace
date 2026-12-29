@@ -881,10 +881,11 @@ function previewNotice(l: ListingDetail): string {
   if (l.preview_state === "in_pruefung" || l.moderation_status === "pending") {
     return "Admin-Vorschau: Dieses Produkt wird noch geprüft und ist für normale Besucher nicht sichtbar.";
   }
+  if (l.pause_reason === "admin_paused" && l.paused_until && new Date(l.paused_until) > new Date()) {
+    return "Admin-Vorschau: Dieses Produkt wurde vom Admin pausiert.";
+  }
   if (l.status === "paused" || l.status === "draft") {
-    return l.moderation_note === "admin_paused"
-      ? "Admin-Vorschau: Dieses Produkt wurde vom Admin pausiert."
-      : "Admin-Vorschau: Dieses Produkt wurde vom Verkäufer pausiert.";
+    return "Admin-Vorschau: Dieses Produkt wurde vom Verkäufer pausiert.";
   }
   return "Admin-Vorschau: Dieses Produkt ist nicht öffentlich sichtbar.";
 }

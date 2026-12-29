@@ -10,7 +10,6 @@ import { paginateListings } from "@/lib/listing-pagination";
 import { buildFileBadge } from "@/lib/file-badge";
 import { selectRelated } from "@/lib/related-rules";
 import { rankSearchItems, SEARCH_POPULAR_FALLBACK, SEARCH_POPULAR_LIMIT, SEARCH_RESULT_LIMIT } from "@/lib/search-rules";
-import { resumeExpiredAdminListingPauses } from "@/lib/listing-pauses";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -38,7 +37,7 @@ async function fetchPublicShopImprint(supa: ReturnType<typeof serverPublic>, pro
   return data?.shop_imprint ?? null;
 }
 
-const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|sale_type|auction_|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility/;
+const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|sale_type|auction_|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility|pause_reason|paused_until/;
 
 function isMissingListingDetailColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
@@ -250,8 +249,7 @@ function balanceListingRail(listings: ListingCard[], limit: number): ListingCard
 }
 
 export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  await resumeExpiredAdminListingPauses();
-  const supa = serverPublic();
+    const supa = serverPublic();
   const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const sales = await fetchPaidOrderItems({ since });
   const counts = new Map<string, number>();
@@ -298,8 +296,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
 });
 
 export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  await resumeExpiredAdminListingPauses();
-  const supa = serverPublic();
+    const supa = serverPublic();
   const { data, error } = await supa
     .from("listings")
     .select(SAFE_COLS)
@@ -313,8 +310,7 @@ export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Pr
 });
 
 export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  await resumeExpiredAdminListingPauses();
-  const supabaseAdmin = serverPublic();
+    const supabaseAdmin = serverPublic();
   const { data: pros, error: profilesError } = await supabaseAdmin
     .from("profiles")
     .select("id,is_pro,pro_expires_at")
@@ -341,8 +337,7 @@ export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async
 });
 
 export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
-  await resumeExpiredAdminListingPauses();
-  const supa = serverPublic();
+    const supa = serverPublic();
   const { data: candidates, error: listingsError } = await supa
     .from("listings")
     .select(SAFE_COLS)
@@ -372,8 +367,7 @@ export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (
 export const fetchDiscoverListings = createServerFn({ method: "GET" })
   .inputValidator((d: { slug: string }) => ({ slug: String(d?.slug ?? "").slice(0, 64) }))
   .handler(async ({ data: input }): Promise<ListingCard[]> => {
-    await resumeExpiredAdminListingPauses();
-    const slug = input.slug;
+        const slug = input.slug;
 
     if (slug === "top-10") {
       const supa = serverPublic();
@@ -603,8 +597,7 @@ export const searchListings = createServerFn({ method: "GET" })
     offset: Number.isFinite(Number(d?.offset)) ? Math.min(Math.max(Math.trunc(Number(d.offset)), 0), 1000000) : 0,
   }))
   .handler(async ({ data }): Promise<ListingSearchResult> => {
-    await resumeExpiredAdminListingPauses();
-    const supa = serverPublic();
+        const supa = serverPublic();
     let query = supa.from("listings").select(SAFE_COLS + ",description,tags")
       .eq("status", "published")
       .eq("moderation_status", "approved")
@@ -726,6 +719,8 @@ export type ListingDetail = ListingCard & {
   status: string;
   moderation_status: string;
   moderation_note: string | null;
+  pause_reason?: string | null;
+  paused_until?: string | null;
   download_count: number;
   seller: {
     id: string;
@@ -746,7 +741,7 @@ export type ListingDetail = ListingCard & {
 };
 
 const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at";
-const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note,${DETAIL_EXTRA_COLS}`;
+const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note,pause_reason,paused_until,${DETAIL_EXTRA_COLS}`;
 const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note`;
 
 type DetailRow = Omit<ListingDetail, "seller" | "is_public" | "preview_state" | "download_count"> & {
@@ -763,6 +758,8 @@ function normalizeDetailRow(raw: unknown): DetailRow {
     status: typeof row.status === "string" ? row.status : "draft",
     moderation_status: typeof row.moderation_status === "string" ? row.moderation_status : "pending",
     moderation_note: typeof row.moderation_note === "string" ? row.moderation_note : null,
+    pause_reason: typeof row.pause_reason === "string" ? row.pause_reason : null,
+    paused_until: typeof row.paused_until === "string" && row.paused_until ? row.paused_until : null,
     price_model: row.price_model === "pwyw" ? "pwyw" : "fixed",
     billing_interval: row.billing_interval === "monthly" ? "monthly" : "one_time",
     sale_type: row.sale_type === "auction" ? "auction" : "fixed",
@@ -849,9 +846,14 @@ async function fetchListingDownloadCount(listingId: string): Promise<number> {
   }
 }
 
+function adminPauseActive(row: { pause_reason?: string | null; paused_until?: string | null }) {
+  return row.pause_reason === "admin_paused" && Boolean(row.paused_until && Date.parse(row.paused_until) > Date.now());
+}
+
 function previewStateFor(row: DetailRow): ListingPreviewState | null {
   if (row.moderation_status === "rejected" || row.status === "suspended") return "gesperrt";
   if (row.moderation_status === "pending") return "in_pruefung";
+  if (adminPauseActive(row)) return "pausiert";
   if (row.status !== "published") return "pausiert";
   if (row.kind !== "digital") return "pausiert";
   return null;
@@ -860,8 +862,7 @@ function previewStateFor(row: DetailRow): ListingPreviewState | null {
 export const fetchListingById = createServerFn({ method: "GET" })
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data }): Promise<ListingDetail | null> => {
-    await resumeExpiredAdminListingPauses();
-    const supa = serverPublic();
+        const supa = serverPublic();
     let row = await queryListingRow(supa, data.id, true);
     let isPublic = Boolean(row);
 
@@ -873,7 +874,7 @@ export const fetchListingById = createServerFn({ method: "GET" })
       if (!raw) return null;
       if (!viewer.isAdmin && raw.seller_id !== viewer.userId) return null;
       row = raw;
-      isPublic = raw.status === "published" && raw.moderation_status === "approved" && raw.kind === "digital";
+      isPublic = raw.status === "published" && raw.moderation_status === "approved" && raw.kind === "digital" && !adminPauseActive(raw);
     }
     if (!row) return null;
 
@@ -1228,8 +1229,7 @@ export const fetchQuickSearch = createServerFn({ method: "GET" })
 export const fetchShopByHandle = createServerFn({ method: "GET" })
   .inputValidator((d: { handle: string }) => ({ handle: String(d.handle) }))
   .handler(async ({ data }) => {
-    await resumeExpiredAdminListingPauses();
-    const supa = serverPublic();
+        const supa = serverPublic();
     const cols = "id,handle,display_name,bio,avatar_url,theme_color,banner_url,shop_sections,highlight_listing_id,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_shipping_default,banned,suspended_until";
     const h = decodeURIComponent(data.handle).trim().replace(/^@/, "").toLowerCase().slice(0, 64);
     const safe = h.replace(/[^a-z0-9-]/gi, "");
