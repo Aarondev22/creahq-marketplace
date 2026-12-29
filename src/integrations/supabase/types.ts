@@ -488,6 +488,8 @@ export type Database = {
           price_model: string
           price_cents: number
           processing_time: string | null
+          pause_reason: string | null
+          paused_until: string | null
           billing_interval: string
           sale_type: string
           auction_start_cents: number | null
@@ -539,6 +541,8 @@ export type Database = {
           price_model?: string
           price_cents: number
           processing_time?: string | null
+          pause_reason?: string | null
+          paused_until?: string | null
           billing_interval?: string
           sale_type?: string
           auction_start_cents?: number | null
@@ -589,6 +593,8 @@ export type Database = {
           price_model?: string
           price_cents?: number
           processing_time?: string | null
+          pause_reason?: string | null
+          paused_until?: string | null
           billing_interval?: string
           sale_type?: string
           auction_start_cents?: number | null

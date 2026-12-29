@@ -53,14 +53,10 @@ CREATE INDEX IF NOT EXISTS listing_bids_listing_created_idx
 CREATE INDEX IF NOT EXISTS listing_bids_bidder_created_idx
   ON public.listing_bids(bidder_id, created_at DESC);
 
-GRANT SELECT ON public.listing_bids TO authenticated;
+REVOKE ALL ON public.listing_bids FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.listing_bids TO service_role;
 ALTER TABLE public.listing_bids ENABLE ROW LEVEL SECURITY;
-
 DROP POLICY IF EXISTS "bidders read own bids" ON public.listing_bids;
-CREATE POLICY "bidders read own bids"
-  ON public.listing_bids FOR SELECT TO authenticated
-  USING (auth.uid() = bidder_id);
 
 -- Monatliche Produkt-Abos nicht mehr neu anlegen oder umstellen.
 CREATE OR REPLACE FUNCTION public.block_monthly_listing()
@@ -98,7 +94,6 @@ DECLARE
   _is_system boolean := (
     auth.role() = 'service_role'
     OR current_user IN ('postgres', 'service_role', 'supabase_admin')
-    OR current_setting('creahq.allow_auction_update', true) = 'on'
     OR public.has_role(auth.uid(), 'admin'::public.app_role)
     OR public.has_role(auth.uid(), 'founder'::public.app_role)
   );
@@ -106,18 +101,14 @@ BEGIN
   IF TG_OP <> 'UPDATE' OR _is_system THEN
     RETURN NEW;
   END IF;
-  IF NEW.auction_current_bid_cents IS DISTINCT FROM OLD.auction_current_bid_cents
-    OR NEW.auction_current_bidder_id IS DISTINCT FROM OLD.auction_current_bidder_id
-    OR NEW.auction_ends_at IS DISTINCT FROM OLD.auction_ends_at
-    OR NEW.auction_sold_at IS DISTINCT FROM OLD.auction_sold_at
-    OR NEW.auction_start_cents IS DISTINCT FROM OLD.auction_start_cents
+  IF ROW(NEW.auction_start_cents, NEW.auction_ends_at, NEW.auction_current_bid_cents, NEW.auction_current_bidder_id, NEW.auction_sold_at)
+       IS DISTINCT FROM
+     ROW(OLD.auction_start_cents, OLD.auction_ends_at, OLD.auction_current_bid_cents, OLD.auction_current_bidder_id, OLD.auction_sold_at)
     OR (
       OLD.auction_current_bid_cents IS NOT NULL
-      AND (
-        NEW.sale_type IS DISTINCT FROM OLD.sale_type
-        OR NEW.auction_min_increment_cents IS DISTINCT FROM OLD.auction_min_increment_cents
-        OR NEW.billing_interval IS DISTINCT FROM OLD.billing_interval
-      )
+      AND ROW(NEW.sale_type, NEW.auction_min_increment_cents, NEW.billing_interval)
+          IS DISTINCT FROM
+          ROW(OLD.sale_type, OLD.auction_min_increment_cents, OLD.billing_interval)
     )
   THEN
     RAISE EXCEPTION 'Auktionsdaten können nur über aktive Gebote geändert werden.';
@@ -185,7 +176,7 @@ BEGIN
   END;
 
   IF _amount_cents < _minimum THEN
-    RAISE EXCEPTION 'Mindestgebot: % Euro.', to_char(_minimum / 100.0, 'FM999999990.00');
+    RAISE EXCEPTION 'Mindestgebot: % Euro.', replace(to_char(_minimum / 100.0, 'FM999999990.00'), '.', ',');
   END IF;
 
   INSERT INTO public.listing_bids (listing_id, bidder_id, amount_cents)
@@ -196,13 +187,11 @@ BEGIN
     _new_ends := now() + interval '2 minutes';
   END IF;
 
-  PERFORM set_config('creahq.allow_auction_update', 'on', true);
   UPDATE public.listings
   SET auction_current_bid_cents = _amount_cents,
       auction_current_bidder_id = _uid,
       auction_ends_at = _new_ends
   WHERE id = _listing.id;
-  PERFORM set_config('creahq.allow_auction_update', '', true);
 
   RETURN jsonb_build_object(
     'currentBidCents', _amount_cents,
@@ -258,14 +247,15 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF NEW.status IN ('paid', 'fulfilled') AND OLD.status NOT IN ('paid', 'fulfilled') THEN
-    PERFORM set_config('creahq.allow_auction_update', 'on', true);
-    UPDATE public.listings l
+  IF NEW.auction_listing_id IS NOT NULL
+    AND NEW.status IN ('paid', 'fulfilled')
+    AND OLD.status NOT IN ('paid', 'fulfilled')
+  THEN
+    UPDATE public.listings
     SET auction_sold_at = now()
-    WHERE l.sale_type = 'auction'
-      AND l.auction_sold_at IS NULL
-      AND l.id IN (SELECT listing_id FROM public.order_items WHERE order_id = NEW.id);
-    PERFORM set_config('creahq.allow_auction_update', '', true);
+    WHERE id = NEW.auction_listing_id
+      AND sale_type = 'auction'
+      AND auction_sold_at IS NULL;
   END IF;
   RETURN NEW;
 END;

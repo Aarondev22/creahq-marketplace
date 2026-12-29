@@ -10,6 +10,7 @@ import { paginateListings } from "@/lib/listing-pagination";
 import { buildFileBadge } from "@/lib/file-badge";
 import { selectRelated } from "@/lib/related-rules";
 import { rankSearchItems, SEARCH_POPULAR_FALLBACK, SEARCH_POPULAR_LIMIT, SEARCH_RESULT_LIMIT } from "@/lib/search-rules";
+import { resumeExpiredAdminListingPauses } from "@/lib/listing-pauses";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -249,6 +250,7 @@ function balanceListingRail(listings: ListingCard[], limit: number): ListingCard
 }
 
 export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  await resumeExpiredAdminListingPauses();
   const supa = serverPublic();
   const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const sales = await fetchPaidOrderItems({ since });
@@ -296,6 +298,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
 });
 
 export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  await resumeExpiredAdminListingPauses();
   const supa = serverPublic();
   const { data, error } = await supa
     .from("listings")
@@ -310,6 +313,7 @@ export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Pr
 });
 
 export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  await resumeExpiredAdminListingPauses();
   const supabaseAdmin = serverPublic();
   const { data: pros, error: profilesError } = await supabaseAdmin
     .from("profiles")
@@ -337,6 +341,7 @@ export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async
 });
 
 export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (): Promise<ListingCard[]> => {
+  await resumeExpiredAdminListingPauses();
   const supa = serverPublic();
   const { data: candidates, error: listingsError } = await supa
     .from("listings")
@@ -367,6 +372,7 @@ export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (
 export const fetchDiscoverListings = createServerFn({ method: "GET" })
   .inputValidator((d: { slug: string }) => ({ slug: String(d?.slug ?? "").slice(0, 64) }))
   .handler(async ({ data: input }): Promise<ListingCard[]> => {
+    await resumeExpiredAdminListingPauses();
     const slug = input.slug;
 
     if (slug === "top-10") {
@@ -597,6 +603,7 @@ export const searchListings = createServerFn({ method: "GET" })
     offset: Number.isFinite(Number(d?.offset)) ? Math.min(Math.max(Math.trunc(Number(d.offset)), 0), 1000000) : 0,
   }))
   .handler(async ({ data }): Promise<ListingSearchResult> => {
+    await resumeExpiredAdminListingPauses();
     const supa = serverPublic();
     let query = supa.from("listings").select(SAFE_COLS + ",description,tags")
       .eq("status", "published")
@@ -853,6 +860,7 @@ function previewStateFor(row: DetailRow): ListingPreviewState | null {
 export const fetchListingById = createServerFn({ method: "GET" })
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data }): Promise<ListingDetail | null> => {
+    await resumeExpiredAdminListingPauses();
     const supa = serverPublic();
     let row = await queryListingRow(supa, data.id, true);
     let isPublic = Boolean(row);
@@ -1220,6 +1228,7 @@ export const fetchQuickSearch = createServerFn({ method: "GET" })
 export const fetchShopByHandle = createServerFn({ method: "GET" })
   .inputValidator((d: { handle: string }) => ({ handle: String(d.handle) }))
   .handler(async ({ data }) => {
+    await resumeExpiredAdminListingPauses();
     const supa = serverPublic();
     const cols = "id,handle,display_name,bio,avatar_url,theme_color,banner_url,shop_sections,highlight_listing_id,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,shop_shipping_default,banned,suspended_until";
     const h = decodeURIComponent(data.handle).trim().replace(/^@/, "").toLowerCase().slice(0, 64);

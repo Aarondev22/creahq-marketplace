@@ -26,7 +26,6 @@ import {
   Landmark,
   Percent,
   Rocket,
-  Crown,
 } from "lucide-react";
 import {
   listReports,
@@ -36,15 +35,12 @@ import {
   moderateListing,
   searchUsers,
   banUser,
-  toggleUserRole,
   setUserPro,
-  setFoundingCreator,
-  setUserVerified,
   pauseUser,
   clearUserPause,
   listAllListings,
   bulkModerateListings,
-  setListingStatus,
+  pauseListing,
   type AdminListingFull,
   type AdminReport,
   type AdminListing,
@@ -178,20 +174,17 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
   const doResolve = useServerFn(resolveReport);
   const doModerate = useServerFn(moderateListing);
   const doBan = useServerFn(banUser);
-  const doRole = useServerFn(toggleUserRole);
   const doPro = useServerFn(setUserPro);
-  const doFounding = useServerFn(setFoundingCreator);
-  const doSetVerified = useServerFn(setUserVerified);
   const doPause = useServerFn(pauseUser);
   const doClearPause = useServerFn(clearUserPause);
   const getAll = useServerFn(listAllListings);
   const doBulkModerate = useServerFn(bulkModerateListings);
+  const doPauseListing = useServerFn(pauseListing);
   const getContactMessages = useServerFn(listContactMessages);
   const getEscalatedDisputes = useServerFn(listEscalatedDisputes);
   const sendDisputeReply = useServerFn(replyToOrderDispute);
   const markContactHandled = useServerFn(markContactMessageHandled);
   const prepareReply = useServerFn(prepareContactReply);
-  const doStatus = useServerFn(setListingStatus);
   const doDeleteListing = useServerFn(deleteListingAdmin);
   const runReportAi = useServerFn(runReportAiTriage);
   const runDisputeAi = useServerFn(runDisputeAiTriage);
@@ -903,7 +896,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       <Action
                         label="Freigeben"
                         onClick={async () => {
-                          const result = await doBulkModerate({ data: { ids: [...queueSelected], action: "approve" } });
+                          const result = await doBulkModerate({ data: { ids: [...queueSelected] } });
                           toast.success(`${result.updated} Produkte freigegeben.`);
                           await load();
                         }}
@@ -1056,15 +1049,18 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         </div>
                         {l.moderation_note && <p className="mt-1 truncate text-xs text-muted-foreground">{l.moderation_note}</p>}
                         <p className="mt-0.5 text-xs font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
+                        {l.paused_until && new Date(l.paused_until) > new Date() && (
+                          <p className="mt-0.5 text-xs font-semibold text-amber-700">
+                            Pausiert bis {new Date(l.paused_until).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
                       {l.status === "published" && (
-                        <Action
-                          variant="ghost"
-                          label="Pausieren"
-                          onClick={async () => {
-                            await doStatus({ data: { id: l.id, status: "draft" } });
+                        <PauseMenu
+                          onPause={async (hours) => {
+                            await doPauseListing({ data: { id: l.id, hours } });
                             toast.success("Pausiert");
                             void load();
                           }}
@@ -1176,31 +1172,19 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         }}
                       />
                       {!u.banned && (
-                        <>
-                          {[1, 7, 30].map((days) => (
-                            <Action
-                              key={days}
-                              variant="ghost"
-                              label={`${u.suspended_until && new Date(u.suspended_until) > new Date() ? "Verlängern" : "Pausieren"} · ${days} Tage`}
-                              onClick={async () => {
-                                await doPause({ data: { userId: u.id, days } });
-                                toast.success(`Pause um ${days} Tage verlängert.`);
-                                void load();
-                              }}
-                            />
-                          ))}
-                          {u.suspended_until && new Date(u.suspended_until) > new Date() && (
-                            <Action
-                              variant="ghost"
-                              label="Pause beenden"
-                              onClick={async () => {
-                                await doClearPause({ data: { userId: u.id } });
-                                toast.success("Pause beendet.");
-                                void load();
-                              }}
-                            />
-                          )}
-                        </>
+                        <PauseMenu
+                          active={Boolean(u.suspended_until && new Date(u.suspended_until) > new Date())}
+                          onPause={async (hours) => {
+                            await doPause({ data: { userId: u.id, hours } });
+                            toast.success("Pausiert");
+                            void load();
+                          }}
+                          onResume={async () => {
+                            await doClearPause({ data: { userId: u.id } });
+                            toast.success("Pause beendet.");
+                            void load();
+                          }}
+                        />
                       )}
                       <Action
                         label={u.is_pro ? "Pro entziehen" : "Pro vergeben"}
@@ -1211,50 +1195,6 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                           void load();
                         }}
                       />
-                      <Action
-                        label={<><Crown className="h-3.5 w-3.5" /> {u.is_founding_creator ? "Founding Creator entziehen" : "Founding Creator"}</>}
-                        variant={u.is_founding_creator ? "gold" : "ghost"}
-                        onClick={async () => {
-                          await doFounding({ data: { userId: u.id, founding: !u.is_founding_creator } });
-                          toast.success(u.is_founding_creator ? "Founding-Creator-Status entzogen" : "Als Founding Creator markiert");
-                          void load();
-                        }}
-                      />
-                      <Action
-                        label={
-                          u.is_verified ? (
-                            <>
-                              <BadgeCheck className="h-3.5 w-3.5" />
-                              Verifiziert (Klick zum Entziehen)
-                            </>
-                          ) : (
-                            "Geprüfter Creator vergeben"
-                          )
-                        }
-                        variant={u.is_verified ? "verified" : "ghost"}
-                        onClick={async () => {
-                          await doSetVerified({ data: { userId: u.id, verified: !u.is_verified } });
-                          toast.success(u.is_verified ? "Verifizierung entzogen" : "Creator verifiziert");
-                          void load();
-                        }}
-                      />
-                      {(["seller", "admin"] as const).map((role) => {
-                        const has = u.roles.includes(role);
-                        return (
-                          <Action
-                            key={role}
-                            variant={has ? role === "seller" ? "success" : "admin" : "ghost"}
-                            label={`${has ? "− " : "+ "}${role}`}
-                            onClick={async () => {
-                              await doRole({
-                                data: { targetUserId: u.id, role, action: has ? "remove" : "add" },
-                              });
-                              toast.success("Rolle aktualisiert");
-                              void load();
-                            }}
-                          />
-                        );
-                      })}
                       </div>
                     </details>
                   </li>
@@ -1509,6 +1449,126 @@ function AiConsoleTab() {
       </form>
       <pre aria-live="polite" className="min-h-36 whitespace-pre-wrap rounded-xl bg-slate-950 p-3 font-mono text-xs leading-relaxed text-emerald-300">{logs.join("\n\n")}</pre>
     </section>
+  );
+}
+
+function PauseMenu({
+  onPause,
+  onResume,
+  active = false,
+}: {
+  onPause: (hours: number) => Promise<void>;
+  onResume?: () => Promise<void>;
+  active?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [amount, setAmount] = useState("1");
+  const [unit, setUnit] = useState<"hours" | "days">("hours");
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function close(event: MouseEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await action();
+      setOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Aktion fehlgeschlagen");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function customHours() {
+    const value = Math.round(Number(amount));
+    if (!Number.isFinite(value) || value < 1) return null;
+    const hours = unit === "days" ? value * 24 : value;
+    return hours >= 1 && hours <= 24 * 365 ? hours : null;
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-xs font-bold text-brand-ink transition hover:border-brand hover:text-brand disabled:opacity-60"
+      >
+        Pausieren
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-30 mt-1 w-64 space-y-1 rounded-2xl border border-border bg-card p-2 shadow-xl">
+          {([["1 Stunde", 1], ["1 Tag", 24], ["1 Woche", 168]] as const).map(([label, hours]) => (
+            <button
+              key={hours}
+              type="button"
+              disabled={busy}
+              onClick={() => void run(() => onPause(hours))}
+              className="block w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-brand-ink hover:bg-brand-soft disabled:opacity-60"
+            >
+              {label}
+            </button>
+          ))}
+          {active && onResume && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void run(onResume)}
+              className="block w-full rounded-xl px-3 py-2 text-left text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
+            >
+              Pause beenden
+            </button>
+          )}
+          <form
+            className="flex gap-1 border-t border-border pt-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const hours = customHours();
+              if (!hours) {
+                toast.error("Bitte 1 Stunde bis 365 Tage angeben.");
+                return;
+              }
+              void run(() => onPause(hours));
+            }}
+          >
+            <input
+              type="number"
+              min={1}
+              max={unit === "days" ? 365 : 8760}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              aria-label="Eigene Pause"
+              className="min-h-10 w-16 rounded-xl border border-border bg-background px-2 text-xs text-foreground focus:border-brand focus:outline-none"
+            />
+            <select
+              value={unit}
+              onChange={(event) => setUnit(event.target.value === "days" ? "days" : "hours")}
+              aria-label="Zeiteinheit"
+              className="min-h-10 flex-1 rounded-xl border border-border bg-background px-2 text-xs text-foreground focus:border-brand focus:outline-none"
+            >
+              <option value="hours">Stunden</option>
+              <option value="days">Tage</option>
+            </select>
+            <button
+              type="submit"
+              disabled={busy}
+              className="min-h-10 rounded-xl bg-brand px-3 text-xs font-bold text-primary-foreground disabled:opacity-60"
+            >
+              OK
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
   );
 }
 

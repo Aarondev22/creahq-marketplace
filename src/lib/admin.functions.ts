@@ -6,6 +6,7 @@ import { isProActive } from "@/lib/shopTheme";
 import { validateRoleChange } from "@/lib/security-rules";
 import { PRODUCT_CATEGORIES, getProductCategory } from "@/lib/categories";
 import { normalizeContactStatus, type ContactStatus } from "@/lib/contact-rules";
+import { resumeExpiredAdminListingPauses } from "@/lib/listing-pauses";
 
 type Ctx = { supabase: SupabaseClient<Database>; userId: string };
 export type AdminCtx = Ctx;
@@ -517,6 +518,7 @@ export type AdminListing = {
   moderation_status: string;
   moderation_note: string | null;
   moderation_at: string | null;
+  paused_until?: string | null;
   status: string;
   cover_url: string | null;
   created_at: string;
@@ -526,12 +528,13 @@ export const listModerationQueue = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<AdminListing[]> => {
     await assertAdmin(context as Ctx);
+    await resumeExpiredAdminListingPauses();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const rows: Omit<AdminListing, "seller_handle" | "seller_name">[] = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await supabaseAdmin
         .from("listings")
-        .select("id,title,seller_id,moderation_status,moderation_note,moderation_at,status,cover_url,created_at")
+        .select("id,title,seller_id,moderation_status,moderation_note,moderation_at,paused_until,status,cover_url,created_at")
         .or("moderation_status.eq.pending,moderation_status.eq.rejected,status.neq.published")
         .order("created_at", { ascending: false })
         .range(from, from + 999);
@@ -584,8 +587,22 @@ export const moderateListing = createServerFn({ method: "POST" })
       .from("listings")
       .update(
         data.moderation_status === "approved"
-          ? { moderation_status: "approved", status: "published", moderation_note: data.moderation_note, moderation_at: new Date().toISOString() }
-          : { moderation_status: "rejected", status: "draft", moderation_note: data.moderation_note, moderation_at: new Date().toISOString() },
+          ? {
+              moderation_status: "approved",
+              status: "published",
+              moderation_note: null,
+              pause_reason: null,
+              paused_until: null,
+              moderation_at: new Date().toISOString(),
+            }
+          : {
+              moderation_status: "rejected",
+              status: "draft",
+              moderation_note: data.moderation_note,
+              pause_reason: null,
+              paused_until: null,
+              moderation_at: new Date().toISOString(),
+            },
       )
       .eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -763,6 +780,7 @@ export const listAllListings = createServerFn({ method: "GET" })
   }))
   .handler(async ({ data, context }): Promise<AdminListingPage> => {
     await assertAdmin(context as Ctx);
+    await resumeExpiredAdminListingPauses();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const needle = data.q.replace(/[%_,()]/g, "");
     const categoryValues = data.categories.length > 0
@@ -773,7 +791,7 @@ export const listAllListings = createServerFn({ method: "GET" })
       : [];
     let query = supabaseAdmin
       .from("listings")
-      .select("id,title,seller_id,moderation_status,moderation_note,moderation_at,status,cover_url,created_at,price_cents,currency,category", { count: "exact" })
+      .select("id,title,seller_id,moderation_status,moderation_note,moderation_at,paused_until,status,cover_url,created_at,price_cents,currency,category", { count: "exact" })
       .order("created_at", { ascending: false });
     if (needle) query = query.or(`title.ilike.%${needle}%,category.ilike.%${needle}%`);
     if (categoryValues.length > 0) query = query.in("category", categoryValues);
@@ -806,21 +824,12 @@ export const listAllListings = createServerFn({ method: "GET" })
 
 export const bulkModerateListings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { ids?: unknown; action?: "approve" | "reject" | "pause"; moderation_status?: "approved" | "rejected"; moderation_note?: string }) => {
+  .inputValidator((d: { ids?: unknown }) => {
     const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map((value) => String(value)))]
       .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
       .slice(0, 200);
     if (ids.length === 0) throw new Error("Bitte mindestens ein Produkt auswählen.");
-    const action = d.action === "pause" || d.action === "reject"
-      ? d.action
-      : d.moderation_status === "rejected"
-        ? "reject" as const
-        : "approve" as const;
-    return {
-      ids,
-      action,
-      moderation_note: d.moderation_note ? String(d.moderation_note).slice(0, 500) : null,
-    };
+    return { ids };
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
@@ -831,57 +840,56 @@ export const bulkModerateListings = createServerFn({ method: "POST" })
       .in("id", data.ids);
     if (listingError) throw new Error("Produktstatus konnte nicht geprüft werden.");
     if (!listings?.length) throw new Error("Produkte nicht gefunden.");
-    if (data.action === "approve" && listings.some((listing) => listing.kind !== "digital")) {
+    if (listings.some((listing) => listing.kind !== "digital")) {
       throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
     }
-    const moderationAt = new Date().toISOString();
-    const update: {
-      moderation_status?: "approved" | "rejected";
-      status?: "draft" | "published";
-      moderation_note?: string | null;
-      moderation_at?: string | null;
-    } = data.action === "approve"
-      ? { moderation_status: "approved", status: "published", moderation_note: data.moderation_note, moderation_at: moderationAt }
-      : data.action === "reject"
-        ? { moderation_status: "rejected", status: "draft", moderation_note: data.moderation_note, moderation_at: moderationAt }
-        : { status: "draft", moderation_note: data.moderation_note ?? "admin_paused", moderation_at: moderationAt };
     const { error } = await supabaseAdmin
       .from("listings")
-      .update(update)
+      .update({
+        moderation_status: "approved",
+        status: "published",
+        moderation_note: null,
+        pause_reason: null,
+        paused_until: null,
+        moderation_at: new Date().toISOString(),
+      })
       .in("id", listings.map((listing) => listing.id));
     if (error) throw new Error(error.message);
     return { ok: true, updated: listings.length };
   });
 
-export const setListingStatus = createServerFn({ method: "POST" })
+export const pauseListing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; status: "published" | "draft" }) => ({
-    id: String(d.id),
-    status: d.status === "draft" ? ("draft" as const) : ("published" as const),
-  }))
+  .inputValidator((d: { id: string; hours: number }) => {
+    const hours = Math.round(Number(d?.hours));
+    if (!Number.isInteger(hours) || hours < 1 || hours > 24 * 365) {
+      throw new Error("Die Pause muss zwischen 1 Stunde und 365 Tagen liegen.");
+    }
+    return { id: String(d.id), hours };
+  })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: listing, error: listingError } = await supabaseAdmin
       .from("listings")
-      .select("kind")
+      .select("id")
       .eq("id", data.id)
       .maybeSingle();
     if (listingError) throw new Error("Produktstatus konnte nicht geprüft werden.");
     if (!listing) throw new Error("Produkt nicht gefunden.");
-    if (data.status === "published" && listing.kind !== "digital") {
-      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
-    }
+    const pausedUntil = new Date(Date.now() + data.hours * 3_600_000).toISOString();
     const { error } = await supabaseAdmin
       .from("listings")
-      .update(
-        data.status === "published"
-          ? { status: "published", moderation_status: "approved", moderation_note: null, moderation_at: new Date().toISOString() }
-          : { status: "draft", moderation_note: "admin_paused", moderation_at: new Date().toISOString() },
-      )
+      .update({
+        status: "draft",
+        moderation_note: "admin_paused",
+        pause_reason: "admin_paused",
+        paused_until: pausedUntil,
+        moderation_at: new Date().toISOString(),
+      })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
-    return { ok: true };
+    return { ok: true, paused_until: pausedUntil };
   });
 
 export const deleteListingAdmin = createServerFn({ method: "POST" })

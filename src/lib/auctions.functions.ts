@@ -52,13 +52,7 @@ export type MyAuctionsResult = {
 };
 
 function bidErrorMessage(error: { message?: string } | null | undefined): string {
-  const message = error?.message ?? "";
-  const minimum = /Mindestgebot:\s*([0-9.]+)\s*Euro/i.exec(message);
-  if (minimum) {
-    return `Das Mindestgebot beträgt ${minimum[1]!.replace(".", ",")} €.`;
-  }
-  if (message) return message;
-  return "Das Gebot konnte nicht gespeichert werden. Bitte versuche es erneut.";
+  return error?.message?.trim() || "Das Gebot konnte nicht gespeichert werden. Bitte versuche es erneut.";
 }
 
 /** Öffentliche Gebotshistorie (nur Name/Kürzel, keine Nutzer-IDs). */
@@ -264,30 +258,24 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
     const { default: Stripe } = await import("stripe");
     const stripe = new Stripe(secret);
 
-    const existing = await supabaseAdmin
-      .from("order_items")
-      .select("id,order_id,orders!inner(status,buyer_id,stripe_session_id)")
-      .eq("listing_id", listing.id)
-      .in("orders.status", ["pending", "paid", "fulfilled"]);
-    if (existing.error) throw new Error("Der Auktionsstatus konnte nicht geprüft werden.");
-    for (const item of existing.data ?? []) {
-      const order = item.orders as unknown as {
-        status?: string;
-        buyer_id?: string;
-        stripe_session_id?: string | null;
-      } | null;
-      if (!order) continue;
-      if (order.status === "paid" || order.status === "fulfilled") {
-        throw new Error("Diese Auktion wurde bereits bezahlt.");
-      }
-      if (order.status === "pending" && order.buyer_id === context.userId) {
-        if (!order.stripe_session_id) {
-          await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", item.order_id).eq("status", "pending");
-          continue;
-        }
+    const { data: activeOrder, error: activeOrderError } = await supabaseAdmin
+      .from("orders")
+      .select("id,status,buyer_id,stripe_session_id")
+      .eq("auction_listing_id", listing.id)
+      .in("status", ["pending", "paid", "fulfilled"])
+      .maybeSingle();
+    if (activeOrderError) throw new Error("Der Auktionsstatus konnte nicht geprüft werden.");
+    if (activeOrder?.status === "paid" || activeOrder?.status === "fulfilled") {
+      throw new Error("Diese Auktion wurde bereits bezahlt.");
+    }
+    if (activeOrder?.status === "pending" && activeOrder.buyer_id !== context.userId) {
+      throw new Error("Für diese Auktion läuft bereits ein Bezahlvorgang. Bitte warte einen Moment.");
+    }
+    if (activeOrder?.status === "pending") {
+      if (activeOrder.stripe_session_id) {
         let oldSession: import("stripe").Stripe.Checkout.Session;
         try {
-          oldSession = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
+          oldSession = await stripe.checkout.sessions.retrieve(activeOrder.stripe_session_id);
         } catch {
           throw new Error("Dein laufender Bezahlvorgang konnte nicht geprüft werden. Bitte versuche es gleich noch einmal.");
         }
@@ -295,8 +283,8 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
         if (oldSession.status !== "expired") {
           throw new Error("Dein Bezahlvorgang wird bereits bearbeitet. Bitte warte einen Moment.");
         }
-        await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", item.order_id).eq("status", "pending");
       }
+      await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", activeOrder.id).eq("status", "pending");
     }
 
     let origin: string;
@@ -376,11 +364,7 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
         mode: "payment",
         expires_at: Math.floor(Date.now() / 1000) + 3600,
         client_reference_id: orderId,
-        metadata: {
-          order_id: orderId,
-          buyer_id: context.userId,
-          auction_listing_id: listing.id,
-        },
+        metadata: { order_id: orderId },
         line_items: [
           {
             quantity: 1,
