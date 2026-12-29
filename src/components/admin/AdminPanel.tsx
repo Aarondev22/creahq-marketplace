@@ -877,18 +877,6 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
               className="min-h-11 w-full rounded-full border border-border bg-background px-4 text-sm focus:border-brand focus:outline-none"
             />
             {filteredQueue.length > 0 && (
-              <div className="flex justify-end">
-                <Action
-                  label="Alle freigeben"
-                  onClick={async () => {
-                    const result = await doBulkModerate({ data: { ids: filteredQueue.map((l) => l.id) } });
-                    toast.success(`${result.updated} Produkte freigegeben.`);
-                    await load();
-                  }}
-                />
-              </div>
-            )}
-            {filteredQueue.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-2">
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-brand-ink">
                   <input
@@ -1110,7 +1098,9 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         variant="ghost"
                         label="Warnung"
                         onClick={async () => {
-                          await doWarnListing({ data: { id: l.id } });
+                          const reason = window.prompt("Grund für die Warnung (optional):", "");
+                          if (reason === null) return;
+                          await doWarnListing({ data: { id: l.id, note: reason.trim() || undefined } });
                           toast.success("Warnung gesendet");
                         }}
                       />
@@ -1236,7 +1226,9 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         variant="ghost"
                         label="Warnung"
                         onClick={async () => {
-                          await doWarnUser({ data: { userId: u.id } });
+                          const reason = window.prompt("Grund für die Warnung (optional):", "");
+                          if (reason === null) return;
+                          await doWarnUser({ data: { userId: u.id, note: reason.trim() || undefined } });
                           toast.success("Warnung gesendet");
                         }}
                       />
