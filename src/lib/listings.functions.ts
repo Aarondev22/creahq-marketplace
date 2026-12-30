@@ -9,9 +9,14 @@ import { getProductCategory } from "@/lib/categories";
 import { paginateListings } from "@/lib/listing-pagination";
 import { buildFileBadge } from "@/lib/file-badge";
 import { selectRelated } from "@/lib/related-rules";
-import { rankSearchItems, SEARCH_POPULAR_FALLBACK, SEARCH_POPULAR_LIMIT, SEARCH_RESULT_LIMIT } from "@/lib/search-rules";
+import { compareByPopularity, rankSearchItems, SEARCH_POPULAR_FALLBACK, SEARCH_POPULAR_LIMIT, SEARCH_RESULT_LIMIT } from "@/lib/search-rules";
 import { applyBoostPriority } from "@/lib/boost-rules";
-import { isListingLive, isListingPreviewOnly } from "@/lib/scheduled-publish-rules";
+import {
+  isListingLive,
+  isListingPreviewOnly,
+  minimizeScheduledPreviewListing,
+  minimizeScheduledPreviewSeller,
+} from "@/lib/scheduled-publish-rules";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -102,6 +107,7 @@ export type ListingCard = {
   boosted?: boolean;
   spotlight?: boolean;
   download_count?: number;
+  favorites_count?: number | null;
   file_badge?: string | null;
 };
 
@@ -515,7 +521,7 @@ export type SearchInput = {
   category?: string;
   min?: number;
   max?: number;
-  sort?: "new" | "price_asc" | "price_desc";
+  sort?: "new" | "popular" | "price_asc" | "price_desc";
   limit?: number;
   offset?: number;
 };
@@ -599,13 +605,13 @@ export const searchListings = createServerFn({ method: "GET" })
     category: String(d?.category ?? "").slice(0, 80),
     min: Number.isFinite(Number(d?.min)) ? Math.max(0, Number(d?.min)) : 0,
     max: Number.isFinite(Number(d?.max)) && Number(d?.max) > 0 ? Number(d?.max) : 0,
-    sort: (d?.sort === "price_asc" || d?.sort === "price_desc" ? d.sort : "new") as "new" | "price_asc" | "price_desc",
+    sort: (d?.sort === "price_asc" || d?.sort === "price_desc" || d?.sort === "popular" ? d.sort : "new") as "new" | "popular" | "price_asc" | "price_desc",
     limit: Number.isFinite(Number(d?.limit)) ? Math.min(Math.max(Math.trunc(Number(d.limit)), 1), 100) : 48,
     offset: Number.isFinite(Number(d?.offset)) ? Math.min(Math.max(Math.trunc(Number(d.offset)), 0), 1000000) : 0,
   }))
   .handler(async ({ data }): Promise<ListingSearchResult> => {
         const supa = serverPublic();
-    let query = supa.from("listings").select(SAFE_COLS + ",description,tags")
+    let query = supa.from("listings").select(SAFE_COLS + ",description,tags,favorites_count")
       .eq("status", "published")
       .eq("moderation_status", "approved")
       .eq("kind", "digital");
@@ -623,6 +629,7 @@ export const searchListings = createServerFn({ method: "GET" })
 
     if (data.sort === "price_asc") query = query.order("price_cents", { ascending: true }).order("id", { ascending: true });
     else if (data.sort === "price_desc") query = query.order("price_cents", { ascending: false }).order("id", { ascending: true });
+    else if (data.sort === "popular") query = query.order("favorites_count", { ascending: false }).order("created_at", { ascending: false }).order("id", { ascending: true });
     else query = query.order("created_at", { ascending: false }).order("id", { ascending: true });
 
     const { data: rows, error } = data.q
@@ -632,7 +639,7 @@ export const searchListings = createServerFn({ method: "GET" })
       console.error("searchListings query failed.", error);
       throw new Error("Produkte konnten nicht geladen werden.");
     }
-    let list = (rows ?? []) as unknown as (ListingCard & { description: string | null; tags: string[] | null })[];
+    let list = (rows ?? []) as unknown as (ListingCard & { description: string | null; tags: string[] | null; favorites_count?: number | null })[];
     let hasMore = false;
     if (data.q) {
       // Schreibweisen-tolerant: "tshirt" findet "T-Shirt", "t shirt", Kategorie, Tags …
@@ -654,6 +661,7 @@ export const searchListings = createServerFn({ method: "GET" })
         })
         .filter((x) => x.score > 0);
       if (data.sort === "new") scored.sort((a, b) => b.score - a.score);
+      else if (data.sort === "popular") scored.sort((a, b) => compareByPopularity(a.l, b.l) || b.score - a.score);
       const page = paginateListings(scored.map((x) => x.l), data.offset, data.limit);
       list = page.items;
       hasMore = page.hasMore;
@@ -926,21 +934,32 @@ export const fetchListingById = createServerFn({ method: "GET" })
       payout_address?: string | null;
     };
     let seller: SellerProfile | null = null;
-    const sellerResult = await supa
-      .from("profiles")
-      .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,tax_status,payout_name,payout_address")
-      .eq("id", row.seller_id)
-      .maybeSingle();
-    if (!sellerResult.error) {
-      seller = (sellerResult.data ?? null) as SellerProfile | null;
-    } else {
-      const fallbackSeller = await supa
+    if (scheduledPreview) {
+      // Vorschau: keine Steuer-, Auszahlungs- oder Impressumsdaten laden.
+      const previewSeller = await supa
         .from("profiles")
-        .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme")
+        .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges")
         .eq("id", row.seller_id)
         .maybeSingle();
-      if (!fallbackSeller.error) seller = (fallbackSeller.data ?? null) as SellerProfile | null;
-      else console.warn("Listing seller profile is unavailable.", fallbackSeller.error);
+      if (!previewSeller.error) seller = (previewSeller.data ?? null) as SellerProfile | null;
+      else console.warn("Listing seller profile is unavailable.", previewSeller.error);
+    } else {
+      const sellerResult = await supa
+        .from("profiles")
+        .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme,tax_status,payout_name,payout_address")
+        .eq("id", row.seller_id)
+        .maybeSingle();
+      if (!sellerResult.error) {
+        seller = (sellerResult.data ?? null) as SellerProfile | null;
+      } else {
+        const fallbackSeller = await supa
+          .from("profiles")
+          .select("id,handle,display_name,avatar_url,is_pro,pro_expires_at,is_verified,shop_badges,shop_theme")
+          .eq("id", row.seller_id)
+          .maybeSingle();
+        if (!fallbackSeller.error) seller = (fallbackSeller.data ?? null) as SellerProfile | null;
+        else console.warn("Listing seller profile is unavailable.", fallbackSeller.error);
+      }
     }
     let isFoundingCreator = false;
     try {
@@ -949,26 +968,32 @@ export const fetchListingById = createServerFn({ method: "GET" })
     } catch {
       isFoundingCreator = false;
     }
-    const activeSeller = seller
-      ? {
-          ...seller,
-          is_pro: isProActive(seller.is_pro, seller.pro_expires_at),
-          shop_imprint: await fetchPublicShopImprint(supa, seller.id),
-          is_founding_creator: isFoundingCreator,
-          tax_status: seller.tax_status ?? null,
-          // Privat/Hobby: Wohnadresse bleibt intern. Nur gewerbliche Verkäufer zeigen Anbieter-Infos.
-          business_name: seller.tax_status === "business" ? seller.payout_name ?? null : null,
-          business_address: seller.tax_status === "business" ? seller.payout_address ?? null : null,
-        }
-      : null;
-    const downloadCount = await fetchListingDownloadCount(row.id);
+    let activeSeller = null;
+    if (seller) {
+      const baseSeller = {
+        ...seller,
+        is_pro: isProActive(seller.is_pro, seller.pro_expires_at),
+        is_founding_creator: isFoundingCreator,
+      };
+      activeSeller = scheduledPreview
+        ? minimizeScheduledPreviewSeller(baseSeller as unknown as Record<string, unknown>)
+        : {
+            ...baseSeller,
+            shop_imprint: await fetchPublicShopImprint(supa, seller.id),
+            tax_status: seller.tax_status ?? null,
+            // Privat/Hobby: Wohnadresse bleibt intern. Nur gewerbliche Verkäufer zeigen Anbieter-Infos.
+            business_name: seller.tax_status === "business" ? seller.payout_name ?? null : null,
+            business_address: seller.tax_status === "business" ? seller.payout_address ?? null : null,
+          };
+    }
+    const downloadCount = scheduledPreview ? 0 : await fetchListingDownloadCount(row.id);
     return {
-      ...row,
+      ...(scheduledPreview ? minimizeScheduledPreviewListing(row) : row),
       is_public: isPublic,
       preview_state: isPublic ? null : previewStateFor(row),
       scheduled_preview: scheduledPreview,
       download_count: downloadCount,
-      seller: activeSeller,
+      seller: activeSeller as ListingDetail["seller"],
     };
   });
 

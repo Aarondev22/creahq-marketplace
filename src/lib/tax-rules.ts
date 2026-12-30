@@ -138,29 +138,6 @@ export function formatInvoiceNumber(prefix: "INV" | "MP", year: number, sequence
   return `${prefix}-${safeYear}-${String(safeSeq).padStart(4, "0")}`;
 }
 
-export type ElsterSummary = {
-  incomeCents: number;
-  stripeEstimateCents: number;
-  profitCents: number;
-};
-
-/** ELSTER-EÜR-Übersicht: 1. Einnahmen, 2. Stripe-Ausgaben (Schätzung), 3. Gewinn. */
-export function buildElsterSummary(input: {
-  protectionCents: number;
-  commissionCents: number;
-  tipFeeCents: number;
-  proSubscriptionCents: number;
-  stripeEstimateCents: number;
-}): ElsterSummary {
-  const incomeCents =
-    Math.max(0, Math.round(input.protectionCents || 0)) +
-    Math.max(0, Math.round(input.commissionCents || 0)) +
-    Math.max(0, Math.round(input.tipFeeCents || 0)) +
-    Math.max(0, Math.round(input.proSubscriptionCents || 0));
-  const stripeEstimateCents = Math.max(0, Math.round(input.stripeEstimateCents || 0));
-  return { incomeCents, stripeEstimateCents, profitCents: incomeCents - stripeEstimateCents };
-}
-
 export const STRIPE_WORST_CASE_PERCENT = 2.9;
 export const STRIPE_WORST_CASE_FIXED_CENTS = 25;
 

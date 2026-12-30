@@ -232,17 +232,22 @@
   animation: scenery-float 8s ease-in-out infinite;
 }
 
-.theme-motif::before { content: "✦"; }
+.theme-motif::before {
+  content: "";
+  width: 1.35rem;
+  height: 1.35rem;
+  background: currentColor;
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+}
 .motif-one { left: 3%; top: 5rem; transform: rotate(-12deg); }
 .motif-two { right: 4%; top: 23rem; transform: rotate(11deg); animation-delay: -2s; }
 .motif-three { left: 5%; top: 52rem; transform: rotate(8deg); animation-delay: -4s; }
 .motif-four { right: 5%; top: 82rem; transform: rotate(-8deg); animation-delay: -6s; }
 
-html[data-creahq-theme="candy"] .theme-motif::before { content: ""; }
-html[data-creahq-theme="sun"] .theme-motif::before { content: ""; }
-html[data-creahq-theme="forest"] .theme-motif::before { content: ""; }
-html[data-creahq-theme="ocean"] .theme-motif::before { content: ""; }
-html[data-creahq-theme="violet"] .theme-motif::before { content: "✦"; }
+html[data-creahq-theme="candy"] .theme-motif::before { display: none; }
+html[data-creahq-theme="sun"] .theme-motif::before { display: none; }
+html[data-creahq-theme="forest"] .theme-motif::before { display: none; }
+html[data-creahq-theme="ocean"] .theme-motif::before { display: none; }
 
 html[data-creahq-theme="candy"] .app-canvas.is-inner-page {
   background:

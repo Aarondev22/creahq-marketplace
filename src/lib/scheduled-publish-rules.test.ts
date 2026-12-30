@@ -6,6 +6,8 @@ import {
   fromDateTimeLocalInput,
   isListingLive,
   isListingPreviewOnly,
+  minimizeScheduledPreviewListing,
+  minimizeScheduledPreviewSeller,
   shouldNotifyPresave,
   toLocalDateTimeInput,
   validateScheduledPublishAt,
@@ -60,6 +62,70 @@ describe("Startzeitplanung", () => {
     expect(toLocalDateTimeInput(iso!)).toBe("2026-12-30T14:05");
     expect(fromDateTimeLocalInput("")).toBeNull();
   });
+  it("minimiert Vorschaudaten vor dem Start", () => {
+    const preview = minimizeScheduledPreviewListing({
+      id: "l1",
+      title: "Geheimer Drop",
+      cover_url: "https://img.example/cover.jpg",
+      category: "Vorlagen",
+      kind: "digital",
+      publish_at: "2026-12-30T12:00:00.000Z",
+      price_cents: 4900,
+      description: "Nur für Käufer",
+      tags: ["intern"],
+      images: ["https://img.example/1.jpg", "https://img.example/2.jpg"],
+      license_standard_text: "Lizenztext",
+      license_commercial_text: "Kommerzieller Lizenztext",
+      auction_start_cents: 1000,
+      auction_current_bid_cents: 2500,
+      download_count: 12,
+      file_badge: "ZIP · 12 MB",
+    });
+    expect(preview).toMatchObject({
+      id: "l1",
+      title: "Geheimer Drop",
+      cover_url: "https://img.example/cover.jpg",
+      category: "Vorlagen",
+      kind: "digital",
+      publish_at: "2026-12-30T12:00:00.000Z",
+      price_cents: 0,
+      description: null,
+      tags: [],
+      images: [],
+      license_standard_text: null,
+      license_commercial_text: null,
+      auction_start_cents: null,
+      auction_current_bid_cents: null,
+      download_count: 0,
+      file_badge: null,
+    });
+    expect(preview).not.toMatchObject({ description: "Nur für Käufer", tags: ["intern"] });
+  });
+
+  it("begrenzt Verkäuferdaten in der Vorschau", () => {
+    const seller = minimizeScheduledPreviewSeller({
+      id: "s1",
+      handle: "mara",
+      display_name: "Mara",
+      avatar_url: "https://img.example/a.jpg",
+      is_pro: true,
+      is_verified: true,
+      shop_badges: ["founder"],
+      shop_imprint: "Privatadresse",
+      tax_status: "business",
+      business_name: "Mara GmbH",
+      business_address: "Musterstraße 1",
+    });
+    expect(seller).toMatchObject({ id: "s1", handle: "mara", display_name: "Mara", shop_badges: ["founder"] });
+    expect(seller).toMatchObject({
+      shop_imprint: null,
+      shop_theme: null,
+      tax_status: null,
+      business_name: null,
+      business_address: null,
+    });
+  });
+
   it("benachrichtigt Pre-Save nur einmal ab Starttermin", () => {
     const publishAt = "2026-12-29T12:00:00.000Z";
     expect(shouldNotifyPresave({ notifiedAt: null, publishAt, now })).toBe(true);

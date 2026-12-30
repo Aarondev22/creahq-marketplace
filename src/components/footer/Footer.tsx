@@ -7,8 +7,8 @@ type Item = { label: string; to: string; search?: Record<string, string> };
 const columns: { title: string; items: Item[] }[] = [
   { title: "Entdecken", items: [
     { label: "Stöbern", to: "/browse" },
-    { label: "Top 20", to: "/browse", search: { q: "" } },
-    { label: "Frisch da", to: "/browse", search: { q: "" } },
+    { label: "Top 20", to: "/browse", search: { sort: "popular" } },
+    { label: "Frisch da", to: "/browse", search: { sort: "new" } },
     { label: "Kategorien", to: "/kategorien" },
   ]},
   { title: "Verkaufen", items: [

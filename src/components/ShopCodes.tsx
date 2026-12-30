@@ -288,7 +288,7 @@ export function ShopCodes({ creator }: { creator: boolean }) {
                       title={code.active ? "Code pausieren" : "Code aktivieren"}
                       className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold transition disabled:opacity-60 ${
                         code.active
-                          ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                          ? "bg-success text-success-foreground hover:bg-success/90"
                           : "border-2 border-border bg-surface text-muted-foreground hover:border-brand hover:text-brand-ink"
                       }`}
                     >

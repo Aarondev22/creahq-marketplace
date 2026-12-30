@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addRecentSearch,
+  compareByPopularity,
   rankSearchItems,
   searchDropdownState,
   SEARCH_POPULAR_FALLBACK,
@@ -63,6 +64,16 @@ describe("Suche", () => {
     const descOnly = [{ id: "c", title: "Blatt", description: "Wasser", category: "Foto", tags: ["gruen"], sellerHandle: "karo" }];
     expect(rankSearchItems(descOnly, "wa")).toEqual([]);
     expect(rankSearchItems(descOnly, "was").map((x) => x.id)).toEqual(["c"]);
+  });
+
+  it("sortiert nach Beliebtheit absteigend nach favorites_count", () => {
+    const items = [
+      { id: "a", favorites_count: 2 },
+      { id: "b", favorites_count: 9 },
+      { id: "c", favorites_count: null },
+      { id: "d" },
+    ];
+    expect([...items].sort(compareByPopularity).map((item) => item.id)).toEqual(["b", "a", "c", "d"]);
   });
 
   it("speichert echte letzte Suchen ohne Duplikate auf maximal 5", () => {

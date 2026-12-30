@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   PRO_MONTHLY_PRICE_CENTS,
-  buildElsterSummary,
   formatInvoiceNumber,
   DAC7_REVENUE_THRESHOLD_CENTS,
   DAC7_SALES_THRESHOLD,
@@ -145,7 +144,7 @@ describe("Bestand für digitale Produkte", () => {
   });
 });
 
-describe("Pro-Preis und ELSTER-Übersicht", () => {
+describe("Pro-Preis und Rechnungsnummern", () => {
   it("Pro kostet glatt 5,49 € brutto", () => {
     expect(PRO_MONTHLY_PRICE_CENTS).toBe(549);
     expect(splitGrossForTax(PRO_MONTHLY_PRICE_CENTS, "regular")).toEqual({ netCents: 461, vatCents: 88 });
@@ -154,19 +153,6 @@ describe("Pro-Preis und ELSTER-Übersicht", () => {
   it("formatiert fortlaufende Rechnungsnummern", () => {
     expect(formatInvoiceNumber("INV", 2026, 7)).toBe("INV-2026-0007");
     expect(formatInvoiceNumber("MP", 2026, 12345)).toBe("MP-2026-12345");
-  });
-
-  it("berechnet ELSTER-EÜR mit genau drei Summen", () => {
-    const summary = buildElsterSummary({
-      protectionCents: 1000,
-      commissionCents: 5000,
-      tipFeeCents: 200,
-      proSubscriptionCents: 549,
-      stripeEstimateCents: 1500,
-    });
-    expect(summary.incomeCents).toBe(6749);
-    expect(summary.stripeEstimateCents).toBe(1500);
-    expect(summary.profitCents).toBe(5249);
   });
 });
 

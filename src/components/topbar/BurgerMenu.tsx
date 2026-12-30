@@ -130,7 +130,7 @@ export function BurgerMenu() {
           <Section icon={<Shield className="h-4 w-4" />} title={t(isFounder ? "Founder-Tools" : "Admin-Tools")}>
             <button
               onClick={() => { setAdminOpen(true); close(); }}
-              className="w-full rounded-xl bg-gradient-to-r from-brand to-fuchsia-600 px-4 py-3 text-left text-sm font-bold text-white shadow-sm transition-transform hover:scale-[1.02]"
+              className="w-full rounded-xl bg-gradient-to-r from-brand to-brand-ink px-4 py-3 text-left text-sm font-bold text-primary-foreground shadow-sm transition-transform hover:scale-[1.02]"
             >
               {t("Admin-Panel öffnen")}
             </button>

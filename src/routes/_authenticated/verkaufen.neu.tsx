@@ -972,7 +972,7 @@ function NewListingPage() {
                                       toast.error(error instanceof Error ? error.message : "Datei konnte nicht entfernt werden.");
                                     }
                                   }}
-                                  className="rounded-full p-2 text-red-600 hover:bg-red-50"
+                                  className="rounded-full p-2 text-destructive hover:bg-destructive/10"
                                   aria-label={`${file.file_name} entfernen`}
                                 >
                                   <X className="h-4 w-4" />
@@ -997,14 +997,14 @@ function NewListingPage() {
                         {data.downloadFiles.map((file, index) => (
                           <li key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-3 rounded-xl bg-card px-3 py-2 text-sm">
                             <span className="min-w-0 truncate text-brand-ink">{file.name} · {(file.size / (1024 * 1024)).toFixed(1)} MB</span>
-                            <button type="button" onClick={() => update("downloadFiles", data.downloadFiles.filter((_, fileIndex) => fileIndex !== index))} className="shrink-0 rounded-full p-2 text-red-600 hover:bg-red-50" aria-label={`${file.name} entfernen`}>
+                            <button type="button" onClick={() => update("downloadFiles", data.downloadFiles.filter((_, fileIndex) => fileIndex !== index))} className="shrink-0 rounded-full p-2 text-destructive hover:bg-destructive/10" aria-label={`${file.name} entfernen`}>
                               <X className="h-4 w-4" />
                             </button>
                           </li>
                         ))}
                       </ul>
                     )}
-                    <p className={`mt-3 text-xs font-semibold ${totalDownloadError ? "text-red-600" : "text-muted-foreground"}`}>
+                    <p className={`mt-3 text-xs font-semibold ${totalDownloadError ? "text-destructive" : "text-muted-foreground"}`}>
                       {formatStorageUsage(totalDownloadBytes, !!sellerStatus?.isPro, extraStorageSteps)}
                       {totalDownloadError ? ` – Limit überschritten. ${totalDownloadError}` : " (alle Produkte zusammen)"}
                     </p>
@@ -1107,7 +1107,7 @@ function NewListingPage() {
                       <div key={url} className="relative overflow-hidden rounded-2xl border border-border bg-surface">
                         <img src={url} alt={`Vorhandenes Bild ${i + 1}`} className="aspect-square w-full object-cover" />
                         {i === 0 && data.files.length === 0 && <span className="absolute left-0 top-0 rounded-br-xl bg-brand px-2 py-1 text-xs font-bold text-primary-foreground">Titelbild</span>}
-                        <button type="button" aria-label="Bild entfernen" onClick={() => setExistingImages((images) => images.filter((_, j) => j !== i))} className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-bl-xl bg-red-500 text-white">
+                        <button type="button" aria-label="Bild entfernen" onClick={() => setExistingImages((images) => images.filter((_, j) => j !== i))} className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-bl-xl bg-destructive text-destructive-foreground">
                           <X className="h-4 w-4" />
                         </button>
                       </div>
@@ -1135,7 +1135,7 @@ function NewListingPage() {
                         <button
                           type="button" aria-label="Bild entfernen"
                           onClick={() => update("files", data.files.filter((_, j) => j !== i))}
-                          className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-bl-xl bg-red-500 text-white"
+                          className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-bl-xl bg-destructive text-destructive-foreground"
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -1330,7 +1330,7 @@ function PublishSuccessDialog({ listing, onClose }: { listing: { id: string; tit
 }
 
 function inputCls(hasError: boolean) {
-  return `w-full rounded-full border bg-background px-4 py-3 text-sm focus:outline-none ${hasError ? "border-red-400 focus:border-red-500" : "border-border focus:border-brand"}`;
+  return `w-full rounded-full border bg-background px-4 py-3 text-sm focus:outline-none ${hasError ? "border-destructive focus:border-destructive" : "border-border focus:border-brand"}`;
 }
 
 function Field({ label, required, hint, error, children }: { label: string; required?: boolean; hint?: string; error?: string; children: React.ReactNode }) {
@@ -1340,7 +1340,7 @@ function Field({ label, required, hint, error, children }: { label: string; requ
         {label}{required && <span className="ml-1 text-brand">*</span>}
       </label>
       {children}
-      {error ? <p className="mt-1.5 text-xs font-semibold text-red-600">{error}</p> : hint ? <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p> : null}
+      {error ? <p className="mt-1.5 text-xs font-semibold text-destructive">{error}</p> : hint ? <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }

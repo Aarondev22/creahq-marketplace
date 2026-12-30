@@ -98,6 +98,27 @@ describe("Serverseitige Startzeit-Sperren in Checkout, Auktion und Downloads", (
     expect(auctions).toContain("Ein Kauf ist vor dem Start nicht möglich.");
   });
 
+  it("minimiert scheduled_preview und nutzt die Popular-Sortierung", () => {
+    const listings = read("src/lib/listings.functions.ts");
+    expect(listings).toContain("minimizeScheduledPreviewListing(row)");
+    expect(listings).toContain("minimizeScheduledPreviewSeller");
+    expect(listings).toContain('scheduledPreview ? 0 : await fetchListingDownloadCount(row.id)');
+    expect(listings).toContain('sort === "popular"');
+    expect(listings).toContain('query.order("favorites_count", { ascending: false })');
+    expect(listings).toContain('SAFE_COLS + ",description,tags,favorites_count"');
+
+    const browse = read("src/routes/browse.tsx");
+    expect(browse).toContain('sort === "popular"');
+    expect(browse).toContain('<option value="popular">');
+
+    const footer = read("src/components/footer/Footer.tsx");
+    expect(footer).toContain('search: { sort: "popular" }');
+    expect(footer).toContain('search: { sort: "new" }');
+
+    const faq = read("src/routes/faq.tsx");
+    expect(faq).toContain('redirect({ to: "/hilfe"');
+  });
+
   it("Download-Liste und Datei-Downloads sperren vor Startzeit", () => {
     const orderDownloads = read("src/lib/order-downloads.functions.ts");
     expect(orderDownloads).toContain(".select(\"id,publish_at\")");
