@@ -17,6 +17,7 @@ import { Route as BarrierefreiheitRouteImport } from './routes/barrierefreiheit'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as CookiesRouteImport } from './routes/cookies'
 import { Route as DatenschutzRouteImport } from './routes/datenschutz'
+import { Route as FaqRouteImport } from './routes/faq'
 import { Route as GebuehrenRouteImport } from './routes/gebuehren'
 import { Route as HilfeRouteImport } from './routes/hilfe'
 import { Route as ImpressumRouteImport } from './routes/impressum'
@@ -81,6 +82,11 @@ const CookiesRoute = CookiesRouteImport.update({
 const DatenschutzRoute = DatenschutzRouteImport.update({
   id: '/datenschutz',
   path: '/datenschutz',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FaqRoute = FaqRouteImport.update({
+  id: '/faq',
+  path: '/faq',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GebuehrenRoute = GebuehrenRouteImport.update({
@@ -225,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/browse': typeof BrowseRoute
   '/cookies': typeof CookiesRoute
   '/datenschutz': typeof DatenschutzRoute
+  '/faq': typeof FaqRoute
   '/gebuehren': typeof GebuehrenRoute
   '/hilfe': typeof HilfeRoute
   '/impressum': typeof ImpressumRoute
@@ -260,6 +267,7 @@ export interface FileRoutesByTo {
   '/browse': typeof BrowseRoute
   '/cookies': typeof CookiesRoute
   '/datenschutz': typeof DatenschutzRoute
+  '/faq': typeof FaqRoute
   '/gebuehren': typeof GebuehrenRoute
   '/hilfe': typeof HilfeRoute
   '/impressum': typeof ImpressumRoute
@@ -297,6 +305,7 @@ export interface FileRoutesById {
   '/browse': typeof BrowseRoute
   '/cookies': typeof CookiesRoute
   '/datenschutz': typeof DatenschutzRoute
+  '/faq': typeof FaqRoute
   '/gebuehren': typeof GebuehrenRoute
   '/hilfe': typeof HilfeRoute
   '/impressum': typeof ImpressumRoute
@@ -334,6 +343,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/cookies'
     | '/datenschutz'
+    | '/faq'
     | '/gebuehren'
     | '/hilfe'
     | '/impressum'
@@ -369,6 +379,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/cookies'
     | '/datenschutz'
+    | '/faq'
     | '/gebuehren'
     | '/hilfe'
     | '/impressum'
@@ -405,6 +416,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/cookies'
     | '/datenschutz'
+    | '/faq'
     | '/gebuehren'
     | '/hilfe'
     | '/impressum'
@@ -442,6 +454,7 @@ export interface RootRouteChildren {
   BrowseRoute: typeof BrowseRoute
   CookiesRoute: typeof CookiesRoute
   DatenschutzRoute: typeof DatenschutzRoute
+  FaqRoute: typeof FaqRoute
   GebuehrenRoute: typeof GebuehrenRoute
   HilfeRoute: typeof HilfeRoute
   ImpressumRoute: typeof ImpressumRoute
@@ -521,6 +534,13 @@ declare module '@tanstack/react-router' {
       path: '/datenschutz'
       fullPath: '/datenschutz'
       preLoaderRoute: typeof DatenschutzRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/faq': {
+      id: '/faq'
+      path: '/faq'
+      fullPath: '/faq'
+      preLoaderRoute: typeof FaqRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gebuehren': {
@@ -736,6 +756,7 @@ const rootRouteChildren: RootRouteChildren = {
   BrowseRoute: BrowseRoute,
   CookiesRoute: CookiesRoute,
   DatenschutzRoute: DatenschutzRoute,
+  FaqRoute: FaqRoute,
   GebuehrenRoute: GebuehrenRoute,
   HilfeRoute: HilfeRoute,
   ImpressumRoute: ImpressumRoute,

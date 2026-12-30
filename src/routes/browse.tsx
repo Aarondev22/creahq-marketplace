@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useI18n } from "@/lib/i18n";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 
-type Sort = "new" | "price_asc" | "price_desc";
+type Sort = "new" | "popular" | "price_asc" | "price_desc";
 type Kind = "" | "digital";
 
 type BrowseSearch = { q: string; kind: Kind; cat: string; min: string; max: string; sort: Sort; page?: number };
@@ -38,7 +38,7 @@ export const Route = createFileRoute("/browse")({
     cat: typeof search.cat === "string" ? search.cat : "",
     min: typeof search.min === "string" ? search.min : "",
     max: typeof search.max === "string" ? search.max : "",
-    sort: search.sort === "price_asc" || search.sort === "price_desc" ? search.sort : "new",
+    sort: search.sort === "price_asc" || search.sort === "price_desc" || search.sort === "popular" ? search.sort : "new",
     page: Number.isSafeInteger(Number(search.page)) && Number(search.page) > 0 ? Number(search.page) : 1,
   }),
   loaderDeps: ({ search }) => ({ search }),
@@ -121,6 +121,7 @@ function BrowsePage() {
             <span className="sm:hidden">{t("Sortieren")}</span>
             <select aria-label={t("Sortieren nach")} value={search.sort} onChange={(e) => set({ sort: e.target.value as Sort })} className="max-w-32 rounded-full bg-transparent py-2 text-xs font-semibold outline-none">
               <option value="new">{t("Neueste")}</option>
+              <option value="popular">{t("Beliebteste")}</option>
               <option value="price_asc">Preis ↑</option>
               <option value="price_desc">Preis ↓</option>
             </select>

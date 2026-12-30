@@ -5,13 +5,45 @@ import { buyerProtectionFeeCents, feeCents } from "@/lib/fees";
 import { escrowState } from "@/lib/escrow";
 import { isProActive } from "@/lib/shopTheme";
 import {
-  buildElsterSummary,
-  estimateTaxCents,
   isDac7Reportable,
   normalizePlatformTaxMode,
   normalizeSellerTaxStatus,
   type PlatformTaxMode,
 } from "@/lib/tax-rules";
+
+export type OperatorAppInterval = "monthly" | "yearly";
+
+export type OperatorApp = {
+  id: string;
+  name: string;
+  amountCents: number;
+  interval: OperatorAppInterval;
+  note: string;
+};
+
+export function sanitizeOperatorApps(value: unknown): OperatorApp[] {
+  if (!Array.isArray(value)) return [];
+  const result: OperatorApp[] = [];
+  for (let index = 0; index < value.length && result.length < 100; index += 1) {
+    const entry = value[index];
+    if (!entry || typeof entry !== "object") continue;
+    const raw = entry as Record<string, unknown>;
+    const name = String(raw.name ?? "").trim().slice(0, 80);
+    if (!name) continue;
+    const amount = Number(raw.amountCents);
+    if (!Number.isFinite(amount) || amount < 0) continue;
+    const amountCents = Math.min(Math.round(amount), 100_000_000);
+    const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim().slice(0, 64) : `app-${index + 1}`;
+    result.push({
+      id,
+      name,
+      amountCents,
+      interval: raw.interval === "yearly" ? "yearly" : "monthly",
+      note: String(raw.note ?? "").trim().slice(0, 240),
+    });
+  }
+  return result;
+}
 
 export type OperatorOrderRow = {
   orderId: string;
@@ -36,11 +68,9 @@ export type OperatorDashboardData = {
   yearRevenueCents: number;
   yearPaymentVolumeCents: number;
   yearPayments: number;
-  yearIncomeCents: number;
-  yearStripeEstimateCents: number;
-  yearProfitCents: number;
   foundingYear: number | null;
   platformTaxMode: PlatformTaxMode;
+  operatorApps: OperatorApp[];
   orders: OperatorOrderRow[];
 };
 
@@ -140,6 +170,16 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       foundingYear = normalizeFoundingYear(row?.founding_year);
     }
 
+    let operatorApps: OperatorApp[] = [];
+    const appsResult = await db
+      .from("platform_settings")
+      .select("operator_apps")
+      .eq("id", 1)
+      .maybeSingle();
+    if (!appsResult.error) {
+      operatorApps = sanitizeOperatorApps((appsResult.data as { operator_apps?: unknown } | null)?.operator_apps);
+    }
+
     // Pro-Abos werden derzeit nicht direkt verkauft (kein Pro-Checkout).
     // Geschenke, Aktionscodes, Admin-Freischaltungen und Empfehlungs-Boni sind
     // keine bezahlten Pro-Zahlungen und zählen deshalb nicht mit. Sobald es
@@ -169,9 +209,6 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
     let yearRevenueCents = 0;
     let yearPaymentVolumeCents = 0;
     let yearPayments = 0;
-    let yearCommissionCents = 0;
-    let yearTipFeeCents = 0;
-    let yearProtectionCents = 0;
     const csvOrders: OperatorOrderRow[] = [];
 
     for (const order of orders) {
@@ -202,9 +239,6 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       if (createdYear === currentYear) {
         const revenue = orderCommission + orderTipFees + orderProtection;
         yearRevenueCents += revenue;
-        yearCommissionCents += orderCommission;
-        yearTipFeeCents += orderTipFees;
-        yearProtectionCents += orderProtection;
         yearPaymentVolumeCents += order.total_cents;
         yearPayments += 1;
         if (paidDate.getMonth() === currentMonth) {
@@ -233,20 +267,6 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       });
     }
 
-    const yearTaxEstimate = estimateTaxCents({
-      revenueCents: yearRevenueCents,
-      paymentVolumeCents: yearPaymentVolumeCents,
-      paymentCount: yearPayments,
-      mode: platformTaxMode,
-    });
-    const elster = buildElsterSummary({
-      protectionCents: yearProtectionCents,
-      commissionCents: yearCommissionCents,
-      tipFeeCents: yearTipFeeCents,
-      proSubscriptionCents: 0,
-      stripeEstimateCents: yearTaxEstimate.stripeFeeCents,
-    });
-
     return {
       commissionCents,
       tipFeeCents,
@@ -261,11 +281,9 @@ export const fetchOperatorDashboard = createServerFn({ method: "GET" })
       yearRevenueCents,
       yearPaymentVolumeCents,
       yearPayments,
-      yearIncomeCents: elster.incomeCents,
-      yearStripeEstimateCents: elster.stripeEstimateCents,
-      yearProfitCents: elster.profitCents,
       foundingYear,
       platformTaxMode,
+      operatorApps,
       orders: csvOrders,
     };
   });
@@ -292,6 +310,22 @@ export const savePlatformFoundingYear = createServerFn({ method: "POST" })
       throw new Error("Gründungsjahr konnte nicht gespeichert werden. Ist die neueste Datenbank-Migration angewendet?");
     }
     return { foundingYear };
+  });
+
+/** Betreiber: eigene Dienste und Fixkosten speichern. */
+export const saveOperatorApps = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { apps: unknown }) => ({ apps: sanitizeOperatorApps(d?.apps) }))
+  .handler(async ({ data, context }): Promise<{ apps: OperatorApp[] }> => {
+    await assertAdmin(context as AdminCtx);
+    const db = await adminDb();
+    const { error } = await db
+      .from("platform_settings")
+      .upsert({ id: 1, operator_apps: data.apps as never, updated_at: new Date().toISOString() }, { onConflict: "id" });
+    if (error) {
+      throw new Error("Apps & Kosten konnten nicht gespeichert werden. Ist die neueste Datenbank-Migration angewendet?");
+    }
+    return { apps: data.apps };
   });
 
 export type Dac7SellerRow = {

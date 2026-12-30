@@ -11,6 +11,13 @@ export const SEARCH_POPULAR_FALLBACK = [
   "Wallpaper",
 ] as const;
 
+export function compareByPopularity(
+  a: { favorites_count?: number | null },
+  b: { favorites_count?: number | null },
+): number {
+  return Math.max(0, Number(b.favorites_count) || 0) - Math.max(0, Number(a.favorites_count) || 0);
+}
+
 export function normalizeSearchTerm(value: string): string {
   return String(value ?? "")
     .toLowerCase()

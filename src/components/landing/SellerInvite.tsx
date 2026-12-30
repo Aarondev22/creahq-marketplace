@@ -140,7 +140,7 @@ export function SellerInvite() {
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <Link
                 to="/auth" search={{ mode: "signup" as const }}
-                className="group inline-flex items-center gap-2 rounded-full bg-brand-ink px-7 py-3.5 text-base font-bold text-white transition-transform hover:scale-105"
+                className="group inline-flex items-center gap-2 rounded-full bg-brand-ink px-7 py-3.5 text-base font-bold text-primary-foreground transition-transform hover:scale-105"
               >
                 Shop kostenlos eröffnen
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -173,7 +173,7 @@ export function SellerInvite() {
               </div>
               <div className="mt-4 flex items-center justify-between text-sm">
                 <span className="font-semibold text-brand-ink">3 Produkte</span>
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-bold text-emerald-700">Live</span>
+                <span className="rounded-full bg-success/15 px-2 py-0.5 font-bold text-success">Live</span>
               </div>
             </div>
           </motion.div>

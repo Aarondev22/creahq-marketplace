@@ -1054,6 +1054,7 @@ export type Database = {
           hero_slides: Json
           id: number
           moderation_mode: string
+          operator_apps: Json
           physical_enabled: boolean
           platform_tax_mode: string
           updated_at: string
@@ -1066,6 +1067,7 @@ export type Database = {
           hero_slides?: Json
           id?: number
           moderation_mode?: string
+          operator_apps?: Json
           physical_enabled?: boolean
           platform_tax_mode?: string
           updated_at?: string
@@ -1077,6 +1079,7 @@ export type Database = {
           hero_slides?: Json
           id?: number
           moderation_mode?: string
+          operator_apps?: Json
           physical_enabled?: boolean
           platform_tax_mode?: string
           updated_at?: string

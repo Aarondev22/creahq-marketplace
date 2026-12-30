@@ -32,7 +32,7 @@ export const Route = createFileRoute("/gebuehren")({
   head: () => ({
     meta: [
       { title: "Gebühren — CreaHQ" },
-      { name: "description", content: "Null Grundgebühr. Faire Provision pro Verkauf, die mit deinem Erfolg sinkt. Auktionen zum Festpreis-Modell – ohne monatliche Produkt-Abos." },
+      { name: "description", content: "Null Grundgebühr. Faire Provision pro Verkauf, die mit deinem Erfolg sinkt. Festpreis oder Auktion – dieselbe faire Provision, ohne monatliche Produkt-Abos." },
     ],
     links: [{ rel: "canonical", href: "https://creahq.lovable.app/gebuehren" }],
   }),

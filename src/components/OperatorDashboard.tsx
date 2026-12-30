@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { Download, Landmark, Receipt, ShieldCheck, TrendingUp, Wallet } from "lucide-react";
+import { Download, Landmark, Pencil, Plus, Receipt, ShieldCheck, Trash2, TrendingUp, Wallet } from "lucide-react";
 import {
   fetchOperatorDashboard,
+  saveOperatorApps,
   savePlatformFoundingYear,
+  type OperatorApp,
+  type OperatorAppInterval,
   type OperatorDashboardData,
 } from "@/lib/admin-dashboard.functions";
 import {
@@ -33,6 +36,13 @@ function dateLabel(iso: string) {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("de-DE");
 }
 
+function parseEuroCents(value: string): number | null {
+  const normalized = value.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
+  const cents = Math.round(Number(normalized) * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
 export function OperatorDashboard() {
   const [data, setData] = useState<OperatorDashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +50,14 @@ export function OperatorDashboard() {
   const [foundingYear, setFoundingYear] = useState<string>("");
   const [savingYear, setSavingYear] = useState(false);
   const [yearMessage, setYearMessage] = useState<string | null>(null);
+  const [apps, setApps] = useState<OperatorApp[]>([]);
+  const [appId, setAppId] = useState<string | null>(null);
+  const [appName, setAppName] = useState("");
+  const [appAmount, setAppAmount] = useState("");
+  const [appInterval, setAppInterval] = useState<OperatorAppInterval>("monthly");
+  const [appNote, setAppNote] = useState("");
+  const [savingApp, setSavingApp] = useState(false);
+  const [appsMessage, setAppsMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -48,6 +66,7 @@ export function OperatorDashboard() {
         if (!active) return;
         setData(result);
         setFoundingYear(result.foundingYear ? String(result.foundingYear) : "");
+        setApps(result.operatorApps ?? []);
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : "Betreiber-Daten konnten nicht geladen werden.");
@@ -74,21 +93,63 @@ export function OperatorDashboard() {
     }
   }
 
-  function exportElsterCsv() {
-    if (!data) return;
-    const rows = [
-      ["1. Einnahmen (Schutzgebühren + Provisionen + Pro-Abos)", euroDecimal(data.yearIncomeCents)],
-      ["2. Ausgaben (Stripe-Gebühren-Schätzung)", euroDecimal(data.yearStripeEstimateCents)],
-      ["3. Gewinn", euroDecimal(data.yearProfitCents)],
-    ];
-    const csv = buildCsv(["ELSTER-EÜR", `Wert ${year} in EUR`], rows);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `creahq-elster-euer-${year}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  function resetAppForm() {
+    setAppId(null);
+    setAppName("");
+    setAppAmount("");
+    setAppInterval("monthly");
+    setAppNote("");
+  }
+
+  async function persistApps(next: OperatorApp[]) {
+    setSavingApp(true);
+    setAppsMessage(null);
+    try {
+      const result = await saveOperatorApps({ data: { apps: next } });
+      setApps(result.apps);
+      setAppsMessage("Apps & Kosten gespeichert.");
+      return true;
+    } catch (err) {
+      setAppsMessage(err instanceof Error ? err.message : "Apps & Kosten konnten nicht gespeichert werden.");
+      return false;
+    } finally {
+      setSavingApp(false);
+    }
+  }
+
+  function startEditApp(app: OperatorApp) {
+    setAppId(app.id);
+    setAppName(app.name);
+    setAppAmount(euroDecimal(app.amountCents));
+    setAppInterval(app.interval);
+    setAppNote(app.note);
+    setAppsMessage(null);
+  }
+
+  async function saveApp() {
+    const name = appName.trim();
+    if (!name) {
+      setAppsMessage("Bitte einen Namen für die App oder den Dienst angeben.");
+      return;
+    }
+    const amountCents = parseEuroCents(appAmount);
+    if (amountCents === null) {
+      setAppsMessage("Bitte einen gültigen Betrag in EUR angeben (z. B. 9,99).");
+      return;
+    }
+    const app: OperatorApp = {
+      id: appId ?? (globalThis.crypto?.randomUUID?.() ?? `app-${Date.now()}`),
+      name,
+      amountCents,
+      interval: appInterval,
+      note: appNote.trim(),
+    };
+    const next = appId ? apps.map((item) => (item.id === appId ? app : item)) : [...apps, app];
+    if (await persistApps(next)) resetAppForm();
+  }
+
+  async function deleteApp(id: string) {
+    if (await persistApps(apps.filter((item) => item.id !== id)) && appId === id) resetAppForm();
   }
 
   function exportCsv() {
@@ -164,6 +225,13 @@ export function OperatorDashboard() {
 
   const barTone =
     vat.status === "exceeded" ? "bg-destructive" : vat.status === "warn" ? "bg-gold" : "bg-brand";
+  const yearlyTotalCents = apps.reduce(
+    (sum, app) => sum + (app.interval === "monthly" ? app.amountCents * 12 : app.amountCents),
+    0,
+  );
+  const monthlyTotalCents = Math.round(
+    apps.reduce((sum, app) => sum + (app.interval === "monthly" ? app.amountCents : app.amountCents / 12), 0),
+  );
 
   return (
     <div className="mt-6 space-y-6">
@@ -300,25 +368,125 @@ export function OperatorDashboard() {
         </p>
       </section>
 
-      <section className="rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="ELSTER-EÜR-Übersicht">
-        <div className="flex flex-wrap items-end justify-between gap-2">
+      <section className="rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="Meine Apps & Kosten">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-black text-brand-ink">Jahresübersicht für ELSTER (EÜR) {year}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Drei Gesamtsummen für die Einnahmen-Überschuss-Rechnung. Keine Steuerberatung.</p>
+            <h2 className="font-display text-xl font-black text-brand-ink">Meine Apps &amp; Kosten</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Eigene Dienste und Fixkosten mit echtem Betrag. Monatlich und jährlich zusammengefasst.
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={exportElsterCsv}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-bold text-brand-ink hover:border-brand hover:text-brand"
-          >
-            <Download className="h-4 w-4" /> EÜR als CSV exportieren
-          </button>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <span className="rounded-full bg-brand-soft px-3 py-1.5 font-bold text-brand-ink">Monatlich: {euro(monthlyTotalCents)}</span>
+            <span className="rounded-full bg-brand-soft px-3 py-1.5 font-bold text-brand-ink">Jährlich: {euro(yearlyTotalCents)}</span>
+          </div>
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <Metric icon={<Wallet className="h-5 w-5" />} label="1. Einnahmen" value={euro(data.yearIncomeCents)} hint="Schutzgebühren + Provisionen + Pro-Abos" />
-          <Metric icon={<Receipt className="h-5 w-5" />} label="2. Ausgaben" value={euro(data.yearStripeEstimateCents)} hint="Stripe-Gebühren-Schätzung (Worst Case)" />
-          <Metric icon={<TrendingUp className="h-5 w-5" />} label="3. Gewinn" value={euro(data.yearProfitCents)} hint="Einnahmen minus Ausgaben" />
-        </div>
+
+        {apps.length === 0 ? (
+          <p className="mt-4 rounded-2xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+            Noch keine Apps oder Fixkosten gespeichert.
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {apps.map((app) => (
+              <li key={app.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3">
+                <div className="min-w-0">
+                  <div className="font-bold text-brand-ink">{app.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {euro(app.amountCents)} {app.interval === "monthly" ? "pro Monat" : "pro Jahr"}
+                    {app.note ? ` · ${app.note}` : ""}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startEditApp(app)}
+                    aria-label={`${app.name} bearbeiten`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-bold text-brand-ink hover:border-brand hover:text-brand"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Bearbeiten
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteApp(app.id)}
+                    disabled={savingApp}
+                    aria-label={`${app.name} löschen`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-3 text-xs font-bold text-destructive hover:bg-destructive/15 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Löschen
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form
+          onSubmit={(event) => { event.preventDefault(); void saveApp(); }}
+          className="mt-5 grid gap-3 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-[1.2fr_0.7fr_0.7fr_1.2fr_auto] lg:items-end"
+        >
+          <label className="block text-xs font-bold text-muted-foreground">
+            Name
+            <input
+              value={appName}
+              onChange={(event) => setAppName(event.target.value)}
+              placeholder="z. B. Supabase"
+              maxLength={80}
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-medium text-brand-ink"
+            />
+          </label>
+          <label className="block text-xs font-bold text-muted-foreground">
+            Betrag in EUR
+            <input
+              value={appAmount}
+              onChange={(event) => setAppAmount(event.target.value)}
+              inputMode="decimal"
+              placeholder="9,99"
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-medium text-brand-ink"
+            />
+          </label>
+          <label className="block text-xs font-bold text-muted-foreground">
+            Rhythmus
+            <select
+              value={appInterval}
+              onChange={(event) => setAppInterval(event.target.value === "yearly" ? "yearly" : "monthly")}
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-semibold text-brand-ink"
+            >
+              <option value="monthly">Monatlich</option>
+              <option value="yearly">Jährlich</option>
+            </select>
+          </label>
+          <label className="block text-xs font-bold text-muted-foreground">
+            Notiz
+            <input
+              value={appNote}
+              onChange={(event) => setAppNote(event.target.value)}
+              placeholder="Optional"
+              maxLength={240}
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-border bg-card px-3 text-sm font-medium text-brand-ink"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={savingApp}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
+            >
+              {appId ? <Pencil className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {savingApp ? "Speichert …" : appId ? "Aktualisieren" : "Hinzufügen"}
+            </button>
+            {appId && (
+              <button
+                type="button"
+                onClick={resetAppForm}
+                className="min-h-10 rounded-full border border-border bg-card px-4 text-xs font-bold text-brand-ink hover:border-brand"
+              >
+                Abbrechen
+              </button>
+            )}
+          </div>
+        </form>
+        {appsMessage && <p className="mt-3 text-xs font-semibold text-brand-ink">{appsMessage}</p>}
       </section>
     </div>
   );

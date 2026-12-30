@@ -59,7 +59,7 @@ function AboutPage() {
         <Link
           to="/browse"
           search={{ q: "", kind: "", cat: "", min: "", max: "", sort: "new" }}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-white transition-colors hover:bg-brand/90"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground transition-colors hover:bg-brand/90"
         >
           Marktplatz entdecken <ArrowRight className="h-4 w-4" />
         </Link>

@@ -66,6 +66,71 @@ export function fromDateTimeLocalInput(value: string): string | null {
   return d.toISOString();
 }
 
+/** Vorschaukarte: nur öffentliche Felder zeigen, alle Kauf- und Inhaltsdaten leeren. */
+export function minimizeScheduledPreviewListing<T extends Record<string, unknown>>(row: T): T {
+  return {
+    ...row,
+    price_cents: 0,
+    currency: "",
+    price_model: "fixed",
+    billing_interval: "one_time",
+    sale_type: "fixed",
+    auction_start_cents: null,
+    auction_min_increment_cents: 0,
+    auction_ends_at: null,
+    auction_current_bid_cents: null,
+    auction_current_bidder_id: null,
+    auction_sold_at: null,
+    description: null,
+    tags: [],
+    images: [],
+    shipping_mode: "",
+    shipping_price_cents: 0,
+    shipping_carrier: null,
+    processing_time: null,
+    location: null,
+    condition: null,
+    stock: null,
+    has_commercial_license: false,
+    commercial_price_cents: 0,
+    license_standard_text: null,
+    license_commercial_text: null,
+    order_bump_listing_id: null,
+    generates_license_key: false,
+    compatibility: null,
+    boosted_until: null,
+    boosted_at: null,
+    boosted: false,
+    spotlight: false,
+    download_count: 0,
+    file_badge: null,
+    moderation_note: null,
+    pause_reason: null,
+    paused_until: null,
+  };
+}
+
+/** Vorschaukarte: Seller-Daten auf öffentliche Anzeige-Felder begrenzen. */
+export function minimizeScheduledPreviewSeller<T extends Record<string, unknown>>(seller: T | null): T | null {
+  if (!seller) return null;
+  return {
+    id: seller.id,
+    handle: seller.handle ?? null,
+    display_name: seller.display_name ?? null,
+    avatar_url: seller.avatar_url ?? null,
+    is_pro: seller.is_pro ?? false,
+    is_verified: seller.is_verified ?? false,
+    pro_expires_at: seller.pro_expires_at ?? null,
+    shop_badges: seller.shop_badges ?? [],
+    is_founding_creator: seller.is_founding_creator ?? false,
+    shop_imprint: null,
+    shop_theme: null,
+    tax_status: null,
+    business_name: null,
+    business_address: null,
+  } as unknown as T;
+}
+
 /** Einmalige Benachrichtigung an Pre-Save-Nutzer ab Starttermin, nie doppelt. */
 export function shouldNotifyPresave(params: { notifiedAt: string | null; publishAt: string | null; now: Date }): boolean {
   if (params.notifiedAt) return false;

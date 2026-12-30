@@ -84,7 +84,7 @@ function GuidePage() {
             <div>
               <h2 className="font-display text-xl font-black text-brand-ink">Bereit, dein erstes Produkt einzustellen?</h2>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">Prüfe Shop-Angaben und Produktdetails, bevor du veröffentlichst. So wissen Käufer von Anfang an, was sie erhalten.</p>
-              <Link to="/verkaufen/neu" search={{ edit: undefined }} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-white transition-colors hover:bg-brand/90">
+              <Link to="/verkaufen/neu" search={{ edit: undefined }} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground transition-colors hover:bg-brand/90">
                 Produkt erstellen
               </Link>
             </div>
@@ -107,7 +107,7 @@ function GuideSection({ icon, title, children }: { icon: React.ReactNode; title:
   return (
     <section>
       <div className="mb-3 flex items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-white">{icon}</span>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-primary-foreground">{icon}</span>
         <h2 className="font-display text-xl font-black text-brand-ink sm:text-2xl">{title}</h2>
       </div>
       <div className="space-y-3 text-sm leading-7 text-muted-foreground">{children}</div>
@@ -120,7 +120,7 @@ function Checklist({ title, items }: { title: string; items: string[] }) {
     <div className="rounded-2xl border border-border bg-card p-4">
       <h3 className="font-bold text-brand-ink">{title}</h3>
       <ul className="mt-2 space-y-2">
-        {items.map((item) => <li key={item} className="flex gap-2 text-sm leading-5 text-muted-foreground"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{item}</li>)}
+        {items.map((item) => <li key={item} className="flex gap-2 text-sm leading-5 text-muted-foreground"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />{item}</li>)}
       </ul>
     </div>
   );
