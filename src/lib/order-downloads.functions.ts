@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { generateLicenseKey } from "@/lib/license-keys";
 import { normalizeLicenseType, priceForLicense } from "@/lib/license-pricing";
+import { isListingLive } from "@/lib/scheduled-publish-rules";
 
 async function assertActiveBuyer(supabase: SupabaseClient<Database>, userId: string) {
   const { data: profile, error } = await supabase
@@ -80,7 +81,7 @@ export const createFreeOrder = createServerFn({ method: "POST" })
     await assertActiveBuyer(context.supabase, context.userId);
     const { data: listing, error } = await context.supabase
       .from("listings")
-      .select("id,seller_id,title,price_cents,status,moderation_status,kind,has_commercial_license,commercial_price_cents,generates_license_key")
+      .select("id,seller_id,title,price_cents,status,moderation_status,kind,has_commercial_license,commercial_price_cents,generates_license_key,publish_at")
       .eq("id", data.listingId)
       .eq("status", "published")
       .eq("moderation_status", "approved")
@@ -88,6 +89,9 @@ export const createFreeOrder = createServerFn({ method: "POST" })
     if (error) throw new Error("Produkt konnte nicht geprüft werden.");
     if (!listing || listing.kind !== "digital") {
       throw new Error("Dieses Produkt ist kein kostenloses digitales Produkt.");
+    }
+    if (!isListingLive(listing.publish_at ?? null, new Date())) {
+      throw new Error("Dieses Produkt startet erst später. Ein Kauf ist vor dem Startdatum nicht möglich.");
     }
     const unitPrice = priceForLicense({
       basePriceCents: listing.price_cents,
@@ -181,10 +185,23 @@ export const fetchOrderDownloads = createServerFn({ method: "GET" })
     const listingIds = [...new Set((items ?? []).map((item) => item.listing_id))];
     if (!listingIds.length) return [];
 
+    // Downloads sperren, solange ein Produkt noch nicht gestartet ist (publish_at > now()).
+    const { data: liveListings, error: liveError } = await supabaseAdmin
+      .from("listings")
+      .select("id,publish_at")
+      .in("id", listingIds);
+    if (liveError) throw new Error("Der Produktstart konnte nicht geprüft werden.");
+    const downloadNow = new Date();
+    const liveListingIds = new Set(
+      (liveListings ?? []).filter((row) => isListingLive(row.publish_at ?? null, downloadNow)).map((row) => row.id),
+    );
+    const availableListingIds = listingIds.filter((id) => liveListingIds.has(id));
+    if (!availableListingIds.length) return [];
+
     const { data: files, error: filesError } = await supabaseAdmin
       .from("listing_files")
       .select("id,listing_id,file_name")
-      .in("listing_id", listingIds);
+      .in("listing_id", availableListingIds);
     if (filesError) throw new Error("Download-Dateien konnten nicht geladen werden.");
     return files ?? [];
   });
@@ -233,6 +250,16 @@ export const createOrderDownloadUrl = createServerFn({ method: "POST" })
       !file.file_path.startsWith(`${file.seller_id}/`)
     ) {
       throw new Error("Diese Datei gehört nicht zu deiner Bestellung.");
+    }
+
+    const { data: fileListing, error: fileListingError } = await supabaseAdmin
+      .from("listings")
+      .select("publish_at")
+      .eq("id", file.listing_id)
+      .maybeSingle();
+    if (fileListingError) throw new Error("Der Produktstart konnte nicht geprüft werden.");
+    if (!isListingLive(fileListing?.publish_at ?? null, new Date())) {
+      throw new Error("Downloads sind erst ab dem Startdatum verfügbar.");
     }
 
     const url = await createSignedDownloadUrl(

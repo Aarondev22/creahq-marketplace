@@ -9,15 +9,17 @@ const mocks = vi.hoisted(() => {
   const pauseCalls: { userId: string; isPro: boolean; steps: number }[] = [];
   let cancelImpl: (id: string) => Promise<void> = async () => {};
   let pauseImpl: (userId: string, isPro: boolean, steps: number) => Promise<string[]> = async () => [];
+  let failInsertTable: string | null = null;
 
   function build(table: string) {
-    let op: "select" | "update" | "delete" = "select";
-    let payload: Row | null = null;
+    let op: "select" | "update" | "delete" | "insert" = "select";
+    let payload: Row | Row[] | null = null;
+    let returnRows = false;
     const filters: ((row: Row) => boolean)[] = [];
 
     const builder: any = {
       select() {
-        if (op === "select") op = "select";
+        if (op !== "select") returnRows = true;
         return builder;
       },
       update(next: Row) {
@@ -29,6 +31,11 @@ const mocks = vi.hoisted(() => {
         op = "delete";
         return builder;
       },
+      insert(rows: Row | Row[]) {
+        op = "insert";
+        payload = rows;
+        return builder;
+      },
       eq(column: string, value: unknown) {
         const key = column.startsWith("orders.") ? column.slice("orders.".length) : column;
         filters.push((row) => row[key] === value);
@@ -37,6 +44,26 @@ const mocks = vi.hoisted(() => {
       in(column: string, values: readonly unknown[]) {
         const key = column.startsWith("orders.") ? column.slice("orders.".length) : column;
         filters.push((row) => values.includes(row[key]));
+        return builder;
+      },
+      is(column: string, value: unknown) {
+        const key = column.startsWith("orders.") ? column.slice("orders.".length) : column;
+        filters.push((row) => (row[key] ?? null) === value);
+        return builder;
+      },
+      lte(column: string, value: unknown) {
+        const key = column.startsWith("orders.") ? column.slice("orders.".length) : column;
+        filters.push((row) => {
+          const left = row[key];
+          if (left == null) return false;
+          if (typeof left === "string" && typeof value === "string") {
+            const leftTime = Date.parse(left);
+            const rightTime = Date.parse(value);
+            if (Number.isFinite(leftTime) && Number.isFinite(rightTime)) return leftTime <= rightTime;
+            return left <= value;
+          }
+          return left <= (value as any);
+        });
         return builder;
       },
       not(column: string, _operator: string, value: unknown) {
@@ -51,6 +78,18 @@ const mocks = vi.hoisted(() => {
             if (op === "select") return { data: matched.map((row) => ({ ...row })), error: null };
             if (op === "update") {
               for (const row of matched) Object.assign(row, payload);
+              return { data: returnRows ? matched.map((row) => ({ ...row })) : null, error: null };
+            }
+            if (op === "insert") {
+              if (failInsertTable === table) {
+                return { data: null, error: { message: `insert failed:${table}` } };
+              }
+              const incoming = Array.isArray(payload) ? payload : payload ? [payload] : [];
+              const inserted = incoming.map((row, index) => ({
+                id: row.id ?? `ins_${table}_${rows.length + index + 1}`,
+                ...row,
+              }));
+              state[table] = [...rows, ...inserted];
               return { data: null, error: null };
             }
             state[table] = rows.filter((row) => !matched.includes(row));
@@ -73,6 +112,9 @@ const mocks = vi.hoisted(() => {
     setPause(fn: (userId: string, isPro: boolean, steps: number) => Promise<string[]>) {
       pauseImpl = fn;
     },
+    setFailInsert(table: string | null) {
+      failInsertTable = table;
+    },
     reset() {
       for (const key of Object.keys(state)) delete state[key];
       removedPaths.length = 0;
@@ -80,6 +122,7 @@ const mocks = vi.hoisted(() => {
       pauseCalls.length = 0;
       cancelImpl = async () => {};
       pauseImpl = async () => [];
+      failInsertTable = null;
     },
     admin: {
       from: (table: string) => build(table),
@@ -126,6 +169,8 @@ beforeEach(() => {
   mocks.state["listings"] = [];
   mocks.state["listing_files"] = [];
   mocks.state["order_items"] = [];
+  mocks.state["listing_presaves"] = [];
+  mocks.state["notifications"] = [];
 });
 
 afterEach(() => {
@@ -300,5 +345,99 @@ describe("runLifecycleJob – Produkt-Pausen und Löschung", () => {
     expect(summary.deletedUnusedListings).toBe(1);
     expect(summary.pausedInactiveListings).toBe(0);
     expect(mocks.state["listings"]).toEqual([]);
+  });
+});
+
+describe("runLifecycleJob – Pre-Save-Benachrichtigung", () => {
+  it("benachrichtigt Pre-Save-Nutzer ab Starttermin genau einmal", async () => {
+    mocks.state["listings"] = [
+      {
+        id: "drop_1",
+        seller_id: "seller_1",
+        title: "Neuer Drop",
+        status: "published",
+        moderation_status: "approved",
+        created_at: NOW.toISOString(),
+        publish_at: new Date(NOW.getTime() - 60_000).toISOString(),
+        lifecycle_reset_at: null,
+      },
+    ];
+    mocks.state["listing_presaves"] = [
+      { id: "p1", user_id: "u1", listing_id: "drop_1", notified_at: null },
+      { id: "p2", user_id: "u2", listing_id: "drop_1", notified_at: null },
+      { id: "p3", user_id: "u3", listing_id: "drop_1", notified_at: NOW.toISOString() },
+    ];
+
+    const first = await runLifecycleJob({ now: NOW });
+    expect(first.notifiedPresaves).toBe(2);
+    expect(first.errors).toEqual([]);
+    expect(mocks.state["notifications"]).toHaveLength(2);
+    expect(mocks.state["notifications"].map((row) => row.user_id).sort()).toEqual(["u1", "u2"]);
+    expect(mocks.state["notifications"][0]?.category).toBe("system");
+    expect(mocks.state["listing_presaves"].find((row) => row.id === "p1")?.notified_at).toBe(NOW.toISOString());
+    expect(mocks.state["listing_presaves"].find((row) => row.id === "p2")?.notified_at).toBe(NOW.toISOString());
+
+    const second = await runLifecycleJob({ now: NOW });
+    expect(second.notifiedPresaves).toBe(0);
+    expect(second.errors).toEqual([]);
+    expect(mocks.state["notifications"]).toHaveLength(2);
+  });
+
+  it("benachrichtigt nicht, wenn das Produkt vom Admin pausiert ist", async () => {
+    mocks.state["listings"] = [
+      {
+        id: "drop_paused",
+        seller_id: "seller_1",
+        title: "Pausierter Drop",
+        status: "published",
+        moderation_status: "approved",
+        created_at: NOW.toISOString(),
+        publish_at: new Date(NOW.getTime() - 60_000).toISOString(),
+        pause_reason: "admin_paused",
+        paused_until: new Date(NOW.getTime() + 3_600_000).toISOString(),
+        lifecycle_reset_at: null,
+      },
+    ];
+    mocks.state["listing_presaves"] = [
+      { id: "p1", user_id: "u1", listing_id: "drop_paused", notified_at: null },
+    ];
+
+    const summary = await runLifecycleJob({ now: NOW });
+    expect(summary.notifiedPresaves).toBe(0);
+    expect(summary.errors).toEqual([]);
+    expect(mocks.state["notifications"]).toEqual([]);
+    expect(mocks.state["listing_presaves"][0]?.notified_at).toBeNull();
+  });
+
+  it("gibt notified_at bei Benachrichtigungsfehler frei und sendet im nächsten Lauf einmal", async () => {
+    mocks.state["listings"] = [
+      {
+        id: "drop_retry",
+        seller_id: "seller_1",
+        title: "Drop Retry",
+        status: "published",
+        moderation_status: "approved",
+        created_at: NOW.toISOString(),
+        publish_at: new Date(NOW.getTime() - 60_000).toISOString(),
+        lifecycle_reset_at: null,
+      },
+    ];
+    mocks.state["listing_presaves"] = [
+      { id: "p1", user_id: "u1", listing_id: "drop_retry", notified_at: null },
+    ];
+
+    mocks.setFailInsert("notifications");
+    const failing = await runLifecycleJob({ now: NOW });
+    expect(failing.notifiedPresaves).toBe(0);
+    expect(failing.errors.some((entry) => entry.startsWith("presave:drop_retry"))).toBe(true);
+    expect(mocks.state["listing_presaves"][0]?.notified_at).toBeNull();
+    expect(mocks.state["notifications"]).toEqual([]);
+
+    mocks.setFailInsert(null);
+    const retry = await runLifecycleJob({ now: NOW });
+    expect(retry.notifiedPresaves).toBe(1);
+    expect(retry.errors).toEqual([]);
+    expect(mocks.state["notifications"]).toHaveLength(1);
+    expect(mocks.state["listing_presaves"][0]?.notified_at).toBe(NOW.toISOString());
   });
 });

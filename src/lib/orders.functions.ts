@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isProActive } from "@/lib/shopTheme";
 import { normalizeLicenseType, type LicenseType } from "@/lib/license-pricing";
 import { isSubscriptionDownloadActive } from "@/lib/order-downloads.functions";
+import { isListingLive } from "@/lib/scheduled-publish-rules";
 
 export type MyOrderItemFile = {
   id: string;
@@ -107,12 +108,12 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
     const sellerIds = [...new Set(rawItems.map((item) => item.seller_id))];
 
     const listingsResult: {
-      data: { id: string; title: string; cover_url: string | null }[] | null;
+      data: { id: string; title: string; cover_url: string | null; publish_at: string | null }[] | null;
       error: unknown;
     } = listingIds.length
       ? await supabaseAdmin
           .from("listings")
-          .select("id,title,cover_url")
+          .select("id,title,cover_url,publish_at")
           .in("id", listingIds)
       : { data: [], error: null };
     const [, sellersResult, filesResult] = await Promise.all([
@@ -169,6 +170,7 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
       filesByListing.set(file.listing_id, list);
     }
 
+    const ordersNow = new Date();
     return orders.map((order) => {
       const subscription = order.listing_subscription_id
         ? subscriptionById.get(order.listing_subscription_id)
@@ -193,7 +195,10 @@ export const fetchMyOrders = createServerFn({ method: "GET" })
             license_key: order.status === "paid" || order.status === "fulfilled" ? (item.license_key ?? null) : null,
             tip_cents: item.tip_cents ?? 0,
             seller: sellerById.get(item.seller_id) ?? null,
-            files: downloadsAllowed ? (filesByListing.get(item.listing_id) ?? []) : [],
+            files:
+              downloadsAllowed && isListingLive(listing?.publish_at ?? null, ordersNow)
+                ? (filesByListing.get(item.listing_id) ?? [])
+                : [],
           };
         });
       return {

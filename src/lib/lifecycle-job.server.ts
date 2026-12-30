@@ -4,6 +4,7 @@ import { normalizeStorageAddonSteps } from "@/lib/listing-limits";
 import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
 import { isStripeSubscriptionEnded } from "@/lib/storage-addon-rules";
 import { processModerationWarnings } from "@/lib/moderation-enforcement.server";
+import { shouldNotifyPresave } from "@/lib/scheduled-publish-rules";
 
 export type LifecycleJobSummary = {
   ranAt: string;
@@ -15,6 +16,7 @@ export type LifecycleJobSummary = {
   deletedPausedShopCodes: number;
   blockedShops: number;
   resolvedShopWarnings: number;
+  notifiedPresaves: number;
   errors: string[];
 };
 
@@ -49,6 +51,7 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
     deletedPausedShopCodes: 0,
     blockedShops: 0,
     resolvedShopWarnings: 0,
+    notifiedPresaves: 0,
     errors: [],
   };
 
@@ -340,6 +343,77 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
     summary.errors.push(...moderation.errors);
   } catch (error) {
     summary.errors.push(`moderation: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  // 6. Geplante Drops (publish_at <= now): Pre-Save-Nutzer einmalig benachrichtigen.
+  //    notified_at verhindert Doppelversand bei wiederholten Läufen.
+  try {
+    const { data: startedListings, error: startedError } = await admin
+      .from("listings")
+      .select("id,title,publish_at,pause_reason,paused_until")
+      .not("publish_at", "is", null)
+      .lte("publish_at", nowIso)
+      .eq("status", "published")
+      .eq("moderation_status", "approved");
+    if (startedError) throw startedError;
+    for (const listing of (startedListings ?? []) as {
+      id: string;
+      title: string;
+      publish_at: string | null;
+      pause_reason?: string | null;
+      paused_until?: string | null;
+    }[]) {
+      const adminPaused =
+        listing.pause_reason === "admin_paused" &&
+        Boolean(listing.paused_until && Date.parse(listing.paused_until) > now.getTime());
+      if (adminPaused) continue;
+      try {
+        const { data: presaves, error: presaveError } = await admin
+          .from("listing_presaves")
+          .select("id,user_id,listing_id,notified_at")
+          .eq("listing_id", listing.id)
+          .is("notified_at", null);
+        if (presaveError) throw presaveError;
+        const pending = ((presaves ?? []) as { id: string; user_id: string; listing_id: string; notified_at: string | null }[])
+          .filter((row) => shouldNotifyPresave({ notifiedAt: row.notified_at, publishAt: listing.publish_at, now }));
+        if (!pending.length) continue;
+        // Atomar beanspruchen: notified_at setzen und nur die wirklich beanspruchten Zeilen benachrichtigen.
+        const pendingIds = pending.map((row) => row.id);
+        const { data: claimed, error: claimError } = await admin
+          .from("listing_presaves")
+          .update({ notified_at: nowIso })
+          .in("id", pendingIds)
+          .is("notified_at", null)
+          .select("id,user_id");
+        if (claimError) throw claimError;
+        const claimedRows = (claimed ?? []) as { id: string; user_id: string }[];
+        if (!claimedRows.length) continue;
+        const recipients = [...new Set(claimedRows.map((row) => row.user_id))];
+        const { error: notifyError } = await admin.from("notifications").insert(
+          recipients.map((userId) => ({
+            user_id: userId,
+            category: "system",
+            title: "Dein gemerktes Produkt ist jetzt da",
+            body: `„${listing.title}“ ist jetzt gestartet.`,
+            link: `/listing/${listing.id}`,
+            meta: { listing_id: listing.id },
+          })),
+        );
+        if (notifyError) {
+          // Freigabe für den nächsten Lauf, damit niemand die Benachrichtigung verliert.
+          await admin
+            .from("listing_presaves")
+            .update({ notified_at: null })
+            .in("id", claimedRows.map((row) => row.id));
+          throw notifyError;
+        }
+        summary.notifiedPresaves += recipients.length;
+      } catch (error) {
+        summary.errors.push(`presave:${listing.id}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  } catch (error) {
+    summary.errors.push(`presave_listings: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   return summary;

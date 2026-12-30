@@ -16,6 +16,7 @@ import { SELLER_TAX_STATUS_LABEL, parseStockInput, type SellerTaxStatus } from "
 import { CARRIERS, PROCESSING_TIMES } from "@/lib/shipping";
 import { validatePaidPriceCents } from "@/lib/launch-rules";
 import { AUCTION_DURATION_DAYS, validateAuctionSetup } from "@/lib/auction-rules";
+import { fromDateTimeLocalInput, toLocalDateTimeInput, validateScheduledPublishAt } from "@/lib/scheduled-publish-rules";
 import {
   FREE_LISTING_LIMIT,
   FREE_LISTING_LIMIT_UPGRADED,
@@ -61,6 +62,7 @@ type WizardData = {
   saleType: "fixed" | "auction";
   auctionMinIncrement: string;
   auctionDurationDays: string;
+  publishAt: string;
   hasCommercialLicense: boolean;
   commercialSurcharge: string;
   licenseStandardText: string;
@@ -104,7 +106,7 @@ function NewListingPage() {
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [data, setData] = useState<WizardData>({
-    title: "", description: "", category: "", price: "9.00", billingInterval: "one_time", saleType: "fixed", auctionMinIncrement: "1.00", auctionDurationDays: "7", kind: "digital",
+    title: "", description: "", category: "", price: "9.00", billingInterval: "one_time", saleType: "fixed", auctionMinIncrement: "1.00", auctionDurationDays: "7", publishAt: "", kind: "digital",
     hasCommercialLicense: false, commercialSurcharge: "15.00", licenseStandardText: "", licenseCommercialText: "", orderBumpListingId: "", generatesLicenseKey: false, compatibility: "",
     shippingMode: "digital", shippingPrice: "0",
     location: "", condition: "neu", stock: "", files: [], downloadFiles: [],
@@ -135,6 +137,7 @@ function NewListingPage() {
   const [existingImages, setExistingImages] = useState<string[]>([]);
   const [existingDownloadFiles, setExistingDownloadFiles] = useState<{ id: string; file_name: string; size_bytes: number | null }[]>([]);
   const [loadingEdit, setLoadingEdit] = useState(!!editId);
+  const [originalPublishAt, setOriginalPublishAt] = useState("");
   const [published, setPublished] = useState<{ id: string; title: string } | null>(null);
   const queryClient = useQueryClient();
 
@@ -185,6 +188,8 @@ function NewListingPage() {
           navigate({ to: "/dashboard", search: { tab: "listings" }, replace: true });
           return;
         }
+        const localPublishAt = listing.publish_at ? toLocalDateTimeInput(listing.publish_at) : "";
+        setOriginalPublishAt(localPublishAt);
         setData((current) => ({
           ...current,
           title: listing.title,
@@ -195,6 +200,7 @@ function NewListingPage() {
           saleType: listing.sale_type === "auction" ? "auction" : "fixed",
           auctionMinIncrement: ((listing.auction_min_increment_cents ?? 100) / 100).toFixed(2),
           auctionDurationDays: "7",
+          publishAt: localPublishAt,
           hasCommercialLicense: listing.has_commercial_license,
           commercialSurcharge: ((listing.commercial_price_cents ?? 0) / 100).toFixed(2),
           licenseStandardText: listing.license_standard_text ?? "",
@@ -329,6 +335,21 @@ function NewListingPage() {
     return e;
   }
 
+  function validateSchedule() {
+    const e: Record<string, string> = {};
+    const unchanged = Boolean(editId) && data.publishAt === originalPublishAt;
+    if (data.publishAt && !unchanged) {
+      const iso = fromDateTimeLocalInput(data.publishAt);
+      if (!iso) {
+        e.publishAt = "Bitte ein gültiges Startdatum angeben.";
+      } else {
+        const check = validateScheduledPublishAt({ publishAt: iso, now: new Date() });
+        if (!check.ok) e.publishAt = check.error ?? "Ungültiges Startdatum.";
+      }
+    }
+    return e;
+  }
+
   function validateStep(id: WizardStepId) {
     const e = id === "basics"
       ? validateBasics()
@@ -338,7 +359,9 @@ function NewListingPage() {
           ? validateCommercialSurcharge()
           : id === "files"
             ? { ...validateFiles(), ...validateStock() }
-            : {};
+            : id === "images"
+              ? validateSchedule()
+              : {};
     setErrors(e);
     return e;
   }
@@ -350,6 +373,7 @@ function NewListingPage() {
       ...validateCommercialSurcharge(),
       ...validateFiles(),
       ...validateStock(),
+      ...validateSchedule(),
     };
     setErrors(e);
     return e;
@@ -408,7 +432,9 @@ function NewListingPage() {
               ? "basics"
               : validationErrors.file || validationErrors.stock
                 ? "files"
-                : editId ? "basics" : "kind";
+                : validationErrors.publishAt
+                  ? "images"
+                  : editId ? "basics" : "kind";
         if (steps.some((item) => item.id === target)) setStep(target);
         return;
       }
@@ -476,6 +502,7 @@ function NewListingPage() {
           saleType: data.saleType,
           auctionMinIncrementCents: Math.round((parseFloat(data.auctionMinIncrement.replace(",", ".")) || 0) * 100),
           auctionDurationDays: Number(data.auctionDurationDays),
+          publishAt: data.publishAt ? fromDateTimeLocalInput(data.publishAt) : null,
           hasCommercialLicense: data.hasCommercialLicense,
           commercialPriceCents: commercial_price_cents,
           licenseStandardText: data.licenseStandardText,
@@ -1126,6 +1153,19 @@ function NewListingPage() {
                 )}
               </div>
 
+              <Field
+                label="Startzeitpunkt (optional)"
+                hint={`Leer = sofort live. Sonst 1–90 Tage in der Zukunft. Anzeige in deiner lokalen Zeitzone (${typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "lokal"}), Speicherung in UTC.`}
+                error={errors.publishAt}
+              >
+                <input
+                  type="datetime-local"
+                  value={data.publishAt}
+                  onChange={(e) => update("publishAt", e.target.value)}
+                  className={inputCls(!!errors.publishAt)}
+                />
+              </Field>
+
               <div className="rounded-3xl bg-surface p-5 text-sm">
                 <div className="font-display text-lg font-black text-brand-ink">Check</div>
                 <ul className="mt-2 space-y-1 text-muted-foreground">
@@ -1221,7 +1261,7 @@ function NewListingPage() {
               </button>
             ) : (
               <button type="button" disabled={saving || !data.acceptedRules || listingLimitReached || (!editId && !!sellerStatus && sellerStatus.todayCount >= sellerStatus.dailyLimit)} onClick={submit} className="inline-flex items-center gap-1 rounded-full bg-brand px-6 py-3 text-sm font-bold text-primary-foreground brand-glow disabled:opacity-60">
-                <Check className="h-4 w-4" /> {saving ? "Speichere …" : editId ? "Änderungen speichern" : "Produkt jetzt veröffentlichen"}
+                <Check className="h-4 w-4" /> {saving ? "Speichere …" : editId ? "Änderungen speichern" : data.publishAt ? "Produkt einplanen" : "Produkt jetzt veröffentlichen"}
               </button>
             )}
           </div>

@@ -44,6 +44,7 @@ import {
 } from "@/lib/license-pricing";
 import { formatFileSize } from "@/lib/format";
 import { stockStatus } from "@/lib/tax-rules";
+import { formatPublishDateLocal } from "@/lib/scheduled-publish-rules";
 import { ListingGallery } from "@/components/listing/Gallery";
 import { ListingReviews } from "@/components/listing/ListingReviews";
 import { SellerBox } from "@/components/listing/SellerBox";
@@ -110,6 +111,7 @@ function RealListing({ id }: { id: string }) {
   if (!data) {
     return <div className="page-shell py-20 text-center text-sm text-muted-foreground">Produkt nicht gefunden oder derzeit nicht öffentlich verfügbar.</div>;
   }
+  if (data.scheduled_preview) return <ScheduledListingPreview l={data} />;
   return <ListingView l={data} />;
 }
 
@@ -872,6 +874,109 @@ function AuctionBox({ listing }: { listing: ListingDetail }) {
 function formatTotalSize(files: { size?: number }[]): string {
   const total = files.reduce((sum, file) => sum + (file.size ?? 0), 0);
   return total > 0 ? formatFileSize(total) : "";
+}
+
+function ScheduledListingPreview({ l }: { l: ListingDetail }) {
+  const navigate = useNavigate();
+  const [presaved, setPresaved] = useState(false);
+  const [presaveId, setPresaveId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const cover = l.cover_url ?? (l.images ?? []).find(Boolean) ?? null;
+  const shopName = l.seller?.display_name?.trim() || (l.seller?.handle ? `@${l.seller.handle}` : "CreaHQ Shop");
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) return;
+      const { data } = await supabase
+        .from("listing_presaves")
+        .select("id")
+        .eq("user_id", u.user.id)
+        .eq("listing_id", l.id)
+        .maybeSingle();
+      if (!active) return;
+      setPresaveId(data?.id ?? null);
+      setPresaved(Boolean(data));
+    })();
+    return () => {
+      active = false;
+    };
+  }, [l.id]);
+
+  async function togglePresave() {
+    if (busy) return;
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) {
+      toast.error("Melde dich an, um dir das Produkt zu merken.");
+      navigate({ to: "/auth", search: { mode: "signin" as const } });
+      return;
+    }
+    setBusy(true);
+    try {
+      if (presaved && presaveId) {
+        const { error } = await supabase.from("listing_presaves").delete().eq("id", presaveId);
+        if (error) return toast.error(error.message);
+        setPresaved(false);
+        setPresaveId(null);
+        toast.success("Nicht mehr gemerkt");
+      } else {
+        const { data, error } = await supabase
+          .from("listing_presaves")
+          .insert({ user_id: u.user.id, listing_id: l.id })
+          .select("id")
+          .single();
+        if (error) return toast.error(error.message);
+        setPresaved(true);
+        setPresaveId(data.id);
+        toast.success("Gemerkt! Du wirst zum Start benachrichtigt.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page-shell py-9 sm:py-12">
+      <div className="grid gap-8 lg:grid-cols-2">
+        <div className="overflow-hidden rounded-3xl border border-border bg-card">
+          {cover ? (
+            <img src={cover} alt={l.title} className="aspect-[4/3] w-full object-cover" />
+          ) : (
+            <div className="aspect-[4/3] w-full bg-gradient-to-br from-brand-soft via-card to-surface-warm" />
+          )}
+        </div>
+        <div className="flex flex-col justify-center">
+          <span className="inline-flex w-fit items-center rounded-lg bg-brand px-3 py-1 text-xs font-bold uppercase tracking-wide text-primary-foreground">
+            Geplantes Produkt
+          </span>
+          {l.category && (
+            <span className="mt-3 inline-flex w-fit rounded-lg bg-brand-soft px-3 py-1 text-xs font-bold uppercase tracking-wide text-brand">
+              {l.category}
+            </span>
+          )}
+          <h1 className="mt-3 font-display text-4xl font-extrabold text-brand-ink">{l.title}</h1>
+          <p className="mt-3 text-sm font-semibold text-muted-foreground">von {shopName}</p>
+          <p className="mt-5 inline-flex items-center gap-2 font-display text-lg font-bold text-brand-ink">
+            <Clock className="h-5 w-5 text-brand" />
+            {l.publish_at ? formatPublishDateLocal(l.publish_at) : "Erscheint in Kürze"}
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Kauf, Gebote und Downloads sind erst ab dem Startzeitpunkt verfügbar.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void togglePresave()}
+            className={`mt-6 inline-flex min-h-11 w-fit items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${presaved ? "border-brand bg-brand text-primary-foreground" : "border-brand/40 bg-brand-soft text-brand-ink hover:border-brand"}`}
+          >
+            <Heart className={`h-4 w-4 ${presaved ? "fill-current" : ""}`} />
+            {presaved ? "Gemerkt" : "Merken"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function previewNotice(l: ListingDetail): string {

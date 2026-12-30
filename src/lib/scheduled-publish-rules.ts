@@ -32,13 +32,45 @@ export function isListingPreviewOnly(publishAt: string | null, now: Date): boole
 }
 
 export function canEditScheduledPublish(params: { publishAt: string | null; now: Date; alreadyLive: boolean }): { ok: boolean; error?: string } {
-  if (params.alreadyLive) return { ok: false, error: "Bereits veröffentlichte Produkte können nicht zurück in die Zukunft gesetzt werden." };
+  if (params.alreadyLive) {
+    if (params.publishAt && isListingPreviewOnly(params.publishAt, params.now)) {
+      return { ok: false, error: "Bereits veröffentlichte Produkte können nicht zurück in die Zukunft gesetzt werden." };
+    }
+    return { ok: true };
+  }
   return validateScheduledPublishAt({ publishAt: params.publishAt, now: params.now });
 }
 
-export function formatPublishDateUtc(publishAt: string): string {
+/** Vorschaukarte: Startdatum in der lokalen Browser-Zeitzone anzeigen. */
+export function formatPublishDateLocal(publishAt: string): string {
   const d = new Date(publishAt);
   if (!Number.isFinite(d.getTime())) return "";
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} um ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+  return `Erscheint am ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} um ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** ISO (UTC) -> Wert für <input type="datetime-local"> in lokaler Zeitzone. */
+export function toLocalDateTimeInput(publishAt: string): string {
+  const d = new Date(publishAt);
+  if (!Number.isFinite(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Wert aus <input type="datetime-local"> (lokal) -> ISO UTC. */
+export function fromDateTimeLocalInput(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const d = new Date(trimmed);
+  if (!Number.isFinite(d.getTime())) return null;
+  return d.toISOString();
+}
+
+/** Einmalige Benachrichtigung an Pre-Save-Nutzer ab Starttermin, nie doppelt. */
+export function shouldNotifyPresave(params: { notifiedAt: string | null; publishAt: string | null; now: Date }): boolean {
+  if (params.notifiedAt) return false;
+  if (!params.publishAt) return false;
+  const ts = Date.parse(params.publishAt);
+  if (!Number.isFinite(ts)) return false;
+  return ts <= params.now.getTime();
 }

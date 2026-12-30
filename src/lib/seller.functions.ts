@@ -19,6 +19,7 @@ import {
 } from "@/lib/listing-limits";
 import { normalizeSellerTaxStatus, type SellerTaxStatus } from "@/lib/tax-rules";
 import { auctionEndsAt, isAuctionDurationDays, validateAuctionSetup } from "@/lib/auction-rules";
+import { canEditScheduledPublish, isListingLive, validateScheduledPublishAt } from "@/lib/scheduled-publish-rules";
 import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
 import { STORAGE_ADDON_PRICE_CENTS_PER_STEP, STORAGE_ADDON_STEP_GB } from "@/lib/listing-limits";
 import {
@@ -103,6 +104,7 @@ export type CreateListingInput = {
   saleType?: "fixed" | "auction";
   auctionMinIncrementCents?: number;
   auctionDurationDays?: number;
+  publishAt?: string | null;
   hasCommercialLicense?: boolean;
   commercialPriceCents?: number;
   licenseStandardText?: string;
@@ -393,6 +395,7 @@ export type EditableListing = {
   auction_ends_at: string | null;
   auction_current_bid_cents: number | null;
   auction_sold_at: string | null;
+  publish_at: string | null;
   has_commercial_license: boolean;
   commercial_price_cents: number;
   license_standard_text: string | null;
@@ -416,7 +419,7 @@ export const fetchListingForEdit = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data, context }): Promise<EditableListing | null> => {
-    const baseCols = "id,title,description,category,kind,price_cents,price_model,billing_interval,sale_type,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_sold_at,has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time";
+    const baseCols = "id,title,description,category,kind,price_cents,price_model,billing_interval,sale_type,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_sold_at,publish_at,has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,shipping_mode,shipping_price_cents,location,condition,stock,images,shipping_carrier,processing_time";
     const { data: listing, error } = await context.supabase
       .from("listings")
       .select(baseCols)
@@ -472,7 +475,7 @@ export const updateListing = createServerFn({ method: "POST" })
     validateDigitalFile(data, activePro, usedStorageBytes, extraStorageSteps);
     const { data: existingListing, error: existingListingError } = await context.supabase
       .from("listings")
-      .select("status,kind,order_bump_listing_id,sale_type,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at")
+      .select("status,kind,order_bump_listing_id,sale_type,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,publish_at")
       .eq("id", data.id)
       .eq("seller_id", context.userId)
       .maybeSingle();
@@ -480,6 +483,27 @@ export const updateListing = createServerFn({ method: "POST" })
     if (!existingListing) throw new Error("Listing nicht gefunden oder keine Berechtigung zum Bearbeiten.");
     if (existingListing.kind !== "digital") {
       throw new Error("Dieses frühere Listing kann nicht bearbeitet werden. CreaHQ unterstützt nur digitale Produkte.");
+    }
+    const scheduledNow = new Date();
+    const publishAtRaw = data.publishAt ? String(data.publishAt) : null;
+    const publishAtTs = publishAtRaw ? Date.parse(publishAtRaw) : null;
+    if (publishAtRaw && (publishAtTs === null || !Number.isFinite(publishAtTs))) {
+      throw new Error("Ungültiges Veröffentlichungsdatum.");
+    }
+    const normalizedPublishAt = publishAtTs !== null ? new Date(publishAtTs).toISOString() : null;
+    const existingPublishAt = (existingListing as { publish_at?: string | null }).publish_at ?? null;
+    const existingLive = existingListing.status === "published" && isListingLive(existingPublishAt, scheduledNow);
+    const unchangedSchedule =
+      normalizedPublishAt !== null &&
+      existingPublishAt !== null &&
+      Date.parse(existingPublishAt) === Date.parse(normalizedPublishAt);
+    if (!unchangedSchedule) {
+      const scheduleCheck = canEditScheduledPublish({
+        publishAt: normalizedPublishAt,
+        now: scheduledNow,
+        alreadyLive: existingLive,
+      });
+      if (!scheduleCheck.ok) throw new Error(scheduleCheck.error ?? "Veröffentlichungsdatum ist ungültig.");
     }
     const auctionFields = resolveListingSaleFields(data, priceCents, existingListing as ListingSaleState);
     const isAuction = auctionFields.sale_type === "auction";
@@ -518,6 +542,7 @@ export const updateListing = createServerFn({ method: "POST" })
         ...auctionFields,
         ...extras,
         order_bump_listing_id: orderBumpListingId,
+        publish_at: normalizedPublishAt,
         shipping_mode: "digital",
         shipping_price_cents: 0,
         shipping_carrier: null,
@@ -563,6 +588,15 @@ export const createListing = createServerFn({ method: "POST" })
       throw new Error("Der Startpreis einer Auktion muss mindestens 1,00 € betragen.");
     }
     const extras = listingExtras(data);
+    const createNow = new Date();
+    const createPublishAtRaw = data.publishAt ? String(data.publishAt) : null;
+    const createPublishAtTs = createPublishAtRaw ? Date.parse(createPublishAtRaw) : null;
+    if (createPublishAtRaw && (createPublishAtTs === null || !Number.isFinite(createPublishAtTs))) {
+      throw new Error("Ungültiges Veröffentlichungsdatum.");
+    }
+    const createPublishAt = createPublishAtTs !== null ? new Date(createPublishAtTs).toISOString() : null;
+    const createScheduleCheck = validateScheduledPublishAt({ publishAt: createPublishAt, now: createNow });
+    if (!createScheduleCheck.ok) throw new Error(createScheduleCheck.error ?? "Veröffentlichungsdatum ist ungültig.");
     const auctionFields = resolveListingSaleFields(data, priceCents);
     const isAuction = auctionFields.sale_type === "auction";
     const orderBumpListingId = isAuction
@@ -614,6 +648,7 @@ export const createListing = createServerFn({ method: "POST" })
         ...auctionFields,
         ...extras,
         order_bump_listing_id: orderBumpListingId,
+        publish_at: createPublishAt,
         shipping_mode: "digital",
         shipping_price_cents: 0,
         shipping_carrier: null,

@@ -459,6 +459,31 @@ export type Database = {
           },
         ]
       }
+      listing_presaves: {
+        Row: {
+          created_at: string
+          id: string
+          listing_id: string
+          notified_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          listing_id: string
+          notified_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          listing_id?: string
+          notified_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       listings: {
         Row: {
           category: string | null
@@ -500,6 +525,7 @@ export type Database = {
           auction_sold_at: string | null
           boosted_until: string | null
           boosted_at: string | null
+          boost_stripe_session_id: string | null
           publish_at: string | null
           seller_id: string
           shipping_carrier: string | null
@@ -556,6 +582,7 @@ export type Database = {
           auction_sold_at?: string | null
           boosted_until?: string | null
           boosted_at?: string | null
+          boost_stripe_session_id?: string | null
           publish_at?: string | null
           seller_id: string
           shipping_carrier?: string | null
@@ -611,6 +638,7 @@ export type Database = {
           auction_sold_at?: string | null
           boosted_until?: string | null
           boosted_at?: string | null
+          boost_stripe_session_id?: string | null
           publish_at?: string | null
           seller_id?: string
           shipping_carrier?: string | null
