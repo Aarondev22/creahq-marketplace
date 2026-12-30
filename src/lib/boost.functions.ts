@@ -38,7 +38,6 @@ export const createListingBoostCheckout = createServerFn({ method: "POST" })
       listingStatus: listing.status,
       moderationStatus: listing.moderation_status,
       isSellerOwner: true,
-      isPublished: listing.status === "published" && listing.moderation_status === "approved",
     });
     if (!access.ok) throw new Error(access.reason ?? "Boost ist für dieses Produkt nicht möglich.");
     if (listing.kind !== "digital") throw new Error("Nur digitale Produkte können geboostet werden.");

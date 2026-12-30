@@ -3,11 +3,9 @@ import {
   SCHEDULED_PUBLISH_MAX_DAYS,
   canEditScheduledPublish,
   formatPublishDateLocal,
-  formatPublishDateUtc,
   fromDateTimeLocalInput,
   isListingLive,
   isListingPreviewOnly,
-  isListingPurchasable,
   shouldNotifyPresave,
   toLocalDateTimeInput,
   validateScheduledPublishAt,
@@ -38,15 +36,7 @@ describe("Startzeitplanung", () => {
     expect(isListingLive("2026-12-29T12:00:00.000Z", now)).toBe(true);
     expect(isListingLive("2026-12-29T12:00:01.000Z", now)).toBe(false);
     expect(isListingLive("kein-datum", now)).toBe(false);
-    expect(isListingPurchasable("2026-12-29T12:00:00.000Z", now)).toBe(true);
-    expect(isListingPurchasable("2026-12-29T12:00:01.000Z", now)).toBe(false);
     expect(isListingPreviewOnly("kein-datum", now)).toBe(true);
-  });
-  it("sperrt Kauf/Gebot/Download vor Startzeit", () => {
-    const future = "2026-12-30T00:00:00.000Z";
-    expect(isListingPurchasable(future, now)).toBe(false);
-    expect(isListingPurchasable("2026-12-28T00:00:00.000Z", now)).toBe(true);
-    expect(isListingPurchasable(null, now)).toBe(true);
   });
   it("verhindert Zurücksetzen nach Livegang, erlaubt aber Änderungen ohne neue Planung", () => {
     expect(canEditScheduledPublish({ publishAt: "2026-12-30T00:00:00.000Z", now, alreadyLive: true }).ok).toBe(false);
@@ -61,8 +51,7 @@ describe("Startzeitplanung", () => {
     expect(canEditScheduledPublish({ publishAt: tooSoon, now, alreadyLive: false }).ok).toBe(false);
     expect(canEditScheduledPublish({ publishAt: tooFar, now, alreadyLive: false }).ok).toBe(false);
   });
-  it("formatiert UTC und lokal", () => {
-    expect(formatPublishDateUtc("2026-12-30T14:05:00.000Z")).toContain("UTC");
+  it("formatiert lokal", () => {
     expect(formatPublishDateLocal("2026-12-30T14:05:00.000Z")).toMatch(/^Erscheint am \d{2}\.\d{2}\.\d{4} um \d{2}:\d{2}$/);
   });
   it("wandelt lokale Eingabe in UTC und zurück", () => {

@@ -3,7 +3,6 @@
 // Kategorie-/Suchergebnissen, nie in der Startseiten-Leiste "Pro Spotlight".
 
 export const BOOST_DURATION_DAYS = 7;
-export const BOOST_DURATION_OPTIONS = [7, 14] as const;
 export const BOOST_PRICE_CENTS = 490; // 4,90 € Startwert, konfigurierbar
 export const BOOST_MAX_PER_PAGE = 3;
 export const BOOST_LABEL = "Gesponsert";
@@ -14,19 +13,16 @@ export type BoostInput = {
   listingStatus: string; // published | draft | ...
   moderationStatus: string; // approved | pending | rejected
   isSellerOwner: boolean;
-  isPublished: boolean;
 };
 
 export function canBoostListing(input: BoostInput): { ok: boolean; reason?: string } {
-  if (!input.isPublished) return { ok: false, reason: "Nur veröffentlichte Produkte können geboostet werden." };
   if (input.listingStatus !== "published") return { ok: false, reason: "Nur veröffentlichte Produkte können geboostet werden." };
   if (input.moderationStatus !== "approved") return { ok: false, reason: "Nur freigegebene Produkte können geboostet werden." };
   if (input.isSellerOwner === false) return { ok: false, reason: "Nur eigene Produkte können geboostet werden." };
   return { ok: true };
 }
 
-export function isBoostActive(params: { startsAt: string | null; endsAt: string | null; now: Date; paused?: boolean; hidden?: boolean }): boolean {
-  if (params.paused || params.hidden) return false;
+export function isBoostActive(params: { startsAt: string | null; endsAt: string | null; now: Date }): boolean {
   if (!params.startsAt || !params.endsAt) return false;
   const start = Date.parse(params.startsAt);
   const end = Date.parse(params.endsAt);
@@ -64,21 +60,9 @@ export function applyBoostPriority<T extends { boosted_at?: string | null; boost
   return [...boosted, ...rest];
 }
 
-export function boostBadgeLabel(isBoosted: boolean): string | null {
-  return shouldShowBoostLabel(isBoosted) ? BOOST_LABEL : null;
-}
-
 /** Preis aus ENV (Cent) lesen, sonst Startwert 4,90 €. */
 export function resolveBoostPriceCents(configured?: string | number | null): number {
   const parsed = typeof configured === "number" ? configured : Number(configured);
   if (Number.isFinite(parsed) && parsed >= 100) return Math.round(parsed);
   return BOOST_PRICE_CENTS;
-}
-
-export function limitBoostedResults<T>(items: T[], max: number = BOOST_MAX_PER_PAGE): T[] {
-  return items.slice(0, Math.max(0, max));
-}
-
-export function shouldShowBoostLabel(isBoosted: boolean): boolean {
-  return isBoosted;
 }

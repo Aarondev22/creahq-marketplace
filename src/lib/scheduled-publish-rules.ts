@@ -27,11 +27,6 @@ export function isListingLive(publishAt: string | null, now: Date): boolean {
   return ts <= now.getTime();
 }
 
-/** Serverseitige Sperre: Kauf, Gebot und Download sind erst ab publish_at <= now() erlaubt. */
-export function isListingPurchasable(publishAt: string | null, now: Date): boolean {
-  return isListingLive(publishAt, now);
-}
-
 export function isListingPreviewOnly(publishAt: string | null, now: Date): boolean {
   return !isListingLive(publishAt, now);
 }
@@ -44,13 +39,6 @@ export function canEditScheduledPublish(params: { publishAt: string | null; now:
     return { ok: true };
   }
   return validateScheduledPublishAt({ publishAt: params.publishAt, now: params.now });
-}
-
-export function formatPublishDateUtc(publishAt: string): string {
-  const d = new Date(publishAt);
-  if (!Number.isFinite(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} um ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 }
 
 /** Vorschaukarte: Startdatum in der lokalen Browser-Zeitzone anzeigen. */

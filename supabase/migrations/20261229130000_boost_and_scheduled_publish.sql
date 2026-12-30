@@ -51,7 +51,7 @@ AS $$
       AND l.kind = 'digital'
       AND l.publish_at IS NOT NULL
       AND l.publish_at > now()
-      AND NOT (l.pause_reason = 'admin_paused' AND l.paused_until IS NOT NULL AND l.paused_until > now())
+      AND NOT (l.pause_reason IS NOT DISTINCT FROM 'admin_paused' AND l.paused_until IS NOT NULL AND l.paused_until > now())
   );
 $$;
 REVOKE ALL ON FUNCTION public.can_presave_listing(uuid) FROM PUBLIC;
@@ -95,11 +95,12 @@ DECLARE
 BEGIN
   _requested_until := NEW.boosted_until;
   _requested_at := NEW.boosted_at;
+  -- IS NOT DISTINCT FROM statt =, damit pause_reason NULL nicht das ganze Ergebnis zu NULL macht.
   _inactive :=
     NEW.status <> 'published'
     OR NEW.moderation_status <> 'approved'
-    OR NEW.pause_reason = 'seller_paused'
-    OR (NEW.pause_reason = 'admin_paused' AND NEW.paused_until IS NOT NULL AND NEW.paused_until > now());
+    OR NEW.pause_reason IS NOT DISTINCT FROM 'seller_paused'
+    OR (NEW.pause_reason IS NOT DISTINCT FROM 'admin_paused' AND NEW.paused_until IS NOT NULL AND NEW.paused_until > now());
 
   -- Zuerst: Pausiert/gesperrt/offline nimmt den Boost weg (vor jeder Fehlerprüfung).
   IF _inactive THEN
@@ -116,7 +117,8 @@ BEGIN
       IF _requested_until IS DISTINCT FROM OLD.boosted_until
          OR _requested_at IS DISTINCT FROM OLD.boosted_at THEN
         -- Nur das automatische Entfernen durch Pause/Offline ist erlaubt.
-        IF NOT (_inactive AND _requested_until IS NULL AND _requested_at IS NOT DISTINCT FROM OLD.boosted_at) THEN
+        -- _requested_until ist der alte Wert; das Entfernen selbst setzt NEW.boosted_until oben bereits auf NULL.
+        IF NOT (_inactive AND _requested_at IS NOT DISTINCT FROM OLD.boosted_at) THEN
           RAISE EXCEPTION 'Boost kann nur über die serverseitige Zahlungslogik aktiviert werden.';
         END IF;
       END IF;
@@ -143,16 +145,41 @@ CREATE TRIGGER listings_guard_boost
 
 -- 5. Geplanter Drop: publish_at in der Zukunft hält das Produkt aus öffentlichen Abfragen.
 --    (Serverseitige Prüfung: publish_at IS NULL OR publish_at <= now())
---    Restrictive Policy für anon/authenticated:
+--    Restrictive Policies je Rolle, weil anon public.has_role() nicht ausführen darf.
 DROP POLICY IF EXISTS "listing_scheduled_publish_visibility" ON public.listings;
-CREATE POLICY "listing_scheduled_publish_visibility"
-  AS RESTRICTIVE FOR SELECT TO anon, authenticated
+DROP POLICY IF EXISTS "listing_scheduled_publish_visibility_anon" ON public.listings;
+CREATE POLICY "listing_scheduled_publish_visibility" ON public.listings
+  AS RESTRICTIVE FOR SELECT TO authenticated
   USING (
     publish_at IS NULL
     OR publish_at <= now()
     OR seller_id = auth.uid()
     OR public.has_role(auth.uid(), 'admin'::public.app_role)
     OR public.has_role(auth.uid(), 'founder'::public.app_role)
+  );
+CREATE POLICY "listing_scheduled_publish_visibility_anon" ON public.listings
+  AS RESTRICTIVE FOR SELECT TO anon
+  USING (publish_at IS NULL OR publish_at <= now());
+
+-- 5b. Admin-Pausen-Policy ebenfalls ohne has_role für anon (sonst schlägt jede anon-Abfrage fehl).
+DROP POLICY IF EXISTS "listing_admin_pause_visibility" ON public.listings;
+DROP POLICY IF EXISTS "listing_admin_pause_visibility_anon" ON public.listings;
+CREATE POLICY "listing_admin_pause_visibility" ON public.listings
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (
+    pause_reason IS DISTINCT FROM 'admin_paused'
+    OR paused_until IS NULL
+    OR paused_until <= now()
+    OR seller_id = auth.uid()
+    OR public.has_role(auth.uid(), 'admin'::public.app_role)
+    OR public.has_role(auth.uid(), 'founder'::public.app_role)
+  );
+CREATE POLICY "listing_admin_pause_visibility_anon" ON public.listings
+  AS RESTRICTIVE FOR SELECT TO anon
+  USING (
+    pause_reason IS DISTINCT FROM 'admin_paused'
+    OR paused_until IS NULL
+    OR paused_until <= now()
   );
 
 -- 6. Serverseitige Sperren vor publish_at <= now(): Datei-Infos, Gebote, Gebotshistorie.

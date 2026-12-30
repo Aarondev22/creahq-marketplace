@@ -18,8 +18,10 @@ describe("Migration 20261229130000 – Boost-Trigger und RLS", () => {
     expect(idxClientError).toBeGreaterThan(idxInactiveClear);
     expect(idxActivationError).toBeGreaterThan(idxClientError);
     expect(fn).toContain("auth.role() = 'service_role'");
-    expect(fn).toContain("NEW.pause_reason = 'seller_paused'");
-    expect(fn).toContain("NEW.pause_reason = 'admin_paused'");
+    expect(fn).toContain("NEW.pause_reason IS NOT DISTINCT FROM 'seller_paused'");
+    expect(fn).toContain("NEW.pause_reason IS NOT DISTINCT FROM 'admin_paused'");
+    // Ohne IS NOT DISTINCT FROM wird _inactive bei pause_reason = NULL selbst NULL und die Client-Sperre greift nicht.
+    expect(fn).not.toMatch(/NEW\.pause_reason\s*=\s*'(seller_paused|admin_paused)'/);
     expect(fn).toContain("current_user IN ('postgres', 'service_role', 'supabase_admin')");
   });
 
@@ -35,17 +37,31 @@ describe("Migration 20261229130000 – Boost-Trigger und RLS", () => {
     expect(helper).toContain("l.kind = 'digital'");
     expect(helper).toContain("l.publish_at IS NOT NULL");
     expect(helper).toContain("l.publish_at > now()");
-    expect(helper).toContain("l.pause_reason = 'admin_paused'");
+    expect(helper).toContain("l.pause_reason IS NOT DISTINCT FROM 'admin_paused'");
     expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.can_presave_listing(uuid) TO authenticated, service_role;");
   });
 
   it("blendet geplante Produkte per restriktiver RLS aus und sperrt Datei-Infos, Gebote und Gebotshistorie", () => {
-    expect(sql).toContain("AS RESTRICTIVE FOR SELECT TO anon, authenticated");
+    expect(sql).toContain(
+      'CREATE POLICY "listing_scheduled_publish_visibility" ON public.listings\n  AS RESTRICTIVE FOR SELECT TO authenticated',
+    );
+    expect(sql).toContain(
+      'CREATE POLICY "listing_scheduled_publish_visibility_anon" ON public.listings\n  AS RESTRICTIVE FOR SELECT TO anon\n  USING (publish_at IS NULL OR publish_at <= now());',
+    );
+    const anonStart = sql.indexOf('CREATE POLICY "listing_scheduled_publish_visibility_anon"');
+    const anonEnd = sql.indexOf(";", anonStart);
+    expect(sql.slice(anonStart, anonEnd)).not.toContain("has_role");
     expect(sql).toContain("publish_at IS NULL");
     expect(sql).toContain("publish_at <= now()");
     expect(sql).toContain("seller_id = auth.uid()");
     expect(sql).toContain("public.has_role(auth.uid(), 'admin'::public.app_role)");
     expect(sql).toContain("public.has_role(auth.uid(), 'founder'::public.app_role)");
+
+    // anon darf has_role nicht ausführen: Admin-Pausen-Policy braucht eine eigene anon-Variante.
+    const pauseAnonStart = sql.indexOf('CREATE POLICY "listing_admin_pause_visibility_anon"');
+    expect(pauseAnonStart).toBeGreaterThan(-1);
+    const pauseAnonEnd = sql.indexOf(";", pauseAnonStart);
+    expect(sql.slice(pauseAnonStart, pauseAnonEnd)).not.toContain("has_role");
 
     const fileInfoStart = sql.indexOf("CREATE OR REPLACE FUNCTION public.public_listing_file_info");
     const fileInfoEnd = sql.indexOf("CREATE OR REPLACE FUNCTION public.public_listing_bids", fileInfoStart);
