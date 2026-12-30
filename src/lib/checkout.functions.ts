@@ -7,6 +7,7 @@ import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { buyerProtectionFeeCents, calculateTipSplit, validateTipCents } from "@/lib/fees";
 import { generateUniqueLicenseKey } from "@/lib/license-keys";
 import { stockPurchaseError } from "@/lib/tax-rules";
+import { isListingLive } from "@/lib/scheduled-publish-rules";
 import { isProActive } from "@/lib/shopTheme";
 import {
   licenseTypeLabel,
@@ -85,7 +86,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const { data: listings, error } = await supabase
       .from("listings")
       .select(
-        "id,title,price_cents,price_model,billing_interval,sale_type,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key,order_bump_listing_id,stock",
+        "id,title,price_cents,price_model,billing_interval,sale_type,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,currency,cover_url,seller_id,status,moderation_status,kind,shipping_mode,shipping_price_cents,has_commercial_license,commercial_price_cents,generates_license_key,order_bump_listing_id,stock,publish_at",
       )
       .in(
         "id",
@@ -93,8 +94,12 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       );
     if (error) return { error: "Produkte konnten nicht geladen werden." };
 
+    const checkoutNow = new Date();
     const available = (listings ?? []).filter(
-      (listing) => listing.status === "published" && listing.moderation_status === "approved",
+      (listing) =>
+        listing.status === "published" &&
+        listing.moderation_status === "approved" &&
+        isListingLive(listing.publish_at ?? null, checkoutNow),
     );
     const lines = data.items
       .map((item) => ({

@@ -39,6 +39,9 @@ import {
 } from "@/lib/subscriptions.functions";
 import { fetchMyAuctions, type MyAuction, type MyBid } from "@/lib/auctions.functions";
 import { auctionPhase, formatTimeLeft } from "@/lib/auction-rules";
+import { createListingBoostCheckout, fetchBoostPrice } from "@/lib/boost.functions";
+import { BOOST_DURATION_DAYS, BOOST_LABEL, BOOST_PRICE_CENTS } from "@/lib/boost-rules";
+import { formatPublishDateLocal } from "@/lib/scheduled-publish-rules";
 
 const TABS = ["overview", "listings", "auctions", "favorites", "orders", "sales", "invoices", "referrals", "vouchers"] as const;
 
@@ -60,7 +63,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 
-type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string; moderation_note?: string | null; pause_reason?: string | null; paused_until?: string | null; lifecycle_reset_at?: string | null };
+type MyListing = { id: string; title: string; price_cents: number; status: string; moderation_status: string; kind: "digital" | "service"; cover_url: string | null; favorites_count: number; created_at: string; moderation_note?: string | null; pause_reason?: string | null; paused_until?: string | null; lifecycle_reset_at?: string | null; boosted_until?: string | null; boosted_at?: string | null; publish_at?: string | null };
 type MyOrder = MyOrderDetail;
 type OrderReport = { target_id: string; status: string; reason: string };
 
@@ -128,7 +131,10 @@ function Dashboard() {
   const updateListingStatus = useServerFn(setSellerListingStatus);
   const keepListing = useServerFn(keepListingActive);
   const saveStorageAddon = useServerFn(updateStorageAddon);
+  const loadBoostPrice = useServerFn(fetchBoostPrice);
   const [savingAddon, setSavingAddon] = useState(false);
+  const [boostingId, setBoostingId] = useState<string | null>(null);
+  const [boostPriceCents, setBoostPriceCents] = useState(BOOST_PRICE_CENTS);
   const queryClient = useQueryClient();
   const invalidatePublicListings = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ["top-week"] }),
@@ -142,6 +148,19 @@ function Dashboard() {
   const navigate = useNavigate();
   const setTab = (t: Tab) => navigate({ to: "/dashboard", search: { tab: t }, resetScroll: false });
 
+  useEffect(() => {
+    let active = true;
+    loadBoostPrice()
+      .then((result) => {
+        if (active) setBoostPriceCents(result.priceCents);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
 
   async function load() {
     setLoading(true);
@@ -151,10 +170,10 @@ function Dashboard() {
     const listingsBaseCols = "id,title,price_cents,status,moderation_status,kind,cover_url,favorites_count,created_at";
     const listingsFullQuery = await supabase
       .from("listings")
-      .select(`${listingsBaseCols},moderation_note,pause_reason,paused_until,lifecycle_reset_at`)
+      .select(`${listingsBaseCols},moderation_note,pause_reason,paused_until,lifecycle_reset_at,boosted_until,boosted_at,publish_at`)
       .eq("seller_id", u.user.id)
       .order("created_at", { ascending: false });
-    const listingsResult = listingsFullQuery.error && /pause_reason|paused_until|lifecycle_reset_at|moderation_note/.test(listingsFullQuery.error.message ?? "")
+    const listingsResult = listingsFullQuery.error && /pause_reason|paused_until|lifecycle_reset_at|moderation_note|boosted_until|boosted_at|publish_at/.test(listingsFullQuery.error.message ?? "")
       ? await supabase.from("listings").select(listingsBaseCols).eq("seller_id", u.user.id).order("created_at", { ascending: false })
       : listingsFullQuery;
     const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders, myAuctions] = await Promise.all([
@@ -282,6 +301,18 @@ function Dashboard() {
       toast.error(error instanceof Error ? error.message : "Auszahlungsdaten konnten nicht gespeichert werden.");
     } finally {
       setPayoutSaving(false);
+    }
+  }
+
+  async function startBoost(id: string) {
+    if (boostingId) return;
+    setBoostingId(id);
+    try {
+      const result = await createListingBoostCheckout({ data: { listingId: id } });
+      window.location.assign(result.url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Boost konnte nicht gestartet werden.");
+      setBoostingId(null);
     }
   }
 
@@ -951,6 +982,9 @@ function Dashboard() {
                     <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-wider ${listingStatus(l).className}`}>
                       {listingStatus(l).label}
                     </span>
+                    {l.publish_at && new Date(l.publish_at) > new Date() && (
+                      <p className="mt-2 text-xs font-semibold text-muted-foreground">{formatPublishDateLocal(l.publish_at)}</p>
+                    )}
                     {(() => {
                       const salesCount = unitsSoldByListing.get(l.id) ?? 0;
                       const lc = evaluateListingLifecycle({
@@ -1007,6 +1041,24 @@ function Dashboard() {
                       <button disabled={l.kind !== "digital"} onClick={() => toggleListingStatus(l.id, l.status)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50">
                         {l.status === "published" ? <><Pause className="h-4 w-4" /> Pausieren</> : <><Play className="h-4 w-4" /> Aktivieren</>}
                       </button>
+                      {l.kind === "digital" && l.status === "published" && l.moderation_status === "approved" &&
+                        !(l.publish_at && new Date(l.publish_at) > new Date()) &&
+                        !(l.pause_reason === "admin_paused" && l.paused_until && new Date(l.paused_until) > new Date()) && (
+                        l.boosted_until && new Date(l.boosted_until) > new Date() ? (
+                          <span className="inline-flex min-h-11 items-center gap-1 rounded-full border border-brand/30 bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-ink">
+                            <Sparkles className="h-4 w-4" /> {BOOST_LABEL} aktiv bis {new Date(l.boosted_until).toLocaleDateString("de-DE")}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={boostingId !== null}
+                            onClick={() => void startBoost(l.id)}
+                            className="inline-flex min-h-11 items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-brand hover:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <Sparkles className="h-4 w-4" /> {boostingId === l.id ? "Boost wird vorbereitet …" : `Boost · ${BOOST_DURATION_DAYS} Tage · ${(boostPriceCents / 100).toFixed(2).replace(".", ",")} €`}
+                          </button>
+                        )
+                      )}
                       <button onClick={() => deleteListing(l.id)} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-red-50 px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-100">
                         <Trash2 className="h-4 w-4" /> Löschen
                       </button>
@@ -2274,6 +2326,7 @@ function listingStatus(l: MyListing): { label: string; className: string } {
   if (l.kind !== "digital") return { label: "Nicht verfügbar · nur digitale Produkte", className: "bg-muted text-muted-foreground" };
   if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700" };
   if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-red-500/10 text-red-700" };
+  if (l.status === "published" && l.publish_at && new Date(l.publish_at) > new Date()) return { label: "Geplant", className: "bg-sky-500/10 text-sky-700" };
   if (l.status === "published" && l.paused_until && new Date(l.paused_until) > new Date()) return { label: "Pausiert", className: "bg-amber-500/10 text-amber-700" };
   if (l.status === "published") return { label: "Aktiv", className: "bg-emerald-500/10 text-emerald-700" };
   if (l.status === "draft") return { label: "Nicht öffentlich", className: "bg-amber-500/10 text-amber-700" };

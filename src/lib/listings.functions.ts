@@ -10,6 +10,8 @@ import { paginateListings } from "@/lib/listing-pagination";
 import { buildFileBadge } from "@/lib/file-badge";
 import { selectRelated } from "@/lib/related-rules";
 import { rankSearchItems, SEARCH_POPULAR_FALLBACK, SEARCH_POPULAR_LIMIT, SEARCH_RESULT_LIMIT } from "@/lib/search-rules";
+import { applyBoostPriority } from "@/lib/boost-rules";
+import { isListingLive, isListingPreviewOnly } from "@/lib/scheduled-publish-rules";
 
 function serverPublic() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
@@ -37,7 +39,7 @@ async function fetchPublicShopImprint(supa: ReturnType<typeof serverPublic>, pro
   return data?.shop_imprint ?? null;
 }
 
-const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|sale_type|auction_|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility|pause_reason|paused_until/;
+const DETAIL_OPTIONAL_COLUMN_RE = /price_model|billing_interval|sale_type|auction_|has_commercial_license|commercial_price_cents|license_standard_text|license_commercial_text|order_bump_listing_id|generates_license_key|compatibility|pause_reason|paused_until|publish_at|boosted_until|boosted_at/;
 
 function isMissingListingDetailColumn(error: { code?: string; message?: string }) {
   const message = (error.message ?? "").toLowerCase();
@@ -58,14 +60,14 @@ export const fetchShippingEstimate = createServerFn({ method: "GET" })
     const listingIds = [...new Set(data.items.map((item) => item.listing_id))];
     const { data: listings, error } = await serverPublic()
       .from("listings")
-      .select("id,status,kind,shipping_mode,shipping_price_cents")
+      .select("id,status,kind,shipping_mode,shipping_price_cents,publish_at")
       .in("id", listingIds);
     if (error) throw new Error("Versandkosten konnten nicht berechnet werden.");
 
     const listingById = new Map((listings ?? []).map((listing) => [listing.id, listing]));
     const lines = data.items.map((item) => {
       const listing = listingById.get(item.listing_id);
-      if (!listing || listing.status !== "published") {
+      if (!listing || listing.status !== "published" || !isListingLive(listing.publish_at ?? null, new Date())) {
         throw new Error("Mindestens ein Produkt ist nicht mehr verfügbar.");
       }
       if (listing.kind !== "digital") {
@@ -95,12 +97,15 @@ export type ListingCard = {
   billing_interval?: "one_time" | "monthly";
   sale_type?: "fixed" | "auction";
   auction_ends_at?: string | null;
+  boosted_until?: string | null;
+  boosted_at?: string | null;
+  boosted?: boolean;
   spotlight?: boolean;
   download_count?: number;
   file_badge?: string | null;
 };
 
-const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at,price_model,billing_interval,sale_type";
+const SAFE_COLS = "id,title,price_cents,currency,cover_url,category,kind,seller_id,created_at,price_model,billing_interval,sale_type,boosted_until,boosted_at";
 
 type PaidOrderItem = {
   listing_id: string;
@@ -488,18 +493,20 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
     const category = getProductCategory(slug);
     if (category) {
       const aliases = new Set([category.label, ...category.aliases].map(norm));
-      return attachDownloadCounts(balanceListingRail(
+      const categoryListings = balanceListingRail(
         listings.filter((listing) => {
           const value = norm(listing.category ?? "");
           return [...aliases].some((alias) => value.includes(alias));
         }),
         100,
-      ));
+      );
+      return attachDownloadCounts(applyBoostPriority(categoryListings, new Date()));
     }
 
     const categoryName = slug.replace(/-/g, " ");
     const normalizedSlug = norm(categoryName);
-    return attachDownloadCounts(listings.filter((listing) => norm(listing.category ?? "").includes(normalizedSlug)));
+    const fallbackListings = listings.filter((listing) => norm(listing.category ?? "").includes(normalizedSlug));
+    return attachDownloadCounts(applyBoostPriority(fallbackListings, new Date()));
   });
 
 export type SearchInput = {
@@ -665,6 +672,8 @@ export const searchListings = createServerFn({ method: "GET" })
         new Set((pros ?? []).filter((p) => isProActive(p.is_pro, p.pro_expires_at)).map((p) => p.id)),
       );
     }
+    // Einmaliger Boost: höchstens 3 aktive Boosts pro Ansicht ganz oben, mit Label.
+    out = applyBoostPriority(out, new Date());
     return { items: await attachDownloadCounts(out), hasMore };
   });
 
@@ -721,6 +730,8 @@ export type ListingDetail = ListingCard & {
   moderation_note: string | null;
   pause_reason?: string | null;
   paused_until?: string | null;
+  publish_at: string | null;
+  scheduled_preview: boolean;
   download_count: number;
   seller: {
     id: string;
@@ -740,11 +751,11 @@ export type ListingDetail = ListingCard & {
   } | null;
 };
 
-const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at";
+const DETAIL_EXTRA_COLS = "has_commercial_license,commercial_price_cents,license_standard_text,license_commercial_text,order_bump_listing_id,generates_license_key,compatibility,auction_start_cents,auction_min_increment_cents,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,publish_at";
 const DETAIL_COLS = `${SAFE_COLS},description,tags,images,price_model,billing_interval,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note,pause_reason,paused_until,${DETAIL_EXTRA_COLS}`;
 const DETAIL_COLS_WITHOUT_EXTRAS = `${SAFE_COLS},description,tags,images,shipping_mode,shipping_price_cents,shipping_carrier,processing_time,location,condition,stock,status,moderation_status,moderation_note`;
 
-type DetailRow = Omit<ListingDetail, "seller" | "is_public" | "preview_state" | "download_count"> & {
+type DetailRow = Omit<ListingDetail, "seller" | "is_public" | "preview_state" | "scheduled_preview" | "download_count"> & {
   status: string;
   moderation_status: string;
   moderation_note: string | null;
@@ -760,6 +771,7 @@ function normalizeDetailRow(raw: unknown): DetailRow {
     moderation_note: typeof row.moderation_note === "string" ? row.moderation_note : null,
     pause_reason: typeof row.pause_reason === "string" ? row.pause_reason : null,
     paused_until: typeof row.paused_until === "string" && row.paused_until ? row.paused_until : null,
+    publish_at: typeof row.publish_at === "string" && row.publish_at ? row.publish_at : null,
     price_model: row.price_model === "pwyw" ? "pwyw" : "fixed",
     billing_interval: row.billing_interval === "monthly" ? "monthly" : "one_time",
     sale_type: row.sale_type === "auction" ? "auction" : "fixed",
@@ -863,20 +875,41 @@ export const fetchListingById = createServerFn({ method: "GET" })
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ data }): Promise<ListingDetail | null> => {
         const supa = serverPublic();
+    const now = new Date();
     let row = await queryListingRow(supa, data.id, true);
     let isPublic = Boolean(row);
 
     if (!row) {
-      const viewer = await getPreviewViewer();
-      if (!viewer) return null;
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const raw = await queryListingRow(supabaseAdmin, data.id, false);
-      if (!raw) return null;
-      if (!viewer.isAdmin && raw.seller_id !== viewer.userId) return null;
-      row = raw;
-      isPublic = raw.status === "published" && raw.moderation_status === "approved" && raw.kind === "digital" && !adminPauseActive(raw);
+      // Öffentliche Vorschaukarte für geplante, noch nicht gestartete Produkte.
+      const scheduled = await queryListingRow(supabaseAdmin, data.id, true);
+      if (scheduled && !adminPauseActive(scheduled) && isListingPreviewOnly(scheduled.publish_at ?? null, now)) {
+        row = scheduled;
+        isPublic = false;
+      }
+      if (!row) {
+        const viewer = await getPreviewViewer();
+        if (!viewer) return null;
+        const raw = await queryListingRow(supabaseAdmin, data.id, false);
+        if (!raw) return null;
+        if (!viewer.isAdmin && raw.seller_id !== viewer.userId) return null;
+        row = raw;
+        isPublic =
+          raw.status === "published" &&
+          raw.moderation_status === "approved" &&
+          raw.kind === "digital" &&
+          !adminPauseActive(raw) &&
+          isListingLive(raw.publish_at ?? null, now);
+      }
     }
     if (!row) return null;
+    const scheduledPreview =
+      row.status === "published" &&
+      row.moderation_status === "approved" &&
+      row.kind === "digital" &&
+      !adminPauseActive(row) &&
+      isListingPreviewOnly(row.publish_at ?? null, now);
+    if (scheduledPreview) isPublic = false;
 
     type SellerProfile = {
       id: string;
@@ -933,6 +966,7 @@ export const fetchListingById = createServerFn({ method: "GET" })
       ...row,
       is_public: isPublic,
       preview_state: isPublic ? null : previewStateFor(row),
+      scheduled_preview: scheduledPreview,
       download_count: downloadCount,
       seller: activeSeller,
     };

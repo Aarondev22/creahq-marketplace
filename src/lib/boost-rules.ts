@@ -40,6 +40,41 @@ export function boostEndsAt(start: Date, days: number = BOOST_DURATION_DAYS): Da
   return d;
 }
 
+/**
+ * Markiert aktive Boosts bis zur Höchstzahl und zieht sie in Kategorie-/Suchergebnissen nach oben.
+ * Weitere aktive Boosts über dem Limit behalten ihre normale Reihenfolge und erhalten kein Label.
+ */
+export function applyBoostPriority<T extends { boosted_at?: string | null; boosted_until?: string | null }>(
+  items: T[],
+  now: Date,
+  max: number = BOOST_MAX_PER_PAGE,
+): (T & { boosted: boolean })[] {
+  const limit = Math.max(0, Math.floor(max));
+  const boosted: (T & { boosted: boolean })[] = [];
+  const rest: (T & { boosted: boolean })[] = [];
+  for (const item of items) {
+    const active = isBoostActive({
+      startsAt: item.boosted_at ?? null,
+      endsAt: item.boosted_until ?? null,
+      now,
+    });
+    if (active && boosted.length < limit) boosted.push({ ...item, boosted: true });
+    else rest.push({ ...item, boosted: false });
+  }
+  return [...boosted, ...rest];
+}
+
+export function boostBadgeLabel(isBoosted: boolean): string | null {
+  return shouldShowBoostLabel(isBoosted) ? BOOST_LABEL : null;
+}
+
+/** Preis aus ENV (Cent) lesen, sonst Startwert 4,90 €. */
+export function resolveBoostPriceCents(configured?: string | number | null): number {
+  const parsed = typeof configured === "number" ? configured : Number(configured);
+  if (Number.isFinite(parsed) && parsed >= 100) return Math.round(parsed);
+  return BOOST_PRICE_CENTS;
+}
+
 export function limitBoostedResults<T>(items: T[], max: number = BOOST_MAX_PER_PAGE): T[] {
   return items.slice(0, Math.max(0, max));
 }

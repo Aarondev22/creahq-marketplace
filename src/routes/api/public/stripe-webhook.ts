@@ -3,6 +3,7 @@ import { addonStepsFromStripe, storageAddonEntitlement } from "@/lib/storage-add
 import { isProActive } from "@/lib/shopTheme";
 import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server";
 import { storageAddonPaymentFailedPatch } from "@/lib/storage-addon-rules";
+import { BOOST_DURATION_DAYS, boostEndsAt, resolveBoostPriceCents } from "@/lib/boost-rules";
 
 export const Route = createFileRoute("/api/public/stripe-webhook")({
   server: {
@@ -192,6 +193,52 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
           if (error) throw error;
         }
 
+        async function finalizeBoostSession(session: import("stripe").Stripe.Checkout.Session) {
+          const listingId = session.metadata?.boost_listing_id;
+          const sellerId = session.metadata?.boost_seller_id;
+          if (!listingId || !sellerId || session.mode !== "payment") return;
+          if (session.client_reference_id !== listingId) return;
+          if (session.payment_status !== "paid") return;
+          const metadataCents = Number(session.metadata?.boost_price_cents);
+          const expectedCents =
+            Number.isFinite(metadataCents) && metadataCents >= 100
+              ? Math.round(metadataCents)
+              : resolveBoostPriceCents(process.env["BOOST_PRICE_CENTS"]);
+          if ((session.amount_total ?? 0) < expectedCents) {
+            console.error("[stripe-webhook] boost amount mismatch", { sessionId: session.id, amount: session.amount_total });
+            return;
+          }
+          const { data: listing, error } = await supabaseAdmin
+            .from("listings")
+            .select("id,seller_id,status,moderation_status,kind,boost_stripe_session_id")
+            .eq("id", listingId)
+            .maybeSingle();
+          if (error) throw error;
+          if (
+            !listing ||
+            listing.seller_id !== sellerId ||
+            listing.status !== "published" ||
+            listing.moderation_status !== "approved" ||
+            listing.kind !== "digital"
+          ) {
+            console.error("[stripe-webhook] boost target no longer eligible", { listingId, sessionId: session.id });
+            return;
+          }
+          // Idempotenz: derselbe Checkout verlängert den Boost nicht doppelt.
+          if (listing.boost_stripe_session_id === session.id) return;
+          const now = new Date();
+          const endsAt = boostEndsAt(now, BOOST_DURATION_DAYS);
+          const { error: updateError } = await supabaseAdmin
+            .from("listings")
+            .update({
+              boosted_at: now.toISOString(),
+              boosted_until: endsAt.toISOString(),
+              boost_stripe_session_id: session.id,
+            } as never)
+            .eq("id", listingId);
+          if (updateError) throw updateError;
+        }
+
         async function finalizeSession(session: import("stripe").Stripe.Checkout.Session) {
           const orderId = session.metadata?.order_id;
           if (!orderId || session.client_reference_id !== orderId || session.mode !== "payment") {
@@ -270,7 +317,9 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
         switch (event.type) {
           case "checkout.session.completed":
             try {
-              if (event.data.object.metadata?.storage_addon_user_id) {
+              if (event.data.object.metadata?.boost_listing_id) {
+                await finalizeBoostSession(event.data.object);
+              } else if (event.data.object.metadata?.storage_addon_user_id) {
                 await finalizeStorageAddonSession(event.data.object);
               } else if (event.data.object.mode === "subscription") {
                 await finalizeSubscriptionSession(event.data.object);
@@ -284,7 +333,9 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             break;
           case "checkout.session.async_payment_succeeded":
             try {
-              if (event.data.object.metadata?.storage_addon_user_id) {
+              if (event.data.object.metadata?.boost_listing_id) {
+                await finalizeBoostSession(event.data.object);
+              } else if (event.data.object.metadata?.storage_addon_user_id) {
                 await finalizeStorageAddonSession(event.data.object);
               } else if (event.data.object.mode === "subscription") {
                 await finalizeSubscriptionSession(event.data.object);
@@ -297,6 +348,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             }
             break;
           case "checkout.session.expired":
+            if (event.data.object.metadata?.boost_listing_id) break;
             if (event.data.object.metadata?.storage_addon_user_id) {
               try {
                 await markAddonCheckoutExpired(event.data.object);
@@ -323,6 +375,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             }
             break;
           case "checkout.session.async_payment_failed":
+            if (event.data.object.metadata?.boost_listing_id) break;
             if (event.data.object.metadata?.storage_addon_user_id) {
               try {
                 await markAddonCheckoutExpired(event.data.object);

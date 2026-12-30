@@ -8,6 +8,7 @@ import { validateAuctionCheckout } from "@/lib/auction-rules";
 import { DOWNLOAD_CONSENT_TEXT, DOWNLOAD_CONSENT_VERSION, hasDownloadConsent } from "@/lib/checkout-rules";
 import { trustedCheckoutOrigin } from "@/lib/security-rules";
 import { generateUniqueLicenseKey } from "@/lib/license-keys";
+import { isListingLive } from "@/lib/scheduled-publish-rules";
 
 export type ListingBidRow = {
   id: string;
@@ -99,6 +100,17 @@ export const placeListingBid = createServerFn({ method: "POST" })
     if (!data.listingId) throw new Error("Auktion nicht gefunden.");
     if (!Number.isSafeInteger(data.amountCents) || data.amountCents <= 0) {
       throw new Error("Bitte gib ein gültiges Gebot an.");
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: bidListing, error: bidListingError } = await supabaseAdmin
+      .from("listings")
+      .select("publish_at")
+      .eq("id", data.listingId)
+      .maybeSingle();
+    if (bidListingError) throw new Error("Die Auktion konnte nicht geprüft werden.");
+    if (!bidListing) throw new Error("Auktion nicht gefunden.");
+    if (!isListingLive(bidListing.publish_at ?? null, new Date())) {
+      throw new Error("Diese Auktion startet erst später. Gebote sind vor dem Start nicht möglich.");
     }
     const { data: result, error } = await context.supabase.rpc("place_listing_bid", {
       _listing_id: data.listingId,
@@ -234,7 +246,7 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
     const { data: listing, error: listingError } = await supabaseAdmin
       .from("listings")
       .select(
-        "id,title,price_cents,sale_type,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,status,moderation_status,kind,currency,cover_url,seller_id,generates_license_key,pause_reason,paused_until",
+        "id,title,price_cents,sale_type,auction_ends_at,auction_current_bid_cents,auction_current_bidder_id,auction_sold_at,status,moderation_status,kind,currency,cover_url,seller_id,generates_license_key,pause_reason,paused_until,publish_at",
       )
       .eq("id", data.listingId)
       .maybeSingle();
@@ -247,6 +259,9 @@ export const createAuctionCheckout = createServerFn({ method: "POST" })
       (listing.pause_reason === "admin_paused" && listing.paused_until && new Date(listing.paused_until) > new Date())
     ) {
       throw new Error("Diese Auktion ist nicht mehr verfügbar.");
+    }
+    if (!isListingLive(listing.publish_at ?? null, new Date())) {
+      throw new Error("Diese Auktion startet erst später. Ein Kauf ist vor dem Start nicht möglich.");
     }
     const checkoutError = validateAuctionCheckout({
       saleType: listing.sale_type,

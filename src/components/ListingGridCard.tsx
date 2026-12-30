@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import type { ListingCard } from "@/lib/listings.functions";
 import { paymentClarity } from "@/lib/payment-clarity";
+import { BOOST_LABEL } from "@/lib/boost-rules";
 
 export function ListingGridCard({ listing, showKind = true }: { listing: ListingCard; showKind?: boolean }) {
   const isDigital = listing.kind === "digital";
@@ -26,11 +27,18 @@ export function ListingGridCard({ listing, showKind = true }: { listing: Listing
             Pro Spotlight
           </span>
         )}
-        {showKind && (
-          <span className="absolute left-3 top-3 rounded-lg bg-card/90 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-brand-ink backdrop-blur">
-            {isDigital ? "Digital" : "Physisch"}
-          </span>
-        )}
+        <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
+          {listing.boosted && (
+            <span className="rounded-lg bg-brand px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-primary-foreground shadow">
+              {BOOST_LABEL}
+            </span>
+          )}
+          {showKind && (
+            <span className="rounded-lg bg-card/90 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-brand-ink backdrop-blur">
+              {isDigital ? "Digital" : "Physisch"}
+            </span>
+          )}
+        </div>
       </div>
       <div className="flex flex-1 flex-col p-4">
         <span className="min-h-4 truncate text-xs font-bold uppercase tracking-widest text-brand">{listing.category ?? "\u00a0"}</span>
