@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { validateShopCode } from "@/lib/shop-code-rules";
 
 export type ShopVoucherRecord = {
   id: string;
@@ -104,8 +105,9 @@ export const createShopCode = createServerFn({ method: "POST" })
       throw new Error("Der Rabatt darf höchstens 100 % betragen.");
 
     const customCode = (data.code ?? "").trim().toUpperCase();
-    if (customCode && !SHOP_CODE_RE.test(customCode)) {
-      throw new Error("Der Code darf 3–40 Zeichen enthalten: nur Buchstaben, Zahlen und Bindestriche.");
+    if (customCode) {
+      const validation = validateShopCode(customCode);
+      if (!validation.ok) throw new Error(validation.error);
     }
 
     const maxUses = data.maxUses ?? null;
