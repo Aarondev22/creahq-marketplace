@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, ImagePlus, X, Download, Star, MoveLeft, MoveRight, FileDown, Palette, Lock, KeyRound, Tag, Share2 } from "lucide-react";
 import { ListingGridCard } from "@/components/ListingGridCard";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { buildFileBadge } from "@/lib/file-badge";
 import type { ListingCard } from "@/lib/listings.functions";
 const ShareDialog = lazy(() => import("@/components/ShareDialog").then((m) => ({ default: m.ShareDialog })));
@@ -101,6 +102,7 @@ const STEP_GROUP_LABELS = ["Art", "Basics", "Preismodell", "Preis & Konditionen"
 
 function NewListingPage() {
   const { edit: editId } = Route.useSearch();
+  const [askConfirm, , confirmDialog] = useConfirmDialog();
   const navigate = useNavigate();
   const [step, setStep] = useState<WizardStepId>(editId ? "basics" : "kind");
   const [saving, setSaving] = useState(false);
@@ -566,6 +568,7 @@ function NewListingPage() {
 
   return (
     <div className="page-shell pb-24 pt-8">
+      {confirmDialog}
       <Link
         to="/dashboard"
         search={{ tab: "listings" }}
@@ -962,7 +965,7 @@ function NewListingPage() {
                                 <button
                                   type="button"
                                   onClick={async () => {
-                                    if (!confirm(`Datei „${file.file_name}“ aus dem Speicher entfernen?`)) return;
+                                    if (!(await askConfirm({ title: "Datei entfernen?", description: `Datei „${file.file_name}“ aus dem Speicher entfernen?`, confirmLabel: "Entfernen" }))) return;
                                     try {
                                       await removeListingFile({ data: { fileId: file.id } });
                                       setExistingDownloadFiles((files) => files.filter((f) => f.id !== file.id));

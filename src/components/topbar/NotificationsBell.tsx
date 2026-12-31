@@ -133,7 +133,7 @@ export function NotificationsBell() {
                       aria-label={t("Benachrichtigung löschen")}
                       title={t("Benachrichtigung löschen")}
                       onClick={() => void deleteNotification(n.id).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Löschen fehlgeschlagen."))}
-                      className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                      className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

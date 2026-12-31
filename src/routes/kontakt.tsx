@@ -16,7 +16,16 @@ export const Route = createFileRoute("/kontakt")({
     const topic = typeof search.topic === "string" ? search.topic : undefined;
     return topic ? { topic } : {};
   },
-  head: () => ({ meta: [{ title: "Kontakt — CreaHQ" }, { name: "description", content: "Schreib uns." }] }),
+  head: () => ({
+    meta: [
+      { title: "Kontakt — CreaHQ" },
+      { name: "description", content: "Schreib dem CreaHQ-Support: Fragen zu Käufen, Auszahlungen, Produkten oder deinem Shop." },
+      { property: "og:title", content: "Kontakt — CreaHQ" },
+      { property: "og:description", content: "Fragen zu Käufen, Auszahlungen oder deinem Shop? Schreib uns." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: ContactPage,
 });
 

@@ -2,19 +2,7 @@ import { LanguageSettings } from "@/components/LanguageSettings";
 import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/PageShell";
 
-const LS_LANG = "creahq:lang";
-const LANGS = [
-  { code: "de", label: "Deutsch" },
-  { code: "en", label: "English" },
-  { code: "fr", label: "Français" },
-  { code: "es", label: "Español" },
-  { code: "it", label: "Italiano" },
-  { code: "nl", label: "Nederlands" },
-  { code: "pl", label: "Polski" },
-  { code: "tr", label: "Türkçe" },
-];
-
-export const Route = createFileRoute("/spielen")({
+export const Route = createFileRoute("/sprache")({
   head: () => ({
     meta: [
       { title: "Sprache wählen — CreaHQ" },

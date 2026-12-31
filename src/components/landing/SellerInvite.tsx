@@ -49,10 +49,10 @@ export function SellerInvite() {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-80px" }}
         transition={{ duration: 0.6 }}
-        className="relative overflow-hidden rounded-[2rem] border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-amber-100/40 p-6 sm:p-10 lg:rounded-none lg:border-x-0 lg:p-14"
+        className="relative overflow-hidden rounded-[2rem] border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-gold/15 p-6 sm:p-10 lg:rounded-none lg:border-x-0 lg:p-14"
       >
         <div aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand/20 blur-3xl" />
-        <div aria-hidden className="absolute -bottom-12 -left-12 h-44 w-44 rounded-full bg-amber-300/40 blur-3xl" />
+        <div aria-hidden className="absolute -bottom-12 -left-12 h-44 w-44 rounded-full bg-gold/20 blur-3xl" />
 
         <div className="relative grid gap-8 md:grid-cols-[1.4fr_1fr] md:items-center">
           <div>
@@ -79,25 +79,23 @@ export function SellerInvite() {
                 Free ohne Grundgebühr. <span className="text-brand">Pro mit festem Monatspreis.</span>
               </h2>
 
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <div className="mt-5 grid grid-cols-1 gap-3 xl:grid-cols-3">
                 {PERKS.map(({ icon: Icon, value, title, text }) => (
-                  <div key={title} className="rounded-2xl border border-border bg-surface/70 p-4">
-                    <div className="flex items-start gap-3">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
-                        <Icon className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="font-display text-xl font-black leading-tight text-brand-ink">{value}</h3>
-                        <p className="text-xs font-bold uppercase tracking-widest text-brand">{title}</p>
-                        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
-                      </div>
+                  <div key={title} className="min-w-0 rounded-2xl border border-border bg-surface/70 p-4">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <div className="mt-3 min-w-0">
+                      <h3 className="font-display text-xl font-black leading-tight text-brand-ink">{value}</h3>
+                      <p className="text-xs font-bold uppercase tracking-widest text-brand-ink/80">{title}</p>
+                      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
                     </div>
                   </div>
                 ))}
               </div>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl bg-brand-soft/70 px-4 py-3">
+                <div className="rounded-2xl border border-border bg-card px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-brand-ink">Free</span>
                     <span className="text-xs font-bold text-muted-foreground">0,00 € / Monat</span>
@@ -109,15 +107,15 @@ export function SellerInvite() {
                     + {euroCents(FEES.freeFixedCents)} Festanteil je Verkauf, mindestens {euroCents(MIN_FEE_CENTS)}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-amber-100/70 px-4 py-3">
+                <div className="rounded-2xl border border-gold/40 bg-gold/15 px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-brand-ink">Pro</span>
-                    <span className="text-xs font-bold text-muted-foreground">{PRO_MONTHLY_PRICE_LABEL} / Monat</span>
+                    <span className="text-xs font-bold text-gold-foreground">{PRO_MONTHLY_PRICE_LABEL} / Monat</span>
                   </div>
                   <div className="mt-1 font-display text-lg font-black text-brand-ink">
                     {FEES.proDigitalStartPct} % <span className="text-muted-foreground">→</span> {FEES.proFloorPct} % Provision
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-gold-foreground">
                     + {euroCents(FEES.proFixedCents)} Festanteil je Verkauf, mindestens {euroCents(PRO_MIN_FEE_CENTS)}
                   </p>
                 </div>
@@ -128,8 +126,8 @@ export function SellerInvite() {
                 Der Festanteil kommt zur Prozentgebühr dazu. Es gilt immer mindestens die Mindestgebühr. Gratis-Downloads kosten keine Gebühr.
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Käuferschutz nur für Käufer: {String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + {euroCents(BUYER_PROTECTION_FIXED_CENTS)} je Produktkauf.
-                Kostenpflichtige Produkte starten ab 1,00 €.
+                Käuferschutz nur für Käufer: {String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + {euroCents(BUYER_PROTECTION_FIXED_CENTS)} je Produktkauf oder Auktionskauf.
+                Kein Käuferschutz bei Gratis-Downloads, Trinkgeld, Pro-Abo oder Speicher-Add-on. Kostenpflichtige Produkte starten ab 1,00 €.
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 Free: bis zu {FREE_LISTING_LIMIT} Produkte (ab {SALES_FOR_LISTING_UPGRADE} Verkäufen bis zu {FREE_LISTING_LIMIT_UPGRADED}) und {getStorageQuotaLabel(false)} Speicher gesamt.

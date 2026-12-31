@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Cookie, MonitorCog, ShieldCheck } from "lucide-react";
 import { PageShell } from "@/components/PageShell";
 
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/cookies")({
 
       <h2>Zahlungsabwicklung</h2>
       <p>
-        Wenn du den Checkout öffnest, wird Stripe als Zahlungsdienst eingebunden. Dabei kann Stripe eigene technische Speicher- oder Sicherheitsmechanismen verwenden. Es gelten ergänzend die Datenschutzinformationen von Stripe und die Angaben in unserer <a href="/datenschutz">Datenschutzerklärung</a>.
+        Wenn du den Checkout öffnest, wird Stripe als Zahlungsdienst eingebunden. Dabei kann Stripe eigene technische Speicher- oder Sicherheitsmechanismen verwenden. Es gelten ergänzend die Datenschutzinformationen von Stripe und die Angaben in unserer <Link to="/datenschutz">Datenschutzerklärung</Link>.
       </p>
 
       <h2>Speicher löschen oder Einstellungen ändern</h2>

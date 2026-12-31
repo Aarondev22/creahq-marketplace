@@ -288,9 +288,9 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
               <p
                 className={`mt-1.5 text-xs font-semibold ${
                   handleStatus === "free"
-                    ? "text-emerald-600"
+                    ? "text-success"
                     : handleStatus === "taken" || handleStatus === "invalid" || handleStatus === "reserved"
-                      ? "text-red-600"
+                      ? "text-destructive"
                       : "text-muted-foreground"
                 }`}
               >
@@ -323,7 +323,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
             <div>
               {imprintSaved && !editingImprint ? (
                 <div className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
-                  <Check className="h-4 w-4 text-emerald-600" />
+                  <Check className="h-4 w-4 text-success" />
                   <span>Shop-Impressum hinterlegt</span>
                   <button type="button" onClick={() => setEditingImprint(true)} className="font-semibold text-brand underline underline-offset-2">Bearbeiten</button>
                 </div>
@@ -360,7 +360,7 @@ export function SettingsContent({ section = "profile" }: { section?: "profile" |
             </div>
           )}
 
-          {(error || hasReservedName) && <p role="alert" className="text-xs font-semibold text-red-600">{hasReservedName ? RESERVED_SYSTEM_NAME_ERROR : error}</p>}
+          {(error || hasReservedName) && <p role="alert" className="text-xs font-semibold text-destructive">{hasReservedName ? RESERVED_SYSTEM_NAME_ERROR : error}</p>}
 
           <Button
             type="submit"

@@ -137,7 +137,7 @@ function AuthPage() {
               type="button"
               onClick={handleGoogle}
               disabled={loading}
-              className="mb-3 flex w-full items-center justify-center gap-2 rounded-full border border-border bg-white px-4 py-3 text-sm font-semibold text-gray-800 transition-transform hover:scale-[1.02] disabled:opacity-60"
+              className="mb-3 flex w-full items-center justify-center gap-2 rounded-full border border-border bg-card px-4 py-3 text-sm font-semibold text-card-foreground transition-transform hover:scale-[1.02] disabled:opacity-60"
             >
               <GoogleIcon /> Mit Google fortfahren
             </button>

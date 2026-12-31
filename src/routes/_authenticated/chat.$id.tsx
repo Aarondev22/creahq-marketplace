@@ -4,6 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Send, Store, Tag, Check, X, Repeat } from "lucide-react";
 import { fetchOffers, createOffer, respondToOffer, withdrawOffer, type Offer } from "@/lib/offers.functions";
 import { toast } from "sonner";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/lib/cart";
 import { useNavigate } from "@tanstack/react-router";
@@ -41,6 +42,7 @@ function timeShort(iso: string) {
 }
 
 function ChatRoute() {
+  const [askConfirm, , confirmDialog] = useConfirmDialog();
   const { id } = Route.useParams();
   const [conv, setConv] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -109,7 +111,7 @@ function ChatRoute() {
 
   async function handleBlock() {
     if (!conv) return;
-    if (!confirm(`Möchtest du ${title} blockieren?`)) return;
+    if (!(await askConfirm({ title: "Nutzer blockieren?", description: `Möchtest du ${title} blockieren?`, confirmLabel: "Blockieren" }))) return;
     try {
       await blockUser(conv.other_id);
       toast.success("Nutzer wurde blockiert.");
@@ -175,7 +177,7 @@ function ChatRoute() {
     if (!draft.trim() || sending) return;
     const text = draft.trim();
     const risk = detectChatRisk(text);
-    if (risk && !confirm(`Achtung: Deine Nachricht enthält eine ${risk.label}.\n\nZahle und verkaufe nur über CreaHQ – sonst gilt kein Käuferschutz und die Nachricht kann blockiert werden.\n\nTrotzdem senden?`)) return;
+    if (risk && !(await askConfirm({ title: "Nachricht trotzdem senden?", description: `Achtung: Deine Nachricht enthält eine ${risk.label}.\n\nZahle und verkaufe nur über CreaHQ – sonst gilt kein Käuferschutz und die Nachricht kann blockiert werden.\n\nTrotzdem senden?`, confirmLabel: "Trotzdem senden" }))) return;
     setDraft("");
     setSending(true);
     try {
@@ -191,6 +193,7 @@ function ChatRoute() {
 
   return (
     <div className="mx-auto w-full max-w-[1680px] px-2 py-4 sm:px-4 sm:py-6 lg:px-6">
+      {confirmDialog}
       <Link
         to="/nachrichten"
         search={{ c: undefined, offer: undefined }}

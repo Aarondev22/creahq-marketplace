@@ -390,7 +390,7 @@ function FeesPage() {
         <InfoCard
           icon={<ShieldCheck className="h-5 w-5" />}
           title="Käuferschutz"
-          text={`${String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + ${euro(BUYER_PROTECTION_FIXED_CENTS)} des Produktwerts je Produktkauf. Bei einem Produktwert von 0 € (Gratis-Download) ist der Käuferschutz gratis. Für das CreaHQ-Pro-Abo (${PRO_MONTHLY_PRICE_LABEL} / Monat fest) und das Speicher-Add-on fällt kein Käuferschutz an.`}
+          text={`${String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + ${euro(BUYER_PROTECTION_FIXED_CENTS)} des Produktwerts – nur bei Produktkäufen und Auktionen. Kein Käuferschutz bei Gratis-Downloads (0 €), Trinkgeld, Pro-Abo (${PRO_MONTHLY_PRICE_LABEL} / Monat fest) oder Speicher-Add-on.`}
         />
         <InfoCard
           icon={<HardDrive className="h-5 w-5" />}

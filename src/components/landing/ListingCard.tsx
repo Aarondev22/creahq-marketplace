@@ -23,11 +23,13 @@ export function ListingCard({ l }: { l: TListing }) {
               )}
               <span className="shrink-0 text-xs text-muted-foreground">{l.kind === "digital" ? "Digital" : "Physisch"}</span>
             </div>
-            {typeof l.download_count === "number" && l.download_count > 0 && (
-              <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                <Download className="h-3 w-3" /> {l.download_count} Downloads
-              </p>
-            )}
+            <div className="mt-1.5 flex min-h-5 items-center">
+              {typeof l.download_count === "number" && l.download_count > 0 && (
+                <p className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
+                  <Download className="h-3 w-3" /> {l.download_count} Downloads
+                </p>
+              )}
+            </div>
             <p className="mt-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">{clarity.badge}</p>
           </div>
         </div>

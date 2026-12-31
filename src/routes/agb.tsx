@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/PageShell";
 import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
@@ -33,10 +33,10 @@ function AgbPage() {
       <h2>§ 3 Zahlungsabwicklung & Auszahlungsstatus</h2>
       <p>Sofern der Checkout verfügbar ist, wird die Zahlung über den eingebundenen Zahlungsdienstleister abgewickelt. Das Verkäufer-Dashboard zeigt den berechneten Auszahlungsstatus und eine vorgesehene Haltefrist von zehn Tagen. Diese Statusanzeige ist keine Bestätigung einer tatsächlichen Bankauszahlung. Die tatsächliche Auszahlung ist derzeit wegen Wartungsarbeiten nicht verfügbar. Offene Vorgänge können den angezeigten Status beeinflussen.</p>
       <h2>§ 4 Gebühren</h2>
-      <p>Die jeweils angezeigten Verkaufsgebühren ergeben sich aus dem gewählten Tarif und der aktuellen Verkaufsstufe; Details stehen auf der <a href="/gebuehren">Gebührenseite</a>. Pro kostet, sofern der Abschluss verfügbar ist, 5,49 € pro Monat und ist monatlich kündbar. Der direkte Abschluss des Pro-Abos ist derzeit wegen Wartungsarbeiten nicht verfügbar.</p>
+      <p>Die jeweils angezeigten Verkaufsgebühren ergeben sich aus dem gewählten Tarif und der aktuellen Verkaufsstufe; Details stehen auf der <Link to="/gebuehren">Gebührenseite</Link>. Pro kostet, sofern der Abschluss verfügbar ist, 5,49 € pro Monat und ist monatlich kündbar. Der direkte Abschluss des Pro-Abos ist derzeit wegen Wartungsarbeiten nicht verfügbar.</p>
       <p>Alle angezeigten Preise sind Brutto-Endpreise. Aktueller Steuerstatus der Plattform: {taxNotice(taxMode)}{taxMode === "regular" ? " Die gesetzliche Umsatzsteuer ist im Bruttopreis enthalten und wird herausgerechnet." : ""}</p>
       <h2>§ 5 Digitale Produkte & Widerruf</h2>
-      <p>Für digitale Inhalte können besondere gesetzliche Regeln zum Widerruf gelten. Im Checkout wird eine ausdrückliche Zustimmung zum Beginn der Bereitstellung vor Ablauf der Widerrufsfrist sowie die Bestätigung über mögliche Folgen abgefragt. Einzelheiten und gesetzliche Ausnahmen findest du in den <a href="/widerruf">Widerrufsinformationen</a>.</p>
+      <p>Für digitale Inhalte können besondere gesetzliche Regeln zum Widerruf gelten. Im Checkout wird eine ausdrückliche Zustimmung zum Beginn der Bereitstellung vor Ablauf der Widerrufsfrist sowie die Bestätigung über mögliche Folgen abgefragt. Einzelheiten und gesetzliche Ausnahmen findest du in den <Link to="/widerruf">Widerrufsinformationen</Link>.</p>
       <h2>§ 6 Meldungen und Streitfälle</h2>
       <p>Bei Problemen können Käufer und Verkäufer zunächst über den Chat Kontakt aufnehmen. Hinweise zu Produkten oder Shops können über die Meldefunktion eingereicht werden. CreaHQ prüft Meldungen anhand der verfügbaren Angaben und Plattformdaten; eine automatische Vorentscheidung nach einer festen 48-Stunden-Frist findet nicht statt. Gesetzliche Rechte und Beschwerdemöglichkeiten bleiben unberührt.</p>
       <h2>§ 7 Reklamationen und zusätzliche Kosten</h2>
@@ -56,7 +56,11 @@ function AgbPage() {
         zur Löschung freigegeben. Das Pro-Speicher-Add-on gilt nur bei aktivem Pro; passt der belegte Speicher nicht mehr zum
         Kontingent, werden aktive Produkte pausiert und nicht sofort gelöscht.
       </p>
-      <h2>§ 11 Schlussbestimmungen</h2>
+      <h2>§ 11 Minderjährige Verkäufer und Auszahlungen</h2>
+      <p>
+        Auszahlungen sind erst ab 18 Jahren möglich. Minderjährige benötigen die Einwilligung ihrer Erziehungsberechtigten, die vor der Auszahlung nachzuweisen ist. Solange ein Nachweis fehlt, kann CreaHQ betroffene Produkte pausieren und bereits eingegangene Zahlungen einfrieren und gegebenenfalls an den Käufer zurückerstatten.
+      </p>
+      <h2>§ 12 Schlussbestimmungen</h2>
       <p>Es gilt deutsches Recht. Zwingende Verbraucherschutzvorschriften des Wohnsitzstaates bleiben unberührt.</p>
     </PageShell>
   );
