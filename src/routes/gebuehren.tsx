@@ -195,7 +195,7 @@ function FeesPage() {
             aria-pressed={isPro}
             onClick={() => setIsPro(true)}
             className={`min-h-10 rounded-full px-4 py-2 text-sm font-bold transition-colors ${
-              isPro ? "bg-gold text-gold-foreground" : "border border-border bg-card text-brand-ink hover:border-brand/50"
+              isPro ? "border border-gold bg-gold/20 text-gold-foreground" : "border border-border bg-card text-brand-ink hover:border-brand/50"
             }`}
           >
             Pro · {PRO_MONTHLY_PRICE_LABEL} / Monat
@@ -254,7 +254,7 @@ function FeesPage() {
               step={1}
               value={sales}
               onChange={(event) => setSales(Number(event.target.value))}
-              className="mt-3 w-full accent-[oklch(var(--brand))]"
+              className="mt-3 w-full accent-brand"
             />
             <div className="mt-1 flex justify-between text-xs font-semibold text-muted-foreground">
               <span>0</span>

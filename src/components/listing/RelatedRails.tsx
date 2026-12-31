@@ -102,7 +102,7 @@ function Rail({
             params={{ id: item.id }}
             className="group overflow-hidden rounded-2xl border border-border/80 bg-card/95 transition-all hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg"
           >
-            <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft/60 via-transparent to-amber-100/40 text-4xl">
+            <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-brand-soft/60 via-transparent to-gold/15 text-4xl">
               {item.cover_url && (
                 <img src={item.cover_url} alt={item.title} className="h-full w-full object-cover" />
               )}

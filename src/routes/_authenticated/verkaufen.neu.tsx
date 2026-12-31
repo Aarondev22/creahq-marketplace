@@ -1186,7 +1186,7 @@ function NewListingPage() {
               </p>
 
               {sellerStatus && !sellerStatus.emailConfirmed && (
-                <div className="rounded-3xl border-2 border-amber-400/60 bg-amber-50/60 p-5 text-sm dark:bg-amber-500/10">
+                <div className="rounded-3xl border-2 border-gold/50 bg-gold/15 p-5 text-sm">
                   <h2 className="font-display text-lg font-black text-brand-ink">E-Mail bestätigen</h2>
                   <p className="mt-1 text-muted-foreground">
                     Bevor du verkaufen kannst, musst du deine E-Mail-Adresse{sellerStatus.email ? ` (${sellerStatus.email})` : ""} bestätigen.
@@ -1279,7 +1279,7 @@ function NewListingPage() {
             </div>
           ) : (
             <div className="mt-2 overflow-hidden rounded-3xl border border-border bg-card">
-              <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
+              <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-gold/15">
                 {previews[0] || existingImages[0] ? <img src={previews[0] ?? existingImages[0]} alt="Vorschau" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-brand/50"><Palette className="h-8 w-8" /></div>}
               </div>
               <div className="p-4">

@@ -573,7 +573,7 @@ function MessagesPage() {
               </div>
             )}
             {supportResolution?.status === "closed" && (
-              <p className="border-t border-border px-4 py-2 text-xs font-semibold text-emerald-700">
+              <p className="border-t border-border px-4 py-2 text-xs font-semibold text-success">
                 Problem als gelöst markiert.
               </p>
             )}

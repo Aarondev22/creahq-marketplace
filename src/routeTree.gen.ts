@@ -27,6 +27,7 @@ import { Route as PatchNotesRouteImport } from './routes/patch-notes'
 import { Route as ProRouteImport } from './routes/pro'
 import { Route as RedeemRouteImport } from './routes/redeem'
 import { Route as RegelnRouteImport } from './routes/regeln'
+import { Route as SpielenRouteImport } from './routes/spielen'
 import { Route as SpracheRouteImport } from './routes/sprache'
 import { Route as UeberRouteImport } from './routes/ueber'
 import { Route as WarenkorbRouteImport } from './routes/warenkorb'
@@ -132,6 +133,11 @@ const RedeemRoute = RedeemRouteImport.update({
 const RegelnRoute = RegelnRouteImport.update({
   id: '/regeln',
   path: '/regeln',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpielenRoute = SpielenRouteImport.update({
+  id: '/spielen',
+  path: '/spielen',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SpracheRoute = SpracheRouteImport.update({
@@ -241,6 +247,7 @@ export interface FileRoutesByFullPath {
   '/pro': typeof ProRoute
   '/redeem': typeof RedeemRoute
   '/regeln': typeof RegelnRoute
+  '/spielen': typeof SpielenRoute
   '/sprache': typeof SpracheRoute
   '/ueber': typeof UeberRoute
   '/warenkorb': typeof WarenkorbRoute
@@ -277,6 +284,7 @@ export interface FileRoutesByTo {
   '/pro': typeof ProRoute
   '/redeem': typeof RedeemRoute
   '/regeln': typeof RegelnRoute
+  '/spielen': typeof SpielenRoute
   '/sprache': typeof SpracheRoute
   '/ueber': typeof UeberRoute
   '/warenkorb': typeof WarenkorbRoute
@@ -315,6 +323,7 @@ export interface FileRoutesById {
   '/pro': typeof ProRoute
   '/redeem': typeof RedeemRoute
   '/regeln': typeof RegelnRoute
+  '/spielen': typeof SpielenRoute
   '/sprache': typeof SpracheRoute
   '/ueber': typeof UeberRoute
   '/warenkorb': typeof WarenkorbRoute
@@ -353,6 +362,7 @@ export interface FileRouteTypes {
     | '/pro'
     | '/redeem'
     | '/regeln'
+    | '/spielen'
     | '/sprache'
     | '/ueber'
     | '/warenkorb'
@@ -389,6 +399,7 @@ export interface FileRouteTypes {
     | '/pro'
     | '/redeem'
     | '/regeln'
+    | '/spielen'
     | '/sprache'
     | '/ueber'
     | '/warenkorb'
@@ -426,6 +437,7 @@ export interface FileRouteTypes {
     | '/pro'
     | '/redeem'
     | '/regeln'
+    | '/spielen'
     | '/sprache'
     | '/ueber'
     | '/warenkorb'
@@ -464,6 +476,7 @@ export interface RootRouteChildren {
   ProRoute: typeof ProRoute
   RedeemRoute: typeof RedeemRoute
   RegelnRoute: typeof RegelnRoute
+  SpielenRoute: typeof SpielenRoute
   SpracheRoute: typeof SpracheRoute
   UeberRoute: typeof UeberRoute
   WarenkorbRoute: typeof WarenkorbRoute
@@ -604,6 +617,13 @@ declare module '@tanstack/react-router' {
       path: '/regeln'
       fullPath: '/regeln'
       preLoaderRoute: typeof RegelnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/spielen': {
+      id: '/spielen'
+      path: '/spielen'
+      fullPath: '/spielen'
+      preLoaderRoute: typeof SpielenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sprache': {
@@ -766,6 +786,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProRoute: ProRoute,
   RedeemRoute: RedeemRoute,
   RegelnRoute: RegelnRoute,
+  SpielenRoute: SpielenRoute,
   SpracheRoute: SpracheRoute,
   UeberRoute: UeberRoute,
   WarenkorbRoute: WarenkorbRoute,

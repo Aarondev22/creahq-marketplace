@@ -183,7 +183,7 @@ function ContactPage() {
           onClick={() => void copySupportEmail()}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-brand/40 bg-brand-soft/50 px-4 text-xs font-bold text-brand-ink transition-colors hover:border-brand hover:bg-brand-soft"
         >
-          {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+          {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
           E-Mail schreiben ({SUPPORT_EMAIL})
         </button>
       </div>

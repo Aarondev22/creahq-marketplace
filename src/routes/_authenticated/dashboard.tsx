@@ -2293,9 +2293,9 @@ function StatCard({ icon, label, value, hint, tone = "brand" }: { icon: React.Re
     brand: "bg-brand-soft text-brand",
     emerald: "bg-success/15 text-success",
     amber: "bg-gold/15 text-gold-foreground",
-    sky: "bg-sky-500/10 text-sky-600",
-    violet: "bg-violet-500/10 text-violet-600",
-    rose: "bg-rose-500/10 text-rose-600",
+    sky: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    violet: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
+    rose: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
   };
   return (
     <div className="rounded-3xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
@@ -2342,9 +2342,9 @@ function EmptyListings() {
 
 function listingStatus(l: MyListing): { label: string; className: string } {
   if (l.kind !== "digital") return { label: "Nicht verfügbar · nur digitale Produkte", className: "bg-muted text-muted-foreground" };
-  if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700" };
+  if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700 dark:text-sky-300" };
   if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-destructive/10 text-destructive" };
-  if (l.status === "published" && l.publish_at && new Date(l.publish_at) > new Date()) return { label: "Geplant", className: "bg-sky-500/10 text-sky-700" };
+  if (l.status === "published" && l.publish_at && new Date(l.publish_at) > new Date()) return { label: "Geplant", className: "bg-sky-500/10 text-sky-700 dark:text-sky-300" };
   if (l.status === "published" && l.paused_until && new Date(l.paused_until) > new Date()) return { label: "Pausiert", className: "bg-gold/15 text-gold-foreground" };
   if (l.status === "published") return { label: "Aktiv", className: "bg-success/15 text-success" };
   if (l.status === "draft") return { label: "Nicht öffentlich", className: "bg-gold/15 text-gold-foreground" };

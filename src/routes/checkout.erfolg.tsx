@@ -47,7 +47,7 @@ function SuccessPage() {
 
   return (
     <div className="mx-auto max-w-lg px-6 py-24 text-center">
-      <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-emerald-100 text-emerald-600">
+      <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-success/15 text-success">
         <CheckCircle2 className="h-10 w-10" />
       </div>
       <h1 className="mt-6 font-display text-4xl font-black text-brand-ink">Danke!</h1>
