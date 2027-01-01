@@ -626,6 +626,57 @@ export type Database = {
           },
         ]
       }
+      listing_packages: {
+        Row: {
+          created_at: string
+          delivery_days: number
+          description: string
+          id: string
+          is_active: boolean
+          listing_id: string
+          name: string
+          price_cents: number
+          revisions: number
+          seller_id: string
+          tier: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          delivery_days: number
+          description?: string
+          id?: string
+          is_active?: boolean
+          listing_id: string
+          name: string
+          price_cents: number
+          revisions?: number
+          seller_id: string
+          tier: string
+        }
+        Update: {
+          created_at?: string
+          delivery_days?: number
+          description?: string
+          id?: string
+          is_active?: boolean
+          listing_id?: string
+          name?: string
+          price_cents?: number
+          revisions?: number
+          seller_id?: string
+          tier?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listing_packages_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       listing_presaves: {
         Row: {
           created_at: string
@@ -652,6 +703,45 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "listing_presaves_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      listing_requirements: {
+        Row: {
+          created_at: string
+          id: string
+          listing_id: string
+          position: number
+          question: string
+          required: boolean
+          seller_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          listing_id: string
+          position?: number
+          question: string
+          required?: boolean
+          seller_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          listing_id?: string
+          position?: number
+          question?: string
+          required?: boolean
+          seller_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listing_requirements_listing_id_fkey"
             columns: ["listing_id"]
             isOneToOne: false
             referencedRelation: "listings"
@@ -1141,6 +1231,7 @@ export type Database = {
           platform_tip_cents: number
           qty: number
           seller_id: string
+          service_package_id: string | null
           shipping_cents: number
           tip_cents: number
           title_snapshot: string | null
@@ -1164,6 +1255,7 @@ export type Database = {
           platform_tip_cents?: number
           qty?: number
           seller_id: string
+          service_package_id?: string | null
           shipping_cents?: number
           tip_cents?: number
           title_snapshot?: string | null
@@ -1186,6 +1278,7 @@ export type Database = {
           platform_tip_cents?: number
           qty?: number
           seller_id?: string
+          service_package_id?: string | null
           shipping_cents?: number
           tip_cents?: number
           title_snapshot?: string | null
@@ -1211,6 +1304,13 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_service_package_id_fkey"
+            columns: ["service_package_id"]
+            isOneToOne: false
+            referencedRelation: "listing_packages"
             referencedColumns: ["id"]
           },
         ]
@@ -1453,6 +1553,7 @@ export type Database = {
           payout_stripe_account: string | null
           pro_expires_at: string | null
           referral_code: string | null
+          seller_adult_confirmed_at: string | null
           shop_badges: NonNullable<Json>
           shop_code_paused_at: string | null
           shop_imprint: string | null
@@ -1491,6 +1592,7 @@ export type Database = {
           payout_stripe_account?: string | null
           pro_expires_at?: string | null
           referral_code?: string | null
+          seller_adult_confirmed_at?: string | null
           shop_badges?: NonNullable<Json>
           shop_code_paused_at?: string | null
           shop_imprint?: string | null
@@ -1528,6 +1630,7 @@ export type Database = {
           payout_stripe_account?: string | null
           pro_expires_at?: string | null
           referral_code?: string | null
+          seller_adult_confirmed_at?: string | null
           shop_badges?: NonNullable<Json>
           shop_code_paused_at?: string | null
           shop_imprint?: string | null
@@ -1721,6 +1824,195 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      service_delivery_files: {
+        Row: {
+          created_at: string
+          file_name: string
+          file_path: string
+          id: string
+          service_order_id: string
+          size_bytes: number
+          uploaded_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          file_name: string
+          file_path: string
+          id?: string
+          service_order_id: string
+          size_bytes: number
+          uploaded_by: string
+        }
+        Update: {
+          created_at?: string
+          file_name?: string
+          file_path?: string
+          id?: string
+          service_order_id?: string
+          size_bytes?: number
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_delivery_files_service_order_id_fkey"
+            columns: ["service_order_id"]
+            isOneToOne: false
+            referencedRelation: "service_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_order_events: {
+        Row: {
+          actor_id: string | null
+          body: string
+          created_at: string
+          event_type: string
+          id: string
+          service_order_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          body?: string
+          created_at?: string
+          event_type: string
+          id?: string
+          service_order_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          body?: string
+          created_at?: string
+          event_type?: string
+          id?: string
+          service_order_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_order_events_service_order_id_fkey"
+            columns: ["service_order_id"]
+            isOneToOne: false
+            referencedRelation: "service_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_orders: {
+        Row: {
+          brief_answers: NonNullable<Json>
+          brief_submitted_at: string | null
+          buyer_id: string
+          completed_at: string | null
+          created_at: string
+          delivered_at: string | null
+          delivery_days: number
+          delivery_note: string | null
+          due_at: string | null
+          id: string
+          listing_id: string
+          listing_title: string
+          order_id: string
+          order_item_id: string
+          package_id: string | null
+          package_name: string
+          price_cents: number
+          requirements_snapshot: NonNullable<Json>
+          revision_note: string | null
+          revisions_total: number
+          revisions_used: number
+          seller_id: string
+          status: string
+          updated_at: string
+          work_started_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          brief_answers?: NonNullable<Json>
+          brief_submitted_at?: string | null
+          buyer_id: string
+          completed_at?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          delivery_days: number
+          delivery_note?: string | null
+          due_at?: string | null
+          id?: string
+          listing_id: string
+          listing_title: string
+          order_id: string
+          order_item_id: string
+          package_id?: string | null
+          package_name: string
+          price_cents: number
+          requirements_snapshot?: NonNullable<Json>
+          revision_note?: string | null
+          revisions_total?: number
+          revisions_used?: number
+          seller_id: string
+          status?: string
+          updated_at?: string
+          work_started_at?: string | null
+        }
+        Update: {
+          brief_answers?: NonNullable<Json>
+          brief_submitted_at?: string | null
+          buyer_id?: string
+          completed_at?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          delivery_days?: number
+          delivery_note?: string | null
+          due_at?: string | null
+          id?: string
+          listing_id?: string
+          listing_title?: string
+          order_id?: string
+          order_item_id?: string
+          package_id?: string | null
+          package_name?: string
+          price_cents?: number
+          requirements_snapshot?: NonNullable<Json>
+          revision_note?: string | null
+          revisions_total?: number
+          revisions_used?: number
+          seller_id?: string
+          status?: string
+          updated_at?: string
+          work_started_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_orders_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_orders_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_orders_order_item_id_fkey"
+            columns: ["order_item_id"]
+            isOneToOne: true
+            referencedRelation: "order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_orders_package_id_fkey"
+            columns: ["package_id"]
+            isOneToOne: false
+            referencedRelation: "listing_packages"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       shipments: {
         Row: {
@@ -1975,6 +2267,7 @@ export type Database = {
         Returns: boolean
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_public_service: { Args: { _listing_id: string }; Returns: boolean }
       listing_has_sales: { Args: { _listing_id: string }; Returns: boolean }
       next_invoice_number: {
         Args: { _kind: string; _year: number }
