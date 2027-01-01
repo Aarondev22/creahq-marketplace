@@ -16,32 +16,32 @@ export type Database = {
     Tables: {
       admin_broadcasts: {
         Row: {
-          id: string
-          title: string
-          body: string
           audience: string
+          body: string
+          created_at: string
+          id: string
           recipient_count: number
           sent_by: string
-          created_at: string
+          title: string
         }
         ComputedFields: never
         Insert: {
-          id?: string
-          title: string
-          body: string
           audience: string
+          body: string
+          created_at?: string
+          id?: string
           recipient_count?: number
           sent_by: string
-          created_at?: string
+          title: string
         }
         Update: {
-          id?: string
-          title?: string
-          body?: string
           audience?: string
+          body?: string
+          created_at?: string
+          id?: string
           recipient_count?: number
           sent_by?: string
-          created_at?: string
+          title?: string
         }
         Relationships: []
       }
@@ -86,41 +86,56 @@ export type Database = {
           status?: string
           topic?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "contact_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       conversations: {
         Row: {
-          buyer_id: string
           buyer_deleted_at: string | null
+          buyer_id: string
           created_at: string
           id: string
           last_message_at: string
           listing_id: string | null
-          seller_id: string
           seller_deleted_at: string | null
+          seller_id: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
-          buyer_id: string
           buyer_deleted_at?: string | null
+          buyer_id: string
           created_at?: string
           id?: string
           last_message_at?: string
           listing_id?: string | null
-          seller_id: string
           seller_deleted_at?: string | null
+          seller_id: string
           updated_at?: string
         }
         Update: {
-          buyer_id?: string
           buyer_deleted_at?: string | null
+          buyer_id?: string
           created_at?: string
           id?: string
           last_message_at?: string
           listing_id?: string | null
-          seller_id?: string
           seller_deleted_at?: string | null
+          seller_id?: string
           updated_at?: string
         }
         Relationships: [
@@ -129,6 +144,55 @@ export type Database = {
             columns: ["listing_id"]
             isOneToOne: false
             referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      creator_analytics_events: {
+        Row: {
+          created_at: string
+          entity_id: string
+          event_date: string
+          event_type: string
+          id: number
+          listing_id: string | null
+          seller_id: string
+          visitor_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          entity_id: string
+          event_date?: string
+          event_type: string
+          id?: never
+          listing_id?: string | null
+          seller_id: string
+          visitor_id: string
+        }
+        Update: {
+          created_at?: string
+          entity_id?: string
+          event_date?: string
+          event_type?: string
+          id?: never
+          listing_id?: string | null
+          seller_id?: string
+          visitor_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creator_analytics_events_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "creator_analytics_events_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -222,8 +286,8 @@ export type Database = {
       disputes: {
         Row: {
           ai_handled: boolean
-          created_at: string
           conversation_id: string | null
+          created_at: string
           id: string
           opened_by: string
           order_id: string
@@ -236,8 +300,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           ai_handled?: boolean
-          created_at?: string
           conversation_id?: string | null
+          created_at?: string
           id?: string
           opened_by: string
           order_id: string
@@ -249,8 +313,8 @@ export type Database = {
         }
         Update: {
           ai_handled?: boolean
-          created_at?: string
           conversation_id?: string | null
+          created_at?: string
           id?: string
           opened_by?: string
           order_id?: string
@@ -261,6 +325,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "disputes_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "disputes_order_id_fkey"
             columns: ["order_id"]
@@ -376,6 +447,7 @@ export type Database = {
           code: string
           code_type: string
           created_at: string
+          created_by: string | null
           duration_days: number | null
           grants_role: Database["public"]["Enums"]["app_role"]
           id: string
@@ -390,6 +462,7 @@ export type Database = {
           code: string
           code_type?: string
           created_at?: string
+          created_by?: string | null
           duration_days?: number | null
           grants_role?: Database["public"]["Enums"]["app_role"]
           id?: string
@@ -403,6 +476,7 @@ export type Database = {
           code?: string
           code_type?: string
           created_at?: string
+          created_by?: string | null
           duration_days?: number | null
           grants_role?: Database["public"]["Enums"]["app_role"]
           id?: string
@@ -413,6 +487,99 @@ export type Database = {
           valid_until?: string | null
         }
         Relationships: []
+      }
+      founding_creators: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      invoice_sequences: {
+        Row: {
+          kind: string
+          last_value: number
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          kind: string
+          last_value?: number
+          year: number
+        }
+        Update: {
+          kind?: string
+          last_value?: number
+          year?: number
+        }
+        Relationships: []
+      }
+      launch_rate_limits: {
+        Row: {
+          attempt_count: number
+          scope: string
+          subject_id: string
+          window_started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_count?: number
+          scope: string
+          subject_id: string
+          window_started_at?: string
+        }
+        Update: {
+          attempt_count?: number
+          scope?: string
+          subject_id?: string
+          window_started_at?: string
+        }
+        Relationships: []
+      }
+      listing_bids: {
+        Row: {
+          amount_cents: number
+          bidder_id: string
+          created_at: string
+          id: string
+          listing_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          bidder_id: string
+          created_at?: string
+          id?: string
+          listing_id: string
+        }
+        Update: {
+          amount_cents?: number
+          bidder_id?: string
+          created_at?: string
+          id?: string
+          listing_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listing_bids_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       listing_files: {
         Row: {
@@ -482,204 +649,15 @@ export type Database = {
           notified_at?: string | null
           user_id?: string
         }
-        Relationships: []
-      }
-      listings: {
-        Row: {
-          category: string | null
-          commercial_price_cents: number
-          compatibility: string | null
-          condition: string | null
-          cover_url: string | null
-          created_at: string
-          currency: string
-          description: string | null
-          favorites_count: number
-          generates_license_key: boolean
-          has_commercial_license: boolean
-          id: string
-          external_download_url: string | null
-          external_download_provider: string | null
-          external_file_info: Json | null
-          images: string[]
-          kind: Database["public"]["Enums"]["listing_kind"]
-          license_commercial_text: string | null
-          license_standard_text: string | null
-          location: string | null
-          moderation_at: string | null
-          moderation_note: string | null
-          moderation_status: string
-          order_bump_listing_id: string | null
-          price_model: string
-          price_cents: number
-          processing_time: string | null
-          pause_reason: string | null
-          paused_until: string | null
-          billing_interval: string
-          sale_type: string
-          auction_start_cents: number | null
-          auction_min_increment_cents: number
-          auction_ends_at: string | null
-          auction_current_bid_cents: number | null
-          auction_current_bidder_id: string | null
-          auction_sold_at: string | null
-          boosted_until: string | null
-          boosted_at: string | null
-          boost_stripe_session_id: string | null
-          publish_at: string | null
-          seller_id: string
-          shipping_carrier: string | null
-          shipping_mode: string
-          shipping_price_cents: number
-          slug: string | null
-          status: Database["public"]["Enums"]["listing_status"]
-          stock: number | null
-          stripe_price_id: string | null
-          tags: string[]
-          title: string
-          updated_at: string
-          verification_path: string | null
-          verification_status: string
-        }
-        ComputedFields: never
-        Insert: {
-          category?: string | null
-          commercial_price_cents?: number
-          compatibility?: string | null
-          condition?: string | null
-          cover_url?: string | null
-          created_at?: string
-          currency?: string
-          description?: string | null
-          favorites_count?: number
-          generates_license_key?: boolean
-          has_commercial_license?: boolean
-          id?: string
-          external_download_url?: string | null
-          external_download_provider?: string | null
-          external_file_info?: Json | null
-          images?: string[]
-          kind?: Database["public"]["Enums"]["listing_kind"]
-          license_commercial_text?: string | null
-          license_standard_text?: string | null
-          location?: string | null
-          moderation_at?: string | null
-          moderation_note?: string | null
-          moderation_status?: string
-          order_bump_listing_id?: string | null
-          price_model?: string
-          price_cents: number
-          processing_time?: string | null
-          pause_reason?: string | null
-          paused_until?: string | null
-          billing_interval?: string
-          sale_type?: string
-          auction_start_cents?: number | null
-          auction_min_increment_cents?: number
-          auction_ends_at?: string | null
-          auction_current_bid_cents?: number | null
-          auction_current_bidder_id?: string | null
-          auction_sold_at?: string | null
-          boosted_until?: string | null
-          boosted_at?: string | null
-          boost_stripe_session_id?: string | null
-          publish_at?: string | null
-          seller_id: string
-          shipping_carrier?: string | null
-          shipping_mode?: string
-          shipping_price_cents?: number
-          slug?: string | null
-          status?: Database["public"]["Enums"]["listing_status"]
-          stock?: number | null
-          stripe_price_id?: string | null
-          tags?: string[]
-          title: string
-          updated_at?: string
-          verification_path?: string | null
-          verification_status?: string
-        }
-        Update: {
-          category?: string | null
-          commercial_price_cents?: number
-          compatibility?: string | null
-          condition?: string | null
-          cover_url?: string | null
-          created_at?: string
-          currency?: string
-          description?: string | null
-          favorites_count?: number
-          generates_license_key?: boolean
-          has_commercial_license?: boolean
-          id?: string
-          external_download_url?: string | null
-          external_download_provider?: string | null
-          external_file_info?: Json | null
-          images?: string[]
-          kind?: Database["public"]["Enums"]["listing_kind"]
-          license_commercial_text?: string | null
-          license_standard_text?: string | null
-          location?: string | null
-          moderation_at?: string | null
-          moderation_note?: string | null
-          moderation_status?: string
-          order_bump_listing_id?: string | null
-          price_model?: string
-          price_cents?: number
-          processing_time?: string | null
-          pause_reason?: string | null
-          paused_until?: string | null
-          billing_interval?: string
-          sale_type?: string
-          auction_start_cents?: number | null
-          auction_min_increment_cents?: number
-          auction_ends_at?: string | null
-          auction_current_bid_cents?: number | null
-          auction_current_bidder_id?: string | null
-          auction_sold_at?: string | null
-          boosted_until?: string | null
-          boosted_at?: string | null
-          boost_stripe_session_id?: string | null
-          publish_at?: string | null
-          seller_id?: string
-          shipping_carrier?: string | null
-          shipping_mode?: string
-          shipping_price_cents?: number
-          slug?: string | null
-          status?: Database["public"]["Enums"]["listing_status"]
-          stock?: number | null
-          stripe_price_id?: string | null
-          tags?: string[]
-          title?: string
-          updated_at?: string
-          verification_path?: string | null
-          verification_status?: string
-        }
-        Relationships: []
-      }
-      listing_bids: {
-        Row: {
-          amount_cents: number
-          bidder_id: string
-          created_at: string
-          id: string
-          listing_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          amount_cents: number
-          bidder_id: string
-          created_at?: string
-          id?: string
-          listing_id: string
-        }
-        Update: {
-          amount_cents?: number
-          bidder_id?: string
-          created_at?: string
-          id?: string
-          listing_id?: string
-        }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "listing_presaves_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       listing_subscriptions: {
         Row: {
@@ -747,6 +725,189 @@ export type Database = {
           },
         ]
       }
+      listings: {
+        Row: {
+          auction_current_bid_cents: number | null
+          auction_current_bidder_id: string | null
+          auction_ends_at: string | null
+          auction_min_increment_cents: number
+          auction_sold_at: string | null
+          auction_start_cents: number | null
+          billing_interval: string
+          boost_stripe_session_id: string | null
+          boosted_at: string | null
+          boosted_until: string | null
+          category: string | null
+          commercial_price_cents: number
+          compatibility: string | null
+          condition: string | null
+          cover_url: string | null
+          created_at: string
+          currency: string
+          description: string | null
+          external_download_provider: string | null
+          external_download_url: string | null
+          external_file_info: Json | null
+          favorites_count: number
+          generates_license_key: boolean
+          has_commercial_license: boolean
+          id: string
+          images: string[]
+          kind: Database["public"]["Enums"]["listing_kind"]
+          license_commercial_text: string | null
+          license_standard_text: string | null
+          lifecycle_reset_at: string | null
+          location: string | null
+          moderation_at: string | null
+          moderation_note: string | null
+          moderation_status: string
+          order_bump_listing_id: string | null
+          pause_reason: string | null
+          paused_until: string | null
+          price_cents: number
+          price_model: string
+          processing_time: string | null
+          publish_at: string | null
+          sale_type: string
+          seller_id: string
+          shipping_carrier: string | null
+          shipping_mode: string
+          shipping_price_cents: number
+          slug: string | null
+          status: Database["public"]["Enums"]["listing_status"]
+          stock: number | null
+          stripe_price_id: string | null
+          tags: string[]
+          title: string
+          updated_at: string
+          verification_path: string | null
+          verification_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          auction_current_bid_cents?: number | null
+          auction_current_bidder_id?: string | null
+          auction_ends_at?: string | null
+          auction_min_increment_cents?: number
+          auction_sold_at?: string | null
+          auction_start_cents?: number | null
+          billing_interval?: string
+          boost_stripe_session_id?: string | null
+          boosted_at?: string | null
+          boosted_until?: string | null
+          category?: string | null
+          commercial_price_cents?: number
+          compatibility?: string | null
+          condition?: string | null
+          cover_url?: string | null
+          created_at?: string
+          currency?: string
+          description?: string | null
+          external_download_provider?: string | null
+          external_download_url?: string | null
+          external_file_info?: Json | null
+          favorites_count?: number
+          generates_license_key?: boolean
+          has_commercial_license?: boolean
+          id?: string
+          images?: string[]
+          kind?: Database["public"]["Enums"]["listing_kind"]
+          license_commercial_text?: string | null
+          license_standard_text?: string | null
+          lifecycle_reset_at?: string | null
+          location?: string | null
+          moderation_at?: string | null
+          moderation_note?: string | null
+          moderation_status?: string
+          order_bump_listing_id?: string | null
+          pause_reason?: string | null
+          paused_until?: string | null
+          price_cents: number
+          price_model?: string
+          processing_time?: string | null
+          publish_at?: string | null
+          sale_type?: string
+          seller_id: string
+          shipping_carrier?: string | null
+          shipping_mode?: string
+          shipping_price_cents?: number
+          slug?: string | null
+          status?: Database["public"]["Enums"]["listing_status"]
+          stock?: number | null
+          stripe_price_id?: string | null
+          tags?: string[]
+          title: string
+          updated_at?: string
+          verification_path?: string | null
+          verification_status?: string
+        }
+        Update: {
+          auction_current_bid_cents?: number | null
+          auction_current_bidder_id?: string | null
+          auction_ends_at?: string | null
+          auction_min_increment_cents?: number
+          auction_sold_at?: string | null
+          auction_start_cents?: number | null
+          billing_interval?: string
+          boost_stripe_session_id?: string | null
+          boosted_at?: string | null
+          boosted_until?: string | null
+          category?: string | null
+          commercial_price_cents?: number
+          compatibility?: string | null
+          condition?: string | null
+          cover_url?: string | null
+          created_at?: string
+          currency?: string
+          description?: string | null
+          external_download_provider?: string | null
+          external_download_url?: string | null
+          external_file_info?: Json | null
+          favorites_count?: number
+          generates_license_key?: boolean
+          has_commercial_license?: boolean
+          id?: string
+          images?: string[]
+          kind?: Database["public"]["Enums"]["listing_kind"]
+          license_commercial_text?: string | null
+          license_standard_text?: string | null
+          lifecycle_reset_at?: string | null
+          location?: string | null
+          moderation_at?: string | null
+          moderation_note?: string | null
+          moderation_status?: string
+          order_bump_listing_id?: string | null
+          pause_reason?: string | null
+          paused_until?: string | null
+          price_cents?: number
+          price_model?: string
+          processing_time?: string | null
+          publish_at?: string | null
+          sale_type?: string
+          seller_id?: string
+          shipping_carrier?: string | null
+          shipping_mode?: string
+          shipping_price_cents?: number
+          slug?: string | null
+          status?: Database["public"]["Enums"]["listing_status"]
+          stock?: number | null
+          stripe_price_id?: string | null
+          tags?: string[]
+          title?: string
+          updated_at?: string
+          verification_path?: string | null
+          verification_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listings_order_bump_listing_id_fkey"
+            columns: ["order_bump_listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           body: string
@@ -788,6 +949,103 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      moderation_warnings: {
+        Row: {
+          content_hash: string | null
+          created_at: string
+          created_by: string | null
+          deadline_at: string | null
+          id: string
+          kind: string
+          note: string | null
+          reason: string | null
+          report_id: string | null
+          resolved_at: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_hash?: string | null
+          created_at?: string
+          created_by?: string | null
+          deadline_at?: string | null
+          id?: string
+          kind: string
+          note?: string | null
+          reason?: string | null
+          report_id?: string | null
+          resolved_at?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          content_hash?: string | null
+          created_at?: string
+          created_by?: string | null
+          deadline_at?: string | null
+          id?: string
+          kind?: string
+          note?: string | null
+          reason?: string | null
+          report_id?: string | null
+          resolved_at?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "moderation_warnings_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      monthly_commission_invoices: {
+        Row: {
+          commission_cents: number
+          created_at: string
+          id: string
+          invoice_number: string
+          month: number
+          pro_subscription_cents: number
+          protection_cents: number
+          seller_id: string
+          tip_fee_cents: number
+          total_cents: number
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          commission_cents?: number
+          created_at?: string
+          id?: string
+          invoice_number: string
+          month: number
+          pro_subscription_cents?: number
+          protection_cents?: number
+          seller_id: string
+          tip_fee_cents?: number
+          total_cents?: number
+          year: number
+        }
+        Update: {
+          commission_cents?: number
+          created_at?: string
+          id?: string
+          invoice_number?: string
+          month?: number
+          pro_subscription_cents?: number
+          protection_cents?: number
+          seller_id?: string
+          tip_fee_cents?: number
+          total_cents?: number
+          year?: number
+        }
+        Relationships: []
       }
       notifications: {
         Row: {
@@ -884,8 +1142,8 @@ export type Database = {
           qty: number
           seller_id: string
           shipping_cents: number
-          title_snapshot: string | null
           tip_cents: number
+          title_snapshot: string | null
           unit_price_cents: number
         }
         ComputedFields: never
@@ -907,8 +1165,8 @@ export type Database = {
           qty?: number
           seller_id: string
           shipping_cents?: number
-          title_snapshot?: string | null
           tip_cents?: number
+          title_snapshot?: string | null
           unit_price_cents: number
         }
         Update: {
@@ -929,14 +1187,21 @@ export type Database = {
           qty?: number
           seller_id?: string
           shipping_cents?: number
-          title_snapshot?: string | null
           tip_cents?: number
+          title_snapshot?: string | null
           unit_price_cents?: number
         }
         Relationships: [
           {
             foreignKeyName: "order_items_listing_id_fkey"
             columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_order_bump_source_listing_id_fkey"
+            columns: ["order_bump_source_listing_id"]
             isOneToOne: false
             referencedRelation: "listings"
             referencedColumns: ["id"]
@@ -953,11 +1218,10 @@ export type Database = {
       orders: {
         Row: {
           auction_listing_id: string | null
+          buyer_card_fingerprint: string | null
           buyer_country: string | null
           buyer_id: string
           buyer_ip: string | null
-          buyer_card_fingerprint: string | null
-          invoice_number: string | null
           created_at: string
           currency: string
           discount_cents: number
@@ -966,25 +1230,25 @@ export type Database = {
           download_consent_at: string | null
           download_consent_version: string | null
           id: string
+          invoice_number: string | null
           listing_subscription_id: string | null
           paid_at: string | null
           shipping_address: Json | null
           shipping_cents: number
           shop_credit_cents: number
           status: Database["public"]["Enums"]["order_status"]
-          stripe_session_id: string | null
           stripe_invoice_id: string | null
+          stripe_session_id: string | null
           total_cents: number
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           auction_listing_id?: string | null
+          buyer_card_fingerprint?: string | null
           buyer_country?: string | null
           buyer_id: string
           buyer_ip?: string | null
-          buyer_card_fingerprint?: string | null
-          invoice_number?: string | null
           created_at?: string
           currency?: string
           discount_cents?: number
@@ -993,23 +1257,24 @@ export type Database = {
           download_consent_at?: string | null
           download_consent_version?: string | null
           id?: string
+          invoice_number?: string | null
           listing_subscription_id?: string | null
           paid_at?: string | null
           shipping_address?: Json | null
           shipping_cents?: number
           shop_credit_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
-          stripe_session_id?: string | null
           stripe_invoice_id?: string | null
+          stripe_session_id?: string | null
           total_cents?: number
           updated_at?: string
         }
         Update: {
           auction_listing_id?: string | null
+          buyer_card_fingerprint?: string | null
+          buyer_country?: string | null
           buyer_id?: string
           buyer_ip?: string | null
-          buyer_card_fingerprint?: string | null
-          invoice_number?: string | null
           created_at?: string
           currency?: string
           discount_cents?: number
@@ -1018,18 +1283,26 @@ export type Database = {
           download_consent_at?: string | null
           download_consent_version?: string | null
           id?: string
+          invoice_number?: string | null
           listing_subscription_id?: string | null
           paid_at?: string | null
           shipping_address?: Json | null
           shipping_cents?: number
           shop_credit_cents?: number
           status?: Database["public"]["Enums"]["order_status"]
-          stripe_session_id?: string | null
           stripe_invoice_id?: string | null
+          stripe_session_id?: string | null
           total_cents?: number
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "orders_auction_listing_id_fkey"
+            columns: ["auction_listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "orders_discount_code_id_fkey"
             columns: ["discount_code_id"]
@@ -1050,11 +1323,11 @@ export type Database = {
         Row: {
           ai_api_key: string | null
           founding_year: number | null
-          launch_notice_enabled: boolean
-          hero_slides: Json
+          hero_slides: NonNullable<Json>
           id: number
+          launch_notice_enabled: boolean
           moderation_mode: string
-          operator_apps: Json
+          operator_apps: NonNullable<Json>
           physical_enabled: boolean
           platform_tax_mode: string
           updated_at: string
@@ -1063,11 +1336,11 @@ export type Database = {
         Insert: {
           ai_api_key?: string | null
           founding_year?: number | null
-          launch_notice_enabled?: boolean
-          hero_slides?: Json
+          hero_slides?: NonNullable<Json>
           id?: number
+          launch_notice_enabled?: boolean
           moderation_mode?: string
-          operator_apps?: Json
+          operator_apps?: NonNullable<Json>
           physical_enabled?: boolean
           platform_tax_mode?: string
           updated_at?: string
@@ -1075,11 +1348,11 @@ export type Database = {
         Update: {
           ai_api_key?: string | null
           founding_year?: number | null
-          launch_notice_enabled?: boolean
-          hero_slides?: Json
+          hero_slides?: NonNullable<Json>
           id?: number
+          launch_notice_enabled?: boolean
           moderation_mode?: string
-          operator_apps?: Json
+          operator_apps?: NonNullable<Json>
           physical_enabled?: boolean
           platform_tax_mode?: string
           updated_at?: string
@@ -1165,25 +1438,30 @@ export type Database = {
           campaign_opt_in: boolean
           created_at: string
           display_name: string | null
+          extra_storage_steps: number
           handle: string | null
           highlight_listing_id: string | null
           id: string
           is_pro: boolean
           is_verified: boolean
           onboarding_completed: boolean
+          payout_activated_at: string | null
+          payout_address: string | null
+          payout_enabled: boolean
+          payout_iban: string | null
+          payout_name: string | null
+          payout_stripe_account: string | null
           pro_expires_at: string | null
           referral_code: string | null
-          payout_name: string | null
-          payout_address: string | null
-          payout_iban: string | null
-          payout_stripe_account: string | null
-          payout_enabled: boolean
-          payout_activated_at: string | null
           shop_badges: NonNullable<Json>
+          shop_code_paused_at: string | null
           shop_imprint: string | null
           shop_sections: string[]
           shop_shipping_default: string | null
           shop_theme: NonNullable<Json>
+          storage_addon_status: string | null
+          storage_addon_stripe_customer_id: string | null
+          storage_addon_stripe_subscription_id: string | null
           suspended_until: string | null
           tax_status: string | null
           theme_color: string | null
@@ -1198,25 +1476,30 @@ export type Database = {
           campaign_opt_in?: boolean
           created_at?: string
           display_name?: string | null
+          extra_storage_steps?: number
           handle?: string | null
           highlight_listing_id?: string | null
           id: string
           is_pro?: boolean
           is_verified?: boolean
           onboarding_completed?: boolean
+          payout_activated_at?: string | null
+          payout_address?: string | null
+          payout_enabled?: boolean
+          payout_iban?: string | null
+          payout_name?: string | null
+          payout_stripe_account?: string | null
           pro_expires_at?: string | null
           referral_code?: string | null
-          payout_name?: string | null
-          payout_address?: string | null
-          payout_iban?: string | null
-          payout_stripe_account?: string | null
-          payout_enabled?: boolean
-          payout_activated_at?: string | null
           shop_badges?: NonNullable<Json>
+          shop_code_paused_at?: string | null
           shop_imprint?: string | null
           shop_sections?: string[]
           shop_shipping_default?: string | null
           shop_theme?: NonNullable<Json>
+          storage_addon_status?: string | null
+          storage_addon_stripe_customer_id?: string | null
+          storage_addon_stripe_subscription_id?: string | null
           suspended_until?: string | null
           tax_status?: string | null
           theme_color?: string | null
@@ -1230,28 +1513,76 @@ export type Database = {
           campaign_opt_in?: boolean
           created_at?: string
           display_name?: string | null
+          extra_storage_steps?: number
           handle?: string | null
           highlight_listing_id?: string | null
           id?: string
           is_pro?: boolean
           is_verified?: boolean
           onboarding_completed?: boolean
+          payout_activated_at?: string | null
+          payout_address?: string | null
+          payout_enabled?: boolean
+          payout_iban?: string | null
+          payout_name?: string | null
+          payout_stripe_account?: string | null
           pro_expires_at?: string | null
           referral_code?: string | null
-          payout_name?: string | null
-          payout_address?: string | null
-          payout_iban?: string | null
-          payout_stripe_account?: string | null
-          payout_enabled?: boolean
-          payout_activated_at?: string | null
           shop_badges?: NonNullable<Json>
+          shop_code_paused_at?: string | null
           shop_imprint?: string | null
           shop_sections?: string[]
           shop_shipping_default?: string | null
           shop_theme?: NonNullable<Json>
+          storage_addon_status?: string | null
+          storage_addon_stripe_customer_id?: string | null
+          storage_addon_stripe_subscription_id?: string | null
           suspended_until?: string | null
           tax_status?: string | null
           theme_color?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      referrals: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          pro_purchased: boolean
+          qualifying_sales: number
+          referee_id: string
+          referrer_id: string
+          reward_granted_at: string | null
+          reward_reason: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          pro_purchased?: boolean
+          qualifying_sales?: number
+          referee_id: string
+          referrer_id: string
+          reward_granted_at?: string | null
+          reward_reason?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          pro_purchased?: boolean
+          qualifying_sales?: number
+          referee_id?: string
+          referrer_id?: string
+          reward_granted_at?: string | null
+          reward_reason?: string | null
+          status?: string
           updated_at?: string
         }
         Relationships: []
@@ -1516,10 +1847,7 @@ export type Database = {
           code: string
           created_at: string
           id: string
-          max_uses: number | null
           seller_id: string
-          used_count: number
-          valid_until: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1530,10 +1858,7 @@ export type Database = {
           code: string
           created_at?: string
           id?: string
-          max_uses?: number | null
           seller_id: string
-          used_count?: number
-          valid_until?: string | null
         }
         Update: {
           active?: boolean
@@ -1543,10 +1868,7 @@ export type Database = {
           code?: string
           created_at?: string
           id?: string
-          max_uses?: number | null
           seller_id?: string
-          used_count?: number
-          valid_until?: string | null
         }
         Relationships: []
       }
@@ -1591,140 +1913,58 @@ export type Database = {
         }
         Relationships: []
       }
-      referrals: {
-        Row: {
-          id: string
-          referrer_id: string
-          referee_id: string
-          code: string
-          status: string
-          qualifying_sales: number
-          pro_purchased: boolean
-          reward_granted_at: string | null
-          reward_reason: string | null
-          created_at: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          referrer_id: string
-          referee_id: string
-          code: string
-          status?: string
-          qualifying_sales?: number
-          pro_purchased?: boolean
-          reward_granted_at?: string | null
-          reward_reason?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          status?: string
-          qualifying_sales?: number
-          pro_purchased?: boolean
-          reward_granted_at?: string | null
-          reward_reason?: string | null
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      founding_creators: {
-        Row: {
-          user_id: string
-          granted_at: string
-          granted_by: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          user_id: string
-          granted_at?: string
-          granted_by?: string | null
-        }
-        Update: {
-          granted_by?: string | null
-        }
-        Relationships: []
-      }
-      monthly_commission_invoices: {
-        Row: {
-          id: string
-          seller_id: string
-          year: number
-          month: number
-          invoice_number: string
-          commission_cents: number
-          tip_fee_cents: number
-          protection_cents: number
-          pro_subscription_cents: number
-          total_cents: number
-          created_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          seller_id: string
-          year: number
-          month: number
-          invoice_number?: string
-          commission_cents?: number
-          tip_fee_cents?: number
-          protection_cents?: number
-          pro_subscription_cents?: number
-          total_cents?: number
-          created_at?: string
-        }
-        Update: {
-          commission_cents?: number
-          tip_fee_cents?: number
-          protection_cents?: number
-          pro_subscription_cents?: number
-          total_cents?: number
-        }
-        Relationships: []
-      }
-      invoice_sequences: {
-        Row: {
-          kind: string
-          year: number
-          last_value: number
-        }
-        ComputedFields: never
-        Insert: {
-          kind: string
-          year: number
-          last_value?: number
-        }
-        Update: {
-          last_value?: number
-        }
-        Relationships: []
-      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      can_presave_listing: { Args: { _listing_id: string }; Returns: boolean }
+      chat_allowed: { Args: { _a: string; _b: string }; Returns: boolean }
       check_launch_cooldown: {
-        Args: { _scope: string; _subject_id: string; _window_seconds: number; _max_attempts: number }
+        Args: {
+          _max_attempts: number
+          _scope: string
+          _subject_id: string
+          _window_seconds: number
+        }
         Returns: boolean
       }
-      chat_allowed: { Args: { _a: string; _b: string }; Returns: boolean }
       complete_free_checkout: { Args: { _order_id: string }; Returns: boolean }
       consume_discount_code: { Args: { _code_id: string }; Returns: boolean }
       current_user_roles: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["app_role"][]
       }
+      delete_conversation_for_self: {
+        Args: { p_conversation_id: string }
+        Returns: undefined
+      }
       finalize_checkout_order: {
         Args: {
           _amount_total: number
-          _buyer_country?: string | null
+          _buyer_country?: string
           _currency: string
           _order_id: string
           _shipping_address: Json
           _stripe_session_id: string
         }
+        Returns: boolean
+      }
+      generate_license_key: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      get_creator_analytics: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          event_count: number
+          event_date: string
+          event_type: string
+          listing_id: string
+        }[]
+      }
+      grant_referral_bonus: {
+        Args: { _reason: string; _referee: string }
         Returns: boolean
       }
       has_role: {
@@ -1735,29 +1975,27 @@ export type Database = {
         Returns: boolean
       }
       is_account_active: { Args: Record<PropertyKey, never>; Returns: boolean }
-      grant_referral_bonus: { Args: { _referee: string; _reason: string }; Returns: boolean }
-      next_invoice_number: { Args: { _kind: string; _year: number }; Returns: string }
-      mark_conversation_read: { Args: { p_conversation_id: string }; Returns: undefined }
-      buyer_decide_dispute: { Args: { p_dispute_id: string; p_resolved: boolean }; Returns: undefined }
-      delete_conversation_for_self: { Args: { p_conversation_id: string }; Returns: undefined }
-      restore_conversation_for_self: { Args: { p_conversation_id: string }; Returns: undefined }
-      purge_expired_deleted_conversations: { Args: Record<PropertyKey, never>; Returns: number }
-      record_creator_analytics: {
-        Args: { p_entity_id: string; p_event_type: string; p_visitor_id: string }
-        Returns: undefined
+      listing_has_sales: { Args: { _listing_id: string }; Returns: boolean }
+      next_invoice_number: {
+        Args: { _kind: string; _year: number }
+        Returns: string
       }
-      get_creator_analytics: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          event_count: number
-          event_date: string
-          event_type: string
-          listing_id: string | null
-        }[]
+      place_listing_bid: {
+        Args: { _amount_cents: number; _listing_id: string }
+        Returns: Json
       }
       prepare_shop_credit: {
         Args: { _code: string; _order_id: string; _use_credit: boolean }
         Returns: number
+      }
+      public_listing_bids: {
+        Args: { _listing_id: string }
+        Returns: {
+          amount_cents: number
+          bidder_name: string
+          created_at: string
+          id: string
+        }[]
       }
       public_listing_file_info: {
         Args: { _listing_id: string }
@@ -1769,7 +2007,7 @@ export type Database = {
       public_listing_reviews: {
         Args: { _listing_id: string }
         Returns: {
-          body: string | null
+          body: string
           buyer_id: string
           created_at: string
           id: string
@@ -1777,8 +2015,8 @@ export type Database = {
           listing_id: string
           order_id: string
           rating: number
-          reviewer_avatar: string | null
-          reviewer_name: string | null
+          reviewer_avatar: string
+          reviewer_name: string
           seller_id: string
           verified_purchase: boolean
         }[]
@@ -1790,6 +2028,24 @@ export type Database = {
           recent_sales: number
           sales: number
         }[]
+      }
+      record_creator_analytics: {
+        Args: {
+          p_entity_id: string
+          p_event_type: string
+          p_visitor_id: string
+        }
+        Returns: undefined
+      }
+      record_listing_subscription_invoice: {
+        Args: {
+          _amount_paid: number
+          _currency: string
+          _stripe_invoice_id: string
+          _stripe_subscription_id: string
+          _subscription_id: string
+        }
+        Returns: string
       }
       redeem_founder_code: {
         Args: { _code: string }
@@ -1806,29 +2062,6 @@ export type Database = {
       reserve_discount_code: {
         Args: { _code_id: string; _order_id: string }
         Returns: boolean
-      }
-      record_listing_subscription_invoice: {
-        Args: {
-          _amount_paid: number
-          _currency: string
-          _stripe_invoice_id: string
-          _stripe_subscription_id: string
-          _subscription_id: string
-        }
-        Returns: string
-      }
-      place_listing_bid: {
-        Args: { _listing_id: string; _amount_cents: number }
-        Returns: Json
-      }
-      public_listing_bids: {
-        Args: { _listing_id: string }
-        Returns: {
-          id: string
-          amount_cents: number
-          created_at: string
-          bidder_name: string
-        }[]
       }
     }
     Enums: {
