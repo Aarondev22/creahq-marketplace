@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import {
   X,
   GripHorizontal,
@@ -21,8 +22,6 @@ import {
   LayoutList,
   Mail,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Landmark,
   Percent,
   Rocket,
@@ -90,6 +89,7 @@ function pauseIsActive(pausedUntil: string | null | undefined) {
 }
 
 export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClose: () => void; initialTab?: Tab }) {
+  const [askConfirm, askPrompt, confirmDialog] = useConfirmDialog();
   const [tab, setTab] = useState<Tab>(initialTab ?? "reports");
   useEffect(() => {
     if (open && initialTab) setTab(initialTab);
@@ -159,12 +159,6 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
   const tabBarRef = useRef<HTMLDivElement | null>(null);
   const tabDrag = useRef<{ startX: number; scrollLeft: number; moved: boolean } | null>(null);
   const tabDragMoved = useRef(false);
-
-  function scrollTabs(direction: -1 | 1) {
-    const el = tabBarRef.current;
-    if (!el) return;
-    el.scrollBy({ left: direction * Math.max(180, el.clientWidth * 0.6), behavior: "smooth" });
-  }
 
   function panelWidth() {
     return Math.min(size.w, window.innerWidth * 0.94);
@@ -399,6 +393,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
         endResize();
       }}
     >
+      {confirmDialog}
       <header
         className="flex cursor-grab items-center gap-2 border-b border-border bg-brand-soft/50 px-4 py-3 active:cursor-grabbing"
         onMouseDown={(e) => startDrag(e.clientX, e.clientY)}
@@ -417,17 +412,9 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
       </header>
 
       <div className="flex items-center gap-1 border-b border-border px-2 py-2">
-        <button
-          type="button"
-          onClick={() => scrollTabs(-1)}
-          aria-label="Tabs nach links"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-brand-soft hover:text-foreground"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
       <div
         ref={tabBarRef}
-        className="flex min-w-0 flex-1 cursor-grab select-none gap-1.5 overflow-x-auto px-0.5 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent active:cursor-grabbing"
+        className="flex min-w-0 flex-1 flex-wrap select-none gap-1.5 px-0.5"
         onMouseDown={(e) => {
           if (e.button !== 0) return;
           tabDrag.current = { startX: e.clientX, scrollLeft: e.currentTarget.scrollLeft, moved: false };
@@ -492,14 +479,6 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
           </button>
         ))}
       </div>
-        <button
-          type="button"
-          onClick={() => scrollTabs(1)}
-          aria-label="Tabs nach rechts"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-brand-soft hover:text-foreground"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -559,7 +538,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       {message.priority === "high" && (
                         <span className="rounded-full bg-destructive px-2 py-1 text-xs font-bold text-destructive-foreground">Wichtig</span>
                       )}
-                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-amber-500/10 text-amber-700"}`}>
+                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${message.handled ? "bg-muted text-muted-foreground" : "bg-gold/15 text-gold-foreground"}`}>
                         {message.handled ? "Erledigt" : "Offen"}
                       </span>
                     </span>
@@ -625,7 +604,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       </p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">{dispute.reason}</p>
                       {dispute.resolution_note && (
-                        <p className="mt-1 rounded-xl bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-800">{dispute.resolution_note}</p>
+                        <p className="mt-1 rounded-xl bg-gold/15 px-2 py-1 text-xs font-semibold text-gold-foreground">{dispute.resolution_note}</p>
                       )}
                     </div>
                     <time className="shrink-0 text-xs text-muted-foreground">
@@ -799,7 +778,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       />
                       {r.target_user_id && (
                         <details className="relative">
-                          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100">
+                          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full border border-gold/50 bg-gold/15 px-4 text-xs font-bold text-gold-foreground hover:bg-gold/25">
                             <Clock3 className="h-3.5 w-3.5" /> Pausieren
                           </summary>
                           <div className="absolute left-0 top-full z-10 mt-1 flex min-w-52 flex-col gap-1 rounded-2xl border border-border bg-card p-2 shadow-xl">
@@ -953,20 +932,20 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       <div className="mt-1 flex flex-wrap gap-1">
                         {l.moderation_status === "rejected" && <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-black text-destructive">Gesperrt</span>}
                         {pauseIsActive(l.paused_until) && (
-                          <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-black text-orange-800">Vom Admin pausiert</span>
+                          <span className="rounded-full bg-gold/20 px-2 py-0.5 text-xs font-black text-gold-foreground">Vom Admin pausiert</span>
                         )}
                         {l.status === "draft" && (
-                          <span className={`rounded-full px-2 py-0.5 text-xs font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : "bg-orange-100 text-orange-800"}`}>
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-black ${l.moderation_note === "seller_paused" ? "bg-gold/20 text-gold-foreground" : "bg-gold/20 text-gold-foreground"}`}>
                             {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : "Pausiert"}
                           </span>
                         )}
-                        {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-black text-blue-700">Offene Prüfung</span>}
+                        {l.moderation_status === "pending" && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-black text-brand-ink">Offene Prüfung</span>}
                         {l.moderation_note?.startsWith("KI") && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-black text-violet-700">KI</span>}
                       </div>
                       {l.moderation_note && <p className="mt-1 truncate text-xs text-muted-foreground">{l.moderation_note}</p>}
                       <p className="mt-0.5 text-xs font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
                       {pauseIsActive(l.paused_until) && (
-                        <p className="mt-0.5 text-xs font-semibold text-amber-700">
+                        <p className="mt-0.5 text-xs font-semibold text-gold-foreground">
                           Pausiert bis {new Date(l.paused_until!).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}
                         </p>
                       )}
@@ -985,7 +964,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                       variant="ghost"
                       label="Löschen"
                       onClick={async () => {
-                        if (!confirm("Listing löschen oder archivieren?")) return;
+                        if (!(await askConfirm({ title: "Listing löschen oder archivieren?", confirmLabel: "Löschen" }))) return;
                         const result = await doDeleteListing({ data: { id: l.id } });
                         toast.success(result.archived ? "Archiviert – Kaufbelege bleiben erhalten." : "Gelöscht.");
                         void load();
@@ -1054,11 +1033,11 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         <p className="text-xs text-muted-foreground">{l.seller_handle ? `@${l.seller_handle}` : (l.seller_name || "Creator")} · {(l.price_cents / 100).toFixed(2)} {l.currency?.toUpperCase()} · {l.category ?? "ohne Kategorie"}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-1">
                           {l.status === "published" && l.moderation_status === "approved" && !pauseIsActive(l.paused_until) && <span className="rounded-full bg-success/15 px-2 py-0.5 text-xs font-black text-success">Online</span>}
-                          {l.moderation_status === "pending" && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-black text-blue-700">Offene Prüfung</span>}
+                          {l.moderation_status === "pending" && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-black text-brand-ink">Offene Prüfung</span>}
                           {l.moderation_status === "rejected" && <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-black text-destructive">Gesperrt</span>}
-                          {pauseIsActive(l.paused_until) && <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-black text-orange-800">Vom Admin pausiert</span>}
+                          {pauseIsActive(l.paused_until) && <span className="rounded-full bg-gold/20 px-2 py-0.5 text-xs font-black text-gold-foreground">Vom Admin pausiert</span>}
                           {l.status !== "published" && (
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-black ${l.moderation_note === "seller_paused" ? "bg-amber-100 text-amber-800" : l.moderation_note === "admin_paused" ? "bg-orange-100 text-orange-800" : "bg-muted text-muted-foreground"}`}>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-black ${l.moderation_note === "seller_paused" || l.moderation_note === "admin_paused" ? "bg-gold/20 text-gold-foreground" : "bg-muted text-muted-foreground"}`}>
                               {l.moderation_note === "seller_paused" ? "Vom Verkäufer pausiert" : l.moderation_note === "admin_paused" ? "Vom Admin pausiert" : l.status === "archived" ? "Archiviert" : "Pausiert / Entwurf"}
                             </span>
                           )}
@@ -1067,7 +1046,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         {l.moderation_note && <p className="mt-1 truncate text-xs text-muted-foreground">{l.moderation_note}</p>}
                         <p className="mt-0.5 text-xs font-semibold text-muted-foreground">{formatModerationTime(l.moderation_at)}</p>
                         {pauseIsActive(l.paused_until) && (
-                          <p className="mt-0.5 text-xs font-semibold text-amber-700">
+                          <p className="mt-0.5 text-xs font-semibold text-gold-foreground">
                             Pausiert bis {new Date(l.paused_until!).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}
                           </p>
                         )}
@@ -1098,7 +1077,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         variant="ghost"
                         label="Warnung"
                         onClick={async () => {
-                          const reason = window.prompt("Grund für die Warnung (optional):", "");
+                          const reason = await askPrompt({ title: "Warnung senden", inputLabel: "Grund für die Warnung (optional)", confirmLabel: "Warnung senden" });
                           if (reason === null) return;
                           await doWarnListing({ data: { id: l.id, note: reason.trim() || undefined } });
                           toast.success("Warnung gesendet");
@@ -1226,7 +1205,7 @@ export function AdminPanel({ open, onClose, initialTab }: { open: boolean; onClo
                         variant="ghost"
                         label="Warnung"
                         onClick={async () => {
-                          const reason = window.prompt("Grund für die Warnung (optional):", "");
+                          const reason = await askPrompt({ title: "Warnung senden", inputLabel: "Grund für die Warnung (optional)", confirmLabel: "Warnung senden" });
                           if (reason === null) return;
                           await doWarnUser({ data: { userId: u.id, note: reason.trim() || undefined } });
                           toast.success("Warnung gesendet");
@@ -1641,7 +1620,7 @@ function Action({
           : variant === "verified"
           ? "border-success bg-success/15 text-success hover:bg-success/25"
           : variant === "success"
-          ? "border-green-500 bg-green-100 text-green-900 hover:bg-green-200"
+          ? "border-success bg-success/15 text-success hover:bg-success/25"
           : variant === "danger"
           ? "border-destructive bg-destructive/15 text-destructive hover:bg-destructive/25"
           : variant === "admin"

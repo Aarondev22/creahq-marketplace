@@ -7,6 +7,7 @@ import {
   MIN_FEE_CENTS,
   PRO_MIN_FEE_CENTS,
 } from "@/lib/fees";
+import { PRO_LISTING_LIMIT_UPGRADED } from "@/lib/listing-limits";
 import { PRO_MONTHLY_PRICE_LABEL } from "@/lib/tax-rules";
 
 const euro = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
@@ -21,7 +22,7 @@ const topics = [
       ["Wie bezahle ich?", "Der Checkout wird über Stripe abgewickelt. Welche Zahlungsmethoden für deinen Kauf verfügbar sind, siehst du direkt beim Bezahlen."],
       ["Die Datei funktioniert nicht – was kann ich tun?", "Schreibe dem Verkäufer über den Chat und nenne das Produkt, das Dateiformat und die Fehlermeldung. Wenn ihr keine Lösung findet, kannst du den Vorgang über deine Bestellung melden."],
       ["Kann ich die Datei vor dem Kauf testen?", "Das hängt vom jeweiligen Produkt ab. Verkäufer können Vorschauen oder Beispieldateien bereitstellen; prüfe die Produktbeschreibung und frage bei offenen Punkten im Chat nach."],
-      ["Wie funktioniert der Käuferschutz?", "Der Käuferschutz wird im Checkout für den Produktpreis berechnet. Er ersetzt nicht die Prüfung der Produktbeschreibung oder gesetzliche Rechte. Trinkgeld wird davon nicht umfasst."],
+      ["Wie funktioniert der Käuferschutz?", `Der Käuferschutz (${String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + ${euro(BUYER_PROTECTION_FIXED_CENTS)}) wird nur bei Produktkäufen und Auktionen berechnet. Er fällt nicht an bei Gratis-Downloads, Trinkgeld, Pro-Abo oder Speicher-Add-on. Er ersetzt nicht die Prüfung der Produktbeschreibung oder gesetzliche Rechte.`],
       ["Kann ich einen Kauf widerrufen?", "Bei digitalen Inhalten gelten besondere Widerrufsregeln. Im Checkout wirst du vor der Zahlung um eine ausdrückliche Zustimmung zur sofortigen Bereitstellung gebeten. Lies dazu die Widerrufsinformationen."],
     ],
   },
@@ -33,7 +34,7 @@ const topics = [
       ["Welche Produkte kann ich anbieten?", "CreaHQ ist auf digitale Produkte ausgerichtet. Stelle Dateien und Downloads ein und beschreibe klar, was enthalten ist und welche Nutzung erlaubt ist."],
       ["Warum brauche ich rechtliche Angaben für meinen Shop?", "Vor der Veröffentlichung verlangt CreaHQ Impressumsangaben für den Shop. Hinterlege die erforderlichen Informationen in deinen Einstellungen oder direkt beim Erstellen des ersten Listings."],
       ["Wie finde ich heraus, welche Gebühren anfallen?", "Die Gebühren hängen von deinem Tarif und deiner aktuellen Verkaufsstufe ab. Die Übersicht enthält Beispiele und Mindestgebühren; dein Dashboard zeigt Verkäufe und Auszahlungsstatus."],
-      ["Was bietet Pro für 5,49 € im Monat?", "Pro senkt die Provision auf 10 % + 0,30 € (mindestens 0,50 €) und bis auf 5 %, gibt 20 GB Speicher, bis zu 50 Produkte und Pro Spotlight. Dazu kommen HTML/CSS-Editor und Shop-Designs. Der direkte Abo-Abschluss ist derzeit wegen Wartungsarbeiten nicht verfügbar; vorhandene Aktionscodes kannst du weiterhin einlösen."],
+      [`Was bietet Pro für ${PRO_MONTHLY_PRICE_LABEL} im Monat?`, `Pro senkt die Provision auf ${FEES.proDigitalStartPct} % + ${euro(FEES.proFixedCents)} (mindestens ${euro(PRO_MIN_FEE_CENTS)}) und bis auf ${FEES.proFloorPct} %, gibt 20 GB Speicher, bis zu ${PRO_LISTING_LIMIT_UPGRADED} Produkte und Pro Spotlight. Dazu kommen HTML/CSS-Editor und Shop-Designs. Der direkte Abo-Abschluss ist derzeit wegen Wartungsarbeiten nicht verfügbar; vorhandene Aktionscodes kannst du weiterhin einlösen.`],
       ["Wie kann ich mein Produkt besser präsentieren?", "Nutze einen konkreten Titel, klare Vorschaubilder und vollständige Angaben zu Inhalt, Dateiformat und Nutzungsrechten. Teile deinen Shop-Link über deine eigenen Kanäle."],
     ],
   },

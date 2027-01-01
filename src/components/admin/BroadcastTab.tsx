@@ -401,7 +401,7 @@ export function BroadcastTab() {
                   : `An Zielgruppe senden${selectedUserIds.length ? ` (${selectedUserIds.length} bestimmte Nutzer)` : ""}`}
             </button>
             {!canSendBulk && (
-              <p className="text-xs font-semibold text-amber-700">
+              <p className="text-xs font-semibold text-gold-foreground">
                 Wähle mindestens eine Zielgruppe oder bestimmte Nutzer aus.
               </p>
             )}

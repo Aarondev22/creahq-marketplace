@@ -358,7 +358,7 @@ function CartPage() {
                         type="button"
                         aria-label={`${item.title} entfernen`}
                         onClick={() => removeItem(item.id)}
-                        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600"
+                        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -366,7 +366,7 @@ function CartPage() {
                   </div>
 
                   {item.kind !== "digital" && (
-                    <p className="mt-3 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800">
+                    <p className="mt-3 rounded-xl bg-gold/15 px-3 py-2 text-xs font-semibold text-gold-foreground">
                       Dieses frühere Listing ist nicht mehr verfügbar. CreaHQ unterstützt nur digitale Produkte.
                     </p>
                   )}
@@ -573,7 +573,7 @@ function CartPage() {
               disabled={busy || items.length === 0 || authLoading || !waiver || hasInvalidCustomTips || hasUnsupportedItems}
               className="group relative mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground transition-all duration-300 hover:shadow-[0_0_22px_color-mix(in_oklab,var(--brand)_35%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-[600%]" />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 bg-gradient-to-r from-transparent via-primary-foreground/20 to-transparent transition-transform duration-700 group-hover:translate-x-[600%]" />
               {busy ? <Loader2 className="relative z-10 h-4 w-4 animate-spin" /> : <Lock className="relative z-10 h-4 w-4" />}
               <span className="relative z-10">{busy ? "Checkout wird geöffnet …" : "Sicher bezahlen"}</span>
             </button>

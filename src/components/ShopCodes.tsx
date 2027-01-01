@@ -268,7 +268,7 @@ export function ShopCodes({ creator }: { creator: boolean }) {
                             : "Unbegrenzt gültig"}
                         </span>
                         {expired && <span className="font-bold text-destructive">Abgelaufen</span>}
-                        {!expired && exhausted && <span className="font-bold text-amber-700">Aufgebraucht</span>}
+                        {!expired && exhausted && <span className="font-bold text-gold-foreground">Aufgebraucht</span>}
                       </p>
                     </div>
                     <Button

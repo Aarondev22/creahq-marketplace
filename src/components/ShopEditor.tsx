@@ -118,7 +118,7 @@ export function ShopEditor({ userId }: { userId: string }) {
 
       {/* Vorschau */}
       <div className="overflow-hidden rounded-3xl border border-border">
-        <div className="relative h-28 bg-gradient-to-br from-brand-soft via-brand/20 to-amber-100/60 sm:h-36">
+        <div className="relative h-28 bg-gradient-to-br from-brand-soft via-brand/20 to-gold/20 sm:h-36">
           {bannerUrl && <img src={bannerUrl} alt="" className="h-full w-full object-cover" />}
         </div>
         <div className="flex items-end gap-4 bg-card p-4">

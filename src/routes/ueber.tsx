@@ -7,6 +7,10 @@ export const Route = createFileRoute("/ueber")({
     meta: [
       { title: "Über CreaHQ" },
       { name: "description", content: "Ein Marktplatz, auf dem unabhängige Kreative digitale Produkte anbieten und Käufer neue Ideen entdecken." },
+      { property: "og:title", content: "Über CreaHQ" },
+      { property: "og:description", content: "Ein Marktplatz für digitale Produkte von unabhängigen Kreativen." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AboutPage,

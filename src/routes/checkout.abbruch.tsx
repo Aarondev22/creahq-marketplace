@@ -21,7 +21,7 @@ export const Route = createFileRoute("/checkout/abbruch")({
 function CancelPage() {
   return (
     <div className="mx-auto max-w-lg px-6 py-24 text-center">
-      <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-amber-100 text-amber-600">
+      <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-gold/15 text-gold-foreground">
         <XCircle className="h-10 w-10" />
       </div>
       <h1 className="mt-6 font-display text-4xl font-black text-brand-ink">Abgebrochen — alles gut.</h1>

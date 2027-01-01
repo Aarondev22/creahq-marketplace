@@ -174,7 +174,7 @@ export function SlideWizardForm({
         }
         onSubmit();
       }}
-      className="flex flex-col gap-3 rounded-2xl border border-brand/40 bg-card p-3"
+      className="flex flex-col gap-4 rounded-2xl border border-brand/40 bg-card p-4"
     >
       <div className="flex items-center justify-between">
         <div>
@@ -193,7 +193,7 @@ export function SlideWizardForm({
         </button>
       </div>
 
-      <ol className={`grid gap-1 ${steps.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+      <ol className={`grid gap-2 ${steps.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-1 sm:grid-cols-3"}`}>
         {steps.map((entry, index) => {
           const active = stepIndex === index;
           const done = stepIndex > index;
@@ -203,7 +203,7 @@ export function SlideWizardForm({
                 type="button"
                 onClick={() => setStepId(entry.id)}
                 aria-current={active ? "step" : undefined}
-                className={`flex w-full items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition ${
+                className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
                   active
                     ? "border-brand bg-brand-soft text-brand-ink"
                     : done
@@ -218,7 +218,7 @@ export function SlideWizardForm({
                 >
                   {done ? <Check className="h-3 w-3" /> : index + 1}
                 </span>
-                <span className="truncate text-xs font-bold">{entry.label}</span>
+                <span className="text-xs font-bold leading-snug">{entry.label}</span>
               </button>
             </li>
           );
@@ -230,7 +230,7 @@ export function SlideWizardForm({
           <p className="text-xs leading-relaxed text-muted-foreground">
             Was soll der Slide zeigen? Nur passende Optionen erscheinen in den nächsten Schritten.
           </p>
-          <div className="grid gap-1.5 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {HERO_SLIDE_TYPES.map((t) => {
               const active = value.type === t.value;
               return (
@@ -259,7 +259,7 @@ export function SlideWizardForm({
           <p className="text-xs leading-relaxed text-muted-foreground">
             Wähle einen Hintergrund. Ein Bild liegt später über dem Hintergrund.
           </p>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {HERO_SLIDE_TEMPLATES.map((template) => {
                   const active = value.template === template.key && !value.bgColor;
                   return (
@@ -473,7 +473,7 @@ export function SlideWizardForm({
             </div>
           )}
 
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Badge">
               <input
                 className={inputCls}
@@ -513,7 +513,7 @@ export function SlideWizardForm({
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               {isVideo ? "Video & Vorschaubild" : "Bild"}
             </span>
-            <div className="grid grid-cols-3 gap-1 rounded-2xl border border-border p-1">
+            <div className="grid grid-cols-1 gap-1.5 rounded-2xl border border-border p-1.5 sm:grid-cols-3">
               {(
                 [
                   ["creahq", "Aus CreaHQ"],
@@ -742,7 +742,7 @@ export function SlideWizardForm({
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-border p-2.5">
+    <div className="flex flex-col gap-3.5 rounded-xl border border-border p-4">
       <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{title}</span>
       {children}
     </div>

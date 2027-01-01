@@ -1273,13 +1273,18 @@ export const saveSellerPayoutDetails = createServerFn({ method: "POST" })
     address?: unknown;
     iban?: unknown;
     stripeAccount?: unknown;
+    adultConfirmed?: unknown;
   }) => ({
     name: String(d?.name ?? "").trim().slice(0, 200),
     address: String(d?.address ?? "").trim().slice(0, 500),
     iban: String(d?.iban ?? "").trim().replace(/\s+/g, "").toUpperCase().slice(0, 40),
     stripeAccount: String(d?.stripeAccount ?? "").trim().slice(0, 120),
+    adultConfirmed: d?.adultConfirmed === true,
   }))
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    if (!data.adultConfirmed) {
+      throw new Error("Bitte bestätige, dass du mindestens 18 Jahre alt bist oder die Zustimmung deiner Erziehungsberechtigten vorliegt.");
+    }
     if (data.name.length < 2) throw new Error("Bitte gib deinen Namen für die Auszahlung an.");
     if (data.address.length < 5) throw new Error("Bitte gib deine Anschrift für die Auszahlung an.");
     const ibanValid = /^[A-Z]{2}[0-9A-Z]{13,32}$/.test(data.iban);

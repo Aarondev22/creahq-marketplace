@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Landmark, Pencil, Plus, Receipt, ShieldCheck, Trash2, TrendingUp, Wallet } from "lucide-react";
+import { Download, Landmark, Pencil, Plus, ShieldCheck, Trash2, TrendingUp, Wallet } from "lucide-react";
 import {
   fetchOperatorDashboard,
   saveOperatorApps,
@@ -13,11 +13,7 @@ import {
   KLEINUNTERNEHMER_FOUNDING_YEAR_LIMIT_CENTS,
   KLEINUNTERNEHMER_PREV_YEAR_LIMIT_CENTS,
   PLATFORM_TAX_MODE_LABEL,
-  STRIPE_WORST_CASE_FIXED_CENTS,
-  STRIPE_WORST_CASE_PERCENT,
-  PRO_MONTHLY_PRICE_LABEL,
   buildCsv,
-  estimateTaxCents,
   splitGrossForTax,
   taxNotice,
   vatLimitProgress,
@@ -208,18 +204,6 @@ export function OperatorDashboard() {
   const parsedFoundingYear = foundingYear === "" ? null : Number(foundingYear);
   const vat = vatLimitProgress(data.yearRevenueCents, { foundingYear: parsedFoundingYear, currentYear: year });
   const activeLimit = vat.activeLimitCents;
-  const monthTax = estimateTaxCents({
-    revenueCents: data.monthRevenueCents,
-    paymentVolumeCents: data.monthPaymentVolumeCents,
-    paymentCount: data.monthPayments,
-    mode: data.platformTaxMode,
-  });
-  const yearTax = estimateTaxCents({
-    revenueCents: data.yearRevenueCents,
-    paymentVolumeCents: data.yearPaymentVolumeCents,
-    paymentCount: data.yearPayments,
-    mode: data.platformTaxMode,
-  });
   const yearOptions = Array.from({ length: 12 }, (_, index) => year - index);
   if (parsedFoundingYear && !yearOptions.includes(parsedFoundingYear)) yearOptions.push(parsedFoundingYear);
 
@@ -238,10 +222,8 @@ export function OperatorDashboard() {
       <section aria-label="Betreiber-Kennzahlen" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Metric icon={<Wallet className="h-5 w-5" />} label="Provisionen" value={euro(data.commissionCents)} hint={`davon ${euro(data.tipFeeCents)} Trinkgeld-Gebühren`} />
         <Metric icon={<ShieldCheck className="h-5 w-5" />} label="Käuferschutzgebühren gesamt" value={euro(data.protectionCents)} />
-        <Metric icon={<Receipt className="h-5 w-5" />} label="Pro-Abo-Umsätze" value={euro(data.proSubscriptionCents)} hint={`${data.activeProCount} bezahlte Abos × ${PRO_MONTHLY_PRICE_LABEL} (kein Pro-Checkout; Geschenk-/Code-Pro zählt nicht)`} />
         <Metric icon={<TrendingUp className="h-5 w-5" />} label="Brutto-Gesamtvolumen (GMV)" value={euro(data.gmvCents)} hint="Produkte, Versand und Trinkgeld" />
         <Metric icon={<Landmark className="h-5 w-5" />} label="Offene Treuhand" value={euro(data.openEscrowCents)} hint="noch nicht freigegebene Bestellungen" />
-        <Metric icon={<Wallet className="h-5 w-5" />} label={`Umsatz ${year}`} value={euro(data.yearRevenueCents)} hint="Provisionen, Käuferschutz und Pro-Abos" />
       </section>
 
       <section className="rounded-3xl border border-border bg-card p-5 sm:p-6">
@@ -321,51 +303,6 @@ export function OperatorDashboard() {
             {yearMessage && <p className="mt-2 text-xs font-semibold text-brand-ink">{yearMessage}</p>}
           </div>
         </div>
-      </section>
-
-      <section className="rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="Steuer-Überblick">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="font-display text-xl font-black text-brand-ink">Steuer-Überblick (Richtwert)</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Schätzung aus Provisionen, Käuferschutz und Pro-Abos. Keine Steuerberatung.
-            </p>
-          </div>
-        </div>
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[520px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                <th className="py-2 pr-3">Zeitraum</th>
-                <th className="py-2 pr-3 text-right">Umsatz</th>
-                <th className="py-2 pr-3 text-right">davon MwSt.</th>
-                <th className="py-2 pr-3 text-right">Stripe (Worst Case)</th>
-                <th className="py-2 text-right">Verbleibend vor ESt./GewSt.</th>
-              </tr>
-            </thead>
-            <tbody className="text-brand-ink">
-              <tr className="border-b border-border/60">
-                <td className="py-2.5 pr-3 font-semibold">Dieser Monat</td>
-                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(monthTax.grossCents)}</td>
-                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(monthTax.vatCents)}</td>
-                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(monthTax.stripeFeeCents)}</td>
-                <td className="py-2.5 text-right font-bold tabular-nums">{euro(monthTax.remainingCents)}</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 pr-3 font-semibold">Laufendes Jahr {year}</td>
-                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(yearTax.grossCents)}</td>
-                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(yearTax.vatCents)}</td>
-                <td className="py-2.5 pr-3 text-right tabular-nums">{euro(yearTax.stripeFeeCents)}</td>
-                <td className="py-2.5 text-right font-bold tabular-nums">{euro(yearTax.remainingCents)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-3 text-xs text-muted-foreground">
-          Stripe-Gebühren als Puffer mit {String(STRIPE_WORST_CASE_PERCENT).replace(".", ",")} % + {euroDecimal(STRIPE_WORST_CASE_FIXED_CENTS)} € je Zahlung auf den vollen Zahlbetrag inklusive Verkäuferanteil. Bezahlte Pro-Abos würden als eigene Zahlung zählen; Geschenk- und Code-Pro sind ausgenommen. Der direkte Pro-Abschluss ist derzeit nicht verfügbar, daher fallen derzeit keine Pro-Umsätze an.
-          {data.platformTaxMode === "kleinunternehmer" ? " Aktuell Kleinunternehmer: keine MwSt. ausgewiesen." : " Aktuell regelbesteuert: MwSt. ist im Umsatz enthalten und herausgerechnet."}
-          {" "}Keine Steuerberatung.
-        </p>
       </section>
 
       <section className="rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="Meine Apps & Kosten">

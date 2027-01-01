@@ -50,7 +50,7 @@ export function ReportButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm font-bold text-muted-foreground transition hover:border-red-400 hover:text-red-500 ${className}`}
+        className={`inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm font-bold text-muted-foreground transition hover:border-destructive hover:text-destructive ${className}`}
       >
         <Flag className="h-4 w-4" /> {label}
       </button>

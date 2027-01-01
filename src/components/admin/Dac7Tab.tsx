@@ -71,7 +71,7 @@ export function Dac7Tab({ rows }: { rows: Dac7SellerRow[] }) {
                 <td className="p-3 tabular-nums">{euro(row.grossCents)}</td>
                 <td className="p-3">
                   {row.missingTaxData ? (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
+                    <span className="rounded-full bg-gold/20 px-2 py-0.5 font-bold text-gold-foreground">
                       fehlen
                     </span>
                   ) : (

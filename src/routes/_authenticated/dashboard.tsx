@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X, Users, FileText, Gavel } from "lucide-react";
@@ -95,6 +96,7 @@ const ROLE_LABELS: Record<string, string> = { buyer: "Käufer", seller: "Verkäu
 
 function Dashboard() {
   const { roles, isAdmin } = useAuth();
+  const [askConfirm, , confirmDialog] = useConfirmDialog();
   const [view, setView] = useState<"operator" | "normal">("operator");
   const [listings, setListings] = useState<MyListing[]>([]);
   const [orders, setOrders] = useState<MyOrder[]>([]);
@@ -122,6 +124,7 @@ function Dashboard() {
   const [payoutFormOpen, setPayoutFormOpen] = useState(false);
   const [payoutSaving, setPayoutSaving] = useState(false);
   const [payoutForm, setPayoutForm] = useState({ name: "", address: "", iban: "", stripeAccount: "" });
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [creatorAnalytics, setCreatorAnalytics] = useState<CreatorAnalyticsEvent[]>([]);
   const [subscriptions, setSubscriptions] = useState<BuyerListingSubscription[]>([]);
   const [cancellingSubscriptionId, setCancellingSubscriptionId] = useState<string | null>(null);
@@ -275,7 +278,7 @@ function Dashboard() {
   }, []);
 
   async function deleteListing(id: string) {
-    if (!confirm("Wirklich löschen? Die Produktdateien werden sofort aus dem Speicher entfernt.")) return;
+    if (!(await askConfirm({ title: "Produkt löschen?", description: "Wirklich löschen? Die Produktdateien werden sofort aus dem Speicher entfernt.", confirmLabel: "Löschen" }))) return;
     try {
       const removedBytes = listings.find((l) => l.id === id) ? 0 : 0;
       await deleteListingOwn({ data: { id } });
@@ -291,11 +294,16 @@ function Dashboard() {
 
   async function savePayout() {
     if (payoutSaving) return;
+    if (!adultConfirmed) {
+      toast.error("Bitte bestätige zuerst, dass du mindestens 18 Jahre alt bist oder die Zustimmung deiner Erziehungsberechtigten vorliegt.");
+      return;
+    }
     setPayoutSaving(true);
     try {
-      await saveSellerPayoutDetails({ data: payoutForm });
+      await saveSellerPayoutDetails({ data: { ...payoutForm, adultConfirmed } });
       setSellerInfo((s) => (s ? { ...s, ...payoutForm, payoutEnabled: true } : s));
       setPayoutFormOpen(false);
+      setAdultConfirmed(false);
       toast.success("Auszahlung aktiviert.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Auszahlungsdaten konnten nicht gespeichert werden.");
@@ -385,7 +393,7 @@ function Dashboard() {
   }
 
   async function cancelSubscription(subscriptionId: string) {
-    if (!confirm("Möchtest du dieses Abo zum Ende des aktuellen Abrechnungszeitraums kündigen?")) return;
+    if (!(await askConfirm({ title: "Abo kündigen?", description: "Möchtest du dieses Abo zum Ende des aktuellen Abrechnungszeitraums kündigen?", confirmLabel: "Kündigen" }))) return;
     setCancellingSubscriptionId(subscriptionId);
     try {
       await cancelListingSubscription({ data: { subscriptionId } });
@@ -547,8 +555,17 @@ function Dashboard() {
                 <input value={payoutForm.stripeAccount} onChange={(e) => setPayoutForm((f) => ({ ...f, stripeAccount: e.target.value }))} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 font-mono text-sm font-normal" placeholder="acct_…" />
               </label>
               <p className="text-xs text-muted-foreground sm:col-span-2">Als gewerblicher Verkäufer erscheinen Name und Anschrift unter „Anbieter-Informationen“ am Produkt. Privat/Hobby-Creator: Adresse bleibt intern.</p>
+              <label className="flex items-start gap-2.5 rounded-2xl border border-border px-3.5 py-3 text-xs leading-5 text-brand-ink sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={adultConfirmed}
+                  onChange={(e) => setAdultConfirmed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand,#7c3aed)]"
+                />
+                <span>Ich bestätige, dass ich mindestens 18 Jahre alt bin (oder die Zustimmung meiner Erziehungsberechtigten vorliegt).</span>
+              </label>
               <div className="sm:col-span-2">
-                <button type="button" onClick={() => void savePayout()} disabled={payoutSaving} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-50">
+                <button type="button" onClick={() => void savePayout()} disabled={payoutSaving || !adultConfirmed} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-50">
                   <Check className="h-4 w-4" /> {payoutSaving ? "Speichere …" : "Auszahlungsdaten speichern"}
                 </button>
               </div>
@@ -639,7 +656,7 @@ function Dashboard() {
             Vorjahresgrenze 25.000 € · Jahresgrenze 100.000 €. Keine Steuerberatung.
           </p>
           {annualVat.exceedsPrevYearLimit && (
-            <p className="mt-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
+            <p className="mt-2 text-xs font-semibold text-gold-foreground">
               Die 25.000 €-Grenze des Vorjahres ist überschritten. Bitte steuerlich prüfen.
             </p>
           )}
@@ -971,7 +988,7 @@ function Dashboard() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {listings.map((l) => (
                 <motion.div key={l.id} whileHover={{ y: -3 }} className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm transition-shadow hover:shadow-lg">
-                  <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
+                  <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-gold/15">
                     {l.cover_url && <img src={l.cover_url} alt={l.title} className="h-full w-full object-cover" />}
                   </div>
                   <div className="p-4">
@@ -1059,7 +1076,7 @@ function Dashboard() {
                           </button>
                         )
                       )}
-                      <button onClick={() => deleteListing(l.id)} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-red-50 px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-100">
+                      <button onClick={() => deleteListing(l.id)} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive hover:bg-destructive/15">
                         <Trash2 className="h-4 w-4" /> Löschen
                       </button>
                     </div>
@@ -1090,7 +1107,7 @@ function Dashboard() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {favorites.filter((f) => f.listing).map((f) => (
                 <motion.div key={f.id} whileHover={{ y: -3 }} className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm transition-shadow hover:shadow-lg">
-                  <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
+                  <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-gold/15">
                     {f.listing!.cover_url && <img src={f.listing!.cover_url} alt={f.listing!.title} className="h-full w-full object-cover" />}
                   </div>
                   <div className="p-4">
@@ -1106,7 +1123,7 @@ function Dashboard() {
                       ) : (
                         <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground">Derzeit nicht öffentlich verfügbar</span>
                       )}
-                      <button onClick={() => removeFavorite(f.id)} className="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100">
+                      <button onClick={() => removeFavorite(f.id)} className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/15">
                         <Trash2 className="h-3 w-3" /> Entfernen
                       </button>
                     </div>
@@ -1135,9 +1152,10 @@ function Dashboard() {
     </div>
   );
 
-  if (!isAdmin) return content;
+  if (!isAdmin) return <>{content}{confirmDialog}</>;
   return (
     <>
+      {confirmDialog}
       <div className="page-shell pb-0 pt-8">
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-border bg-card p-4">
           <div>
@@ -1448,7 +1466,7 @@ function PurchasedItemCard({
             >
               <KeyRound className="h-4 w-4 shrink-0 text-brand" />
               <span className="truncate font-mono tracking-wide">{item.license_key}</span>
-              {copiedKey ? <Check className="h-4 w-4 shrink-0 text-emerald-600" /> : <Copy className="h-4 w-4 shrink-0 text-muted-foreground" />}
+              {copiedKey ? <Check className="h-4 w-4 shrink-0 text-success" /> : <Copy className="h-4 w-4 shrink-0 text-muted-foreground" />}
             </button>
           )}
           {reviewed ? (
@@ -1505,7 +1523,7 @@ function PurchasedItemCard({
                         type="button"
                         aria-label={`${file.name} entfernen`}
                         onClick={() => setReviewImages((current) => current.filter((_, i) => i !== index))}
-                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -1741,7 +1759,7 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                                   type="button"
                                   onClick={() => void decideDispute(dispute.id, true)}
                                   disabled={decidingDispute === dispute.id}
-                                  className="min-h-9 rounded-full border border-emerald-600/30 px-3 text-xs font-bold text-emerald-700 disabled:opacity-50"
+                                  className="min-h-9 rounded-full border border-success/40 px-3 text-xs font-bold text-success disabled:opacity-50"
                                 >
                                   Gelöst
                                 </button>
@@ -1939,9 +1957,9 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
         </div>
       )}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-amber-700">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
-        <div className="rounded-3xl border border-red-200 bg-red-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-red-700">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
-        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-emerald-700">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
+        <div className="rounded-3xl border border-gold/40 bg-gold/15 p-5"><div className="text-xs font-bold uppercase tracking-widest text-gold-foreground">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
+        <div className="rounded-3xl border border-destructive/30 bg-destructive/10 p-5"><div className="text-xs font-bold uppercase tracking-widest text-destructive">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
+        <div className="rounded-3xl border border-success/40 bg-success/15 p-5"><div className="text-xs font-bold uppercase tracking-widest text-success">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
       </div>
       <ul className="space-y-3">
         {sales.map((s) => (
@@ -1972,10 +1990,10 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                   const escrow = escrowState(s.created_at, s.report?.status === "open");
                   const releaseDate = new Date(new Date(s.created_at).getTime() + 10 * 86_400_000).toLocaleDateString("de-DE");
                   const status = escrow.state === "held"
-                    ? { label: "In 10-Tage-Treuhand", detail: `Bis ${releaseDate} · noch ${escrow.daysLeft} Tag${escrow.daysLeft === 1 ? "" : "e"}`, className: "border-amber-300 bg-amber-500/10 text-amber-700" }
+                    ? { label: "In 10-Tage-Treuhand", detail: `Bis ${releaseDate} · noch ${escrow.daysLeft} Tag${escrow.daysLeft === 1 ? "" : "e"}`, className: "border-gold/50 bg-gold/15 text-gold-foreground" }
                     : escrow.state === "frozen"
-                      ? { label: "Treuhand pausiert", detail: "Offene Meldung", className: "border-red-300 bg-red-500/10 text-red-700" }
-                      : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-emerald-300 bg-emerald-500/10 text-emerald-700" };
+                      ? { label: "Treuhand pausiert", detail: "Offene Meldung", className: "border-destructive/40 bg-destructive/10 text-destructive" }
+                      : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-success/40 bg-success/15 text-success" };
                   return (
                     <>
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border/70 pt-3 text-xs sm:grid-cols-4">
@@ -2007,9 +2025,9 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                 })()}
               </div>
               {s.listing_kind !== "service" ? null : s.shipment ? (
-                <div className="rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm">
-                  <div className="text-xs font-bold uppercase tracking-widest text-emerald-700">Versendet mit {s.shipment.carrier}</div>
-                  <div className="font-mono text-sm font-bold text-emerald-800">{s.shipment.tracking_number}</div>
+                <div className="rounded-2xl bg-success/15 px-4 py-2.5 text-sm">
+                  <div className="text-xs font-bold uppercase tracking-widest text-success">Versendet mit {s.shipment.carrier}</div>
+                  <div className="font-mono text-sm font-bold text-brand-ink">{s.shipment.tracking_number}</div>
                 </div>
               ) : (
                 <button
@@ -2273,11 +2291,11 @@ type StatTone = "brand" | "emerald" | "amber" | "sky" | "violet" | "rose";
 function StatCard({ icon, label, value, hint, tone = "brand" }: { icon: React.ReactNode; label: string; value: string; hint?: string; tone?: StatTone }) {
   const tones: Record<StatTone, string> = {
     brand: "bg-brand-soft text-brand",
-    emerald: "bg-emerald-500/10 text-emerald-600",
-    amber: "bg-amber-500/10 text-amber-600",
-    sky: "bg-sky-500/10 text-sky-600",
-    violet: "bg-violet-500/10 text-violet-600",
-    rose: "bg-rose-500/10 text-rose-600",
+    emerald: "bg-success/15 text-success",
+    amber: "bg-gold/15 text-gold-foreground",
+    sky: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    violet: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
+    rose: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
   };
   return (
     <div className="rounded-3xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
@@ -2324,12 +2342,12 @@ function EmptyListings() {
 
 function listingStatus(l: MyListing): { label: string; className: string } {
   if (l.kind !== "digital") return { label: "Nicht verfügbar · nur digitale Produkte", className: "bg-muted text-muted-foreground" };
-  if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700" };
-  if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-red-500/10 text-red-700" };
-  if (l.status === "published" && l.publish_at && new Date(l.publish_at) > new Date()) return { label: "Geplant", className: "bg-sky-500/10 text-sky-700" };
-  if (l.status === "published" && l.paused_until && new Date(l.paused_until) > new Date()) return { label: "Pausiert", className: "bg-amber-500/10 text-amber-700" };
-  if (l.status === "published") return { label: "Aktiv", className: "bg-emerald-500/10 text-emerald-700" };
-  if (l.status === "draft") return { label: "Nicht öffentlich", className: "bg-amber-500/10 text-amber-700" };
+  if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700 dark:text-sky-300" };
+  if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-destructive/10 text-destructive" };
+  if (l.status === "published" && l.publish_at && new Date(l.publish_at) > new Date()) return { label: "Geplant", className: "bg-sky-500/10 text-sky-700 dark:text-sky-300" };
+  if (l.status === "published" && l.paused_until && new Date(l.paused_until) > new Date()) return { label: "Pausiert", className: "bg-gold/15 text-gold-foreground" };
+  if (l.status === "published") return { label: "Aktiv", className: "bg-success/15 text-success" };
+  if (l.status === "draft") return { label: "Nicht öffentlich", className: "bg-gold/15 text-gold-foreground" };
   return { label: l.status, className: "bg-muted text-muted-foreground" };
 }
 

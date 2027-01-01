@@ -33,7 +33,12 @@ import { ReportButton } from "@/components/ReportButton";
 import { recordCreatorAnalytics } from "@/lib/creator-analytics";
 import { fetchPublicLaunchSettings } from "@/lib/platform-settings.functions";
 import { validateBuyerPriceCents } from "@/lib/launch-rules";
-import { parseTipInputCents, validateTipCents } from "@/lib/fees";
+import {
+  BUYER_PROTECTION_FIXED_CENTS,
+  BUYER_PROTECTION_PERCENT,
+  parseTipInputCents,
+  validateTipCents,
+} from "@/lib/fees";
 import { createAuctionCheckout, fetchListingBids, placeListingBid, type ListingBidRow } from "@/lib/auctions.functions";
 import { auctionPhase, formatTimeLeft, nextMinimumBidCents, validateBidAmount } from "@/lib/auction-rules";
 import { paymentClarity } from "@/lib/payment-clarity";
@@ -43,7 +48,7 @@ import {
   type LicenseType,
 } from "@/lib/license-pricing";
 import { formatFileSize } from "@/lib/format";
-import { stockStatus } from "@/lib/tax-rules";
+import { stockStatus, taxNotice } from "@/lib/tax-rules";
 import { formatPublishDateLocal } from "@/lib/scheduled-publish-rules";
 import { ListingGallery } from "@/components/listing/Gallery";
 import { ListingReviews } from "@/components/listing/ListingReviews";
@@ -339,9 +344,9 @@ function ListingView({
       {!l.is_public && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 lg:col-span-2 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"
+          className="flex items-start gap-3 rounded-2xl border border-gold/50 bg-gold/15 px-4 py-3 text-sm text-gold-foreground lg:col-span-2"
         >
-          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-gold-foreground" />
           <p>{previewNotice(l)}</p>
         </div>
       )}
@@ -469,7 +474,7 @@ function ListingView({
         )}
         {isDigital && (
           <p className="mt-1 text-xs font-medium text-muted-foreground">
-            Endpreis (digitale Bereitstellung) · Keine MwSt.-Ausweisung gem. § 19 UStG
+            Endpreis (digitale Bereitstellung) · {taxNotice(l.seller?.tax_status === "business" ? "regular" : "kleinunternehmer")}
           </p>
         )}
 
@@ -572,7 +577,7 @@ function ListingView({
             title={isFav ? "Aus Favoriten entfernen" : "Favorisieren"}
             className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-border bg-card text-brand-ink transition-colors hover:border-brand hover:text-brand"
           >
-            <Heart className={`h-5 w-5 ${isFav ? "fill-red-500 text-red-500" : ""}`} />
+            <Heart className={`h-5 w-5 ${isFav ? "fill-destructive text-destructive" : ""}`} />
           </button>
           <button
             type="button"
@@ -614,6 +619,7 @@ function ListingView({
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
           <div className="min-w-0 text-xs leading-relaxed">
             <p className="font-bold text-brand-ink">10 Tage CreaHQ-Käuferschutz &amp; sichere Stripe-Zahlung</p>
+            <p className="mt-1 text-xs text-muted-foreground">Der Käuferschutz ({String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + {(BUYER_PROTECTION_FIXED_CENTS / 100).toFixed(2).replace(".", ",")} €) fällt nur bei Produktkäufen und Auktionen an – nicht bei Gratis-Downloads, Trinkgeld, Pro-Abo oder Speicher-Add-on.</p>
             <p className="text-muted-foreground">Dein Geld bleibt geschützt, bis du zufrieden bist.</p>
           </div>
         </div>

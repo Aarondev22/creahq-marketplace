@@ -16,7 +16,16 @@ export const Route = createFileRoute("/kontakt")({
     const topic = typeof search.topic === "string" ? search.topic : undefined;
     return topic ? { topic } : {};
   },
-  head: () => ({ meta: [{ title: "Kontakt — CreaHQ" }, { name: "description", content: "Schreib uns." }] }),
+  head: () => ({
+    meta: [
+      { title: "Kontakt — CreaHQ" },
+      { name: "description", content: "Schreib dem CreaHQ-Support: Fragen zu Käufen, Auszahlungen, Produkten oder deinem Shop." },
+      { property: "og:title", content: "Kontakt — CreaHQ" },
+      { property: "og:description", content: "Fragen zu Käufen, Auszahlungen oder deinem Shop? Schreib uns." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: ContactPage,
 });
 
@@ -174,7 +183,7 @@ function ContactPage() {
           onClick={() => void copySupportEmail()}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-brand/40 bg-brand-soft/50 px-4 text-xs font-bold text-brand-ink transition-colors hover:border-brand hover:bg-brand-soft"
         >
-          {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+          {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
           E-Mail schreiben ({SUPPORT_EMAIL})
         </button>
       </div>

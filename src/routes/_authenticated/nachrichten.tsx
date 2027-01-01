@@ -17,6 +17,7 @@ import {
 import { getSupportResolution, setSupportResolution } from "@/lib/contact.functions";
 import type { ContactStatus } from "@/lib/contact-rules";
 import { toast } from "sonner";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 
 export const Route = createFileRoute("/_authenticated/nachrichten")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -46,6 +47,7 @@ function timeShort(iso: string) {
 }
 
 function MessagesPage() {
+  const [askConfirm, , confirmDialog] = useConfirmDialog();
   const { c, offer } = Route.useSearch();
   const navigate = useNavigate();
   const [convs, setConvs] = useState<Conversation[]>([]);
@@ -289,7 +291,7 @@ function MessagesPage() {
 
   async function handleBlock() {
     if (!active) return;
-    if (!confirm(`Möchtest du ${active.other_name} blockieren?`)) return;
+    if (!(await askConfirm({ title: "Nutzer blockieren?", description: `Möchtest du ${active.other_name} blockieren?`, confirmLabel: "Blockieren" }))) return;
     try {
       await blockUser(active.other_id);
       toast.success("Nutzer wurde blockiert.");
@@ -312,6 +314,7 @@ function MessagesPage() {
 
   return (
     <div className="mx-auto w-full max-w-[1680px] px-2 py-4 sm:px-4 sm:py-6 lg:px-6">
+      {confirmDialog}
       <h1 className="mb-4 font-display text-3xl font-black text-brand-ink xl:text-4xl 2xl:text-5xl">Nachrichten</h1>
 
       <div className="grid min-w-0 gap-4 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)_16rem] xl:grid-cols-[minmax(16rem,0.9fr)_minmax(0,2.4fr)_minmax(18rem,1fr)] xl:gap-6 2xl:gap-8">
@@ -570,7 +573,7 @@ function MessagesPage() {
               </div>
             )}
             {supportResolution?.status === "closed" && (
-              <p className="border-t border-border px-4 py-2 text-xs font-semibold text-emerald-700">
+              <p className="border-t border-border px-4 py-2 text-xs font-semibold text-success">
                 Problem als gelöst markiert.
               </p>
             )}

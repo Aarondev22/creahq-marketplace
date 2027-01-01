@@ -19,7 +19,7 @@ export function Hero() {
       />
       <motion.div
         aria-hidden
-        className="pointer-events-none absolute right-0 top-32 h-72 w-72 bg-amber-200/60 [animation:blob_22s_ease-in-out_infinite]"
+        className="pointer-events-none absolute right-0 top-32 h-72 w-72 bg-gold/25 dark:bg-gold/10 [animation:blob_22s_ease-in-out_infinite]"
         animate={{ rotate: -360 }}
         transition={{ duration: 80, repeat: Infinity, ease: "linear" }}
       />
@@ -30,9 +30,9 @@ export function Hero() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
-            className="inline-flex w-fit items-center gap-2 rounded-full border border-brand/30 bg-brand-soft px-4 py-1.5 text-sm font-semibold text-brand-ink"
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-brand/40 bg-brand px-4 py-1.5 text-sm font-semibold text-primary-foreground"
           >
-            <Sparkles className="h-3.5 w-3.5 text-brand" />
+            <Sparkles className="h-3.5 w-3.5" />
             {t("Marktplatz für Creator-Sachen")}
           </motion.div>
 
@@ -42,7 +42,7 @@ export function Hero() {
               <span className="relative z-10 text-brand">{t("deins.")}</span>
               <motion.span
                 aria-hidden
-                className="absolute inset-x-0 bottom-1 -z-0 h-4 rounded-full bg-amber-200"
+                className="absolute inset-x-0 bottom-1 -z-0 h-4 rounded-full bg-gold/70 dark:bg-gold/40"
                 initial={{ scaleX: 0, originX: 0 }}
                 animate={{ scaleX: 1 }}
                 transition={{ delay: 0.5, duration: 0.6, ease: "easeOut" }}

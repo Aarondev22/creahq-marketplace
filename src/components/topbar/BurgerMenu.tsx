@@ -1,20 +1,15 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Menu, Palette, Moon, Sun, FileText, Tag, Shield, Store, Ticket, Languages, Crown } from "lucide-react";
+import { Menu, Palette, FileText, Tag, Shield, Store, Ticket, Crown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { useTheme } from "@/hooks/useTheme";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { useI18n } from "@/lib/i18n";
 
-const themen = [
-  { label: "Perfekt für daheim", q: "daheim" },
-  { label: "Frisch reingekommen", q: "" },
-  { label: "Versteckte Perlen", q: "perlen" },
-  { label: "Community-Picks", q: "community" },
-  { label: "Limitiert", q: "limitiert" },
+const themen: { label: string; sort: "popular" | "new" }[] = [
+  { label: "Beliebt", sort: "popular" },
+  { label: "Frisch da", sort: "new" },
 ];
 
 const legal = [
@@ -86,7 +81,7 @@ export function BurgerMenu() {
             {themen.map((theme) => (
               <li key={theme.label}>
                 <button
-                  onClick={() => { close(); navigate({ to: "/browse", search: { q: theme.q } as never }); }}
+                  onClick={() => { close(); navigate({ to: "/browse", search: { sort: theme.sort } as never }); }}
                   className="w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-brand-ink transition-colors hover:bg-brand-soft"
                 >
                   {t(theme.label)}

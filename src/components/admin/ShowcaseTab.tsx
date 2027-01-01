@@ -214,7 +214,7 @@ export function ShowcaseTab() {
   return (
     <div className="flex flex-col gap-3">
       {migrationMissing && (
-        <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-foreground">
+        <p className="rounded-xl border border-gold/50 bg-gold/15 p-3 text-xs leading-relaxed text-gold-foreground">
           Die Datenbank-Migration für das Schaufenster fehlt noch. Bitte <code>20261215180000_platform_settings_hero_and_ai.sql</code> in Supabase ausführen.
         </p>
       )}
@@ -225,7 +225,7 @@ export function ShowcaseTab() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-black uppercase tracking-widest text-brand">Schaufenster-Studio</span>
               {dirty && (
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                <span className="rounded-full bg-gold/20 px-2 py-0.5 text-xs font-bold text-gold-foreground">
                   Ungespeicherte Änderungen
                 </span>
               )}
@@ -280,8 +280,8 @@ export function ShowcaseTab() {
       </div>
 
       {editing && (
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-          <aside className="w-full lg:sticky lg:top-6 lg:w-[380px] lg:self-start xl:w-[420px]">
+        <div className="flex flex-col gap-4">
+          <aside className="w-full">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-muted-foreground">
               <Eye className="h-3.5 w-3.5 text-brand" /> So könnte es aussehen
             </div>
@@ -364,7 +364,7 @@ export function ShowcaseTab() {
             className="group relative block w-full cursor-zoom-in text-left"
           >
             <ShowcaseSlide slide={preview} density="editor" loading="eager" />
-            <span className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2.5 py-1 text-xs font-bold text-slate-50 opacity-0 backdrop-blur transition group-hover:opacity-100">
+            <span className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-foreground/70 px-2.5 py-1 text-xs font-bold text-background opacity-0 backdrop-blur transition group-hover:opacity-100">
               <Maximize2 className="h-3 w-3" /> Große Vorschau
             </span>
           </button>
@@ -422,7 +422,7 @@ export function ShowcaseTab() {
                   {slide.type === "video" && slide.videoUrl ? (
                     <>
                       {slide.imageUrl && <img src={slide.imageUrl} alt="" className="h-full w-full object-cover" />}
-                      <span className="absolute inset-0 grid place-items-center bg-slate-950/40 text-slate-50"><Play className="h-4 w-4" /></span>
+                      <span className="absolute inset-0 grid place-items-center bg-foreground/60 text-background"><Play className="h-4 w-4" /></span>
                     </>
                   ) : slide.imageUrl ? (
                     <img src={slide.imageUrl} alt="" className="h-full w-full object-cover" />
@@ -437,7 +437,7 @@ export function ShowcaseTab() {
                     {slide.patchVersion && (
                       <span className="rounded bg-surface px-1.5 py-0.5 text-xs font-bold text-muted-foreground">{slide.patchVersion}</span>
                     )}
-                    <span className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${slide.active ? "bg-emerald-500/15 text-emerald-700" : "bg-muted text-muted-foreground"}`}>
+                    <span className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${slide.active ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>
                       {slide.active ? "Aktiv" : "Pausiert"}
                     </span>
                   </div>
@@ -454,7 +454,7 @@ export function ShowcaseTab() {
                       {slide.active ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                     </IconBtn>
                     <IconBtn label="Bearbeiten" onClick={() => startEdit(i)}><Pencil className="h-4 w-4" /></IconBtn>
-                    <IconBtn label="Löschen" onClick={() => removeSlide(i)}><Trash2 className="h-4 w-4 text-red-600" /></IconBtn>
+                    <IconBtn label="Löschen" onClick={() => removeSlide(i)}><Trash2 className="h-4 w-4 text-destructive" /></IconBtn>
                   </div>
                 </div>
               </li>
