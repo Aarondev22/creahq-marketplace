@@ -75,7 +75,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 ...x,
                 ...item,
                 tip_cents: item.tip_cents ?? x.tip_cents ?? 0,
-                qty: item.kind === "digital" || x.kind === "digital" ? 1 : x.qty + 1,
+                qty: item.kind === "digital" || x.kind === "digital" || item.kind === "service" || x.kind === "service" ? 1 : x.qty + 1,
               }
             : x,
         );
@@ -108,7 +108,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) =>
       prev.map((x) => {
         if (x.id !== id || x.offer_id) return x;
-        return { ...x, qty: x.kind === "digital" ? 1 : Math.max(1, qty) };
+        return { ...x, qty: x.kind === "digital" || x.kind === "service" ? 1 : Math.max(1, qty) };
       }),
     );
   }

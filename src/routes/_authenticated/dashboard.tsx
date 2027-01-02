@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X, Users, FileText, Gavel } from "lucide-react";
+import { Plus, Trash2, Eye, Store, ShoppingBag, TrendingUp, Package, Wallet, Truck, Heart, Pause, Play, Download, Star, Pencil, Tag, LayoutDashboard, ArrowRight, Sparkles, BadgeCheck, Crown, Copy, Check, KeyRound, Receipt, ImagePlus, X, Users, FileText } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -37,8 +37,6 @@ import {
   fetchMyListingSubscriptions,
   type BuyerListingSubscription,
 } from "@/lib/subscriptions.functions";
-import { fetchMyAuctions, type MyAuction, type MyBid } from "@/lib/auctions.functions";
-import { auctionPhase, formatTimeLeft } from "@/lib/auction-rules";
 import { createListingBoostCheckout, fetchBoostPrice } from "@/lib/boost.functions";
 import { BOOST_DURATION_DAYS, BOOST_LABEL, BOOST_PRICE_CENTS } from "@/lib/boost-rules";
 import { formatPublishDateLocal } from "@/lib/scheduled-publish-rules";
@@ -91,7 +89,7 @@ type FavRow = {
     kind: "digital" | "service";
   } | null;
 };
-type Tab = "overview" | "listings" | "auctions" | "favorites" | "orders" | "sales" | "invoices" | "referrals" | "vouchers";
+type Tab = "overview" | "listings" | "favorites" | "orders" | "sales" | "invoices" | "referrals" | "vouchers";
 
 const ROLE_LABELS: Record<string, string> = { buyer: "Käufer", seller: "Verkäufer", admin: "Admin", founder: "Founder" };
 
@@ -129,8 +127,6 @@ function Dashboard() {
   const [creatorAnalytics, setCreatorAnalytics] = useState<CreatorAnalyticsEvent[]>([]);
   const [subscriptions, setSubscriptions] = useState<BuyerListingSubscription[]>([]);
   const [cancellingSubscriptionId, setCancellingSubscriptionId] = useState<string | null>(null);
-  const [auctionsData, setAuctionsData] = useState<{ selling: MyAuction[]; bids: MyBid[] }>({ selling: [], bids: [] });
-  const [auctionsTick, setAuctionsTick] = useState(() => new Date());
   const [selectedAnalyticsListingId, setSelectedAnalyticsListingId] = useState<string | null>(null);
   const updateListingStatus = useServerFn(setSellerListingStatus);
   const keepListing = useServerFn(keepListingActive);
@@ -180,7 +176,7 @@ function Dashboard() {
     const listingsResult = listingsFullQuery.error && /pause_reason|paused_until|lifecycle_reset_at|moderation_note|boosted_until|boosted_at|publish_at/.test(listingsFullQuery.error.message ?? "")
       ? await supabase.from("listings").select(listingsBaseCols).eq("seller_id", u.user.id).order("created_at", { ascending: false })
       : listingsFullQuery;
-    const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders, myAuctions, myServiceOrders] = await Promise.all([
+    const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders, myServiceOrders] = await Promise.all([
       Promise.resolve({ data: listingsResult.data }),
       supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url,status,moderation_status,kind)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
       fetchMySales().catch((error: unknown) => {
@@ -198,10 +194,6 @@ function Dashboard() {
       fetchMyOrders().catch((error: unknown) => {
         console.warn("Orders unavailable; showing the empty state.", error);
         return [] as MyOrderDetail[];
-      }),
-      fetchMyAuctions().catch((error: unknown) => {
-        console.warn("Auctions unavailable; showing the empty state.", error);
-        return { selling: [] as MyAuction[], bids: [] as MyBid[] };
       }),
       fetchMyServiceOrders().catch((error: unknown) => {
         console.warn("Service orders unavailable; showing the empty state.", error);
@@ -222,7 +214,6 @@ function Dashboard() {
     setSales(mySales);
     setCreatorAnalytics(analytics);
     setSubscriptions(mySubscriptions);
-    setAuctionsData(myAuctions);
     const tipRevenue = mySales.reduce((sum, sale) => sum + sale.creator_tip_cents, 0);
     const rev = mySales.reduce(
       (sum, sale) => sum + sale.unit_price_cents * sale.qty + sale.shipping_cents + sale.creator_tip_cents,
@@ -278,10 +269,6 @@ function Dashboard() {
 
   useEffect(() => { load(); }, []);
   useEffect(() => { window.scrollTo(0, 0); }, []);
-  useEffect(() => {
-    const timer = window.setInterval(() => setAuctionsTick(new Date()), 30000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   async function deleteListing(id: string) {
     if (!confirm("Wirklich löschen? Die Produktdateien werden sofort aus dem Speicher entfernt.")) return;
@@ -869,65 +856,6 @@ function Dashboard() {
               )}
             </div>
           </section>
-          <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><Gavel className="h-5 w-5 text-brand" /> Auktionen</h2>
-              <button type="button" onClick={() => setTab("auctions")} className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">Alle ansehen <ArrowRight className="h-3.5 w-3.5" /></button>
-            </div>
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Meine Auktionen</p>
-                {auctionsData.selling.length === 0 ? (
-                  <p className="mt-2 rounded-2xl bg-surface px-4 py-5 text-center text-sm text-muted-foreground">
-                    Noch keine Auktion. <Link to="/verkaufen/neu" search={{ edit: undefined }} className="font-bold text-brand underline">Jetzt starten</Link>
-                  </p>
-                ) : (
-                  <ul className="mt-2 space-y-2">
-                    {auctionsData.selling.slice(0, 3).map((auction) => {
-                      const live = auctionPhase(auction.auction_ends_at, auctionsTick) === "live";
-                      return (
-                        <li key={auction.id}>
-                          <Link to="/listing/$id" params={{ id: auction.id }} className="flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-sm transition-colors hover:bg-brand-soft/50">
-                            <span className="min-w-0 flex-1 truncate font-semibold text-brand-ink">{auction.title}</span>
-                            <span className="shrink-0 text-xs font-bold text-brand">
-                              {auction.auction_current_bid_cents ? formatEuro(auction.auction_current_bid_cents) : `ab ${formatEuro(auction.auction_start_cents ?? 0)}`}
-                            </span>
-                            <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-muted-foreground">
-                              {auction.auction_sold_at ? "Bezahlt" : live ? formatTimeLeft(auction.auction_ends_at, auctionsTick) : "Beendet"}
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Meine Gebote</p>
-                {auctionsData.bids.length === 0 ? (
-                  <p className="mt-2 rounded-2xl bg-surface px-4 py-5 text-center text-sm text-muted-foreground">Noch keine Gebote abgegeben.</p>
-                ) : (
-                  <ul className="mt-2 space-y-2">
-                    {auctionsData.bids.slice(0, 3).map((bid) => {
-                      const leading = bid.auction_current_bid_cents === bid.my_amount_cents;
-                      return (
-                        <li key={bid.listing_id}>
-                          <Link to="/listing/$id" params={{ id: bid.listing_id }} className="flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-sm transition-colors hover:bg-brand-soft/50">
-                            <span className="min-w-0 flex-1 truncate font-semibold text-brand-ink">{bid.title}</span>
-                            <span className="shrink-0 text-xs font-bold text-brand">{formatEuro(bid.my_amount_cents)}</span>
-                            <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-muted-foreground">
-                              {bid.auction_sold_at ? (leading ? "Bezahlt" : "Beendet") : leading ? "Höchstgebot" : "Überboten"}
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </section>
-
           {subscriptions.length > 0 && (
           <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
             <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink"><Tag className="h-5 w-5 text-brand" /> Meine Monatsabos</h2>
@@ -975,10 +903,6 @@ function Dashboard() {
           </section>
           )}
         </>
-      )}
-
-      {tab === "auctions" && (
-        <AuctionsTab selling={auctionsData.selling} bids={auctionsData.bids} now={auctionsTick} />
       )}
 
       {tab === "listings" && (
@@ -1054,7 +978,7 @@ function Dashboard() {
                       <Link to="/verkaufen/neu" search={{ edit: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand">
                         <Pencil className="h-4 w-4" /> Bearbeiten
                       </Link>
-                      {l.kind === "digital" && l.status === "published" && l.moderation_status === "approved" ? (
+                      {l.status === "published" && l.moderation_status === "approved" ? (
                         <Link to="/listing/$id" params={{ id: l.id }} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-brand-soft px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-brand hover:text-primary-foreground">
                           <Eye className="h-4 w-4" /> Ansehen
                         </Link>
@@ -1063,10 +987,10 @@ function Dashboard() {
                           <Eye className="h-4 w-4" /> Nicht veröffentlicht
                         </span>
                       )}
-                      <button disabled={l.kind !== "digital"} onClick={() => toggleListingStatus(l.id, l.status)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50">
+                      <button onClick={() => toggleListingStatus(l.id, l.status)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-brand-ink hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50">
                         {l.status === "published" ? <><Pause className="h-4 w-4" /> Pausieren</> : <><Play className="h-4 w-4" /> Aktivieren</>}
                       </button>
-                      {l.kind === "digital" && l.status === "published" && l.moderation_status === "approved" &&
+                      {l.status === "published" && l.moderation_status === "approved" &&
                         !(l.publish_at && new Date(l.publish_at) > new Date()) &&
                         !(l.pause_reason === "admin_paused" && l.paused_until && new Date(l.paused_until) > new Date()) && (
                         l.boosted_until && new Date(l.boosted_until) > new Date() ? (
@@ -1263,90 +1187,6 @@ function ServiceOrdersSection({ orders: serviceOrders }: { orders: ServiceOrderS
         <div>
           <h3 className="text-sm font-black uppercase tracking-wide text-brand">Als Verkäufer</h3>
           {renderList(asSeller, "Noch keine Aufträge als Verkäufer.")}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function AuctionsTab({ selling, bids, now }: { selling: MyAuction[]; bids: MyBid[]; now: Date }) {
-  return (
-    <section className="mt-8">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink"><Gavel className="h-5 w-5 text-brand" /> Auktionen</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Deine Auktionen und deine Gebote auf einen Blick.</p>
-        </div>
-        <Link to="/verkaufen/neu" search={{ edit: undefined }} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground">
-          <Plus className="h-4 w-4" /> Neue Auktion
-        </Link>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="rounded-3xl border border-border bg-card p-5 sm:p-6">
-          <h3 className="font-display text-lg font-black text-brand-ink">Meine Auktionen</h3>
-          {selling.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface p-6 text-center">
-              <p className="font-semibold text-brand-ink">Noch keine Auktion angelegt.</p>
-              <p className="mt-1 text-sm text-muted-foreground">Lege ein digitales Produkt an und wähle als Verkaufsart „Auktion“.</p>
-            </div>
-          ) : (
-            <ul className="mt-4 space-y-2">
-              {selling.map((auction) => {
-                const live = auctionPhase(auction.auction_ends_at, now) === "live";
-                const status = auction.auction_sold_at
-                  ? "Bezahlt"
-                  : live
-                    ? `Läuft · endet in ${formatTimeLeft(auction.auction_ends_at, now)}`
-                    : auction.auction_current_bid_cents
-                      ? "Beendet · Gewinner benachrichtigt"
-                      : "Beendet · kein Gebot";
-                return (
-                  <li key={auction.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-sm">
-                    <Link to="/listing/$id" params={{ id: auction.id }} className="min-w-0 flex-1 truncate font-semibold text-brand-ink hover:underline">
-                      {auction.title}
-                    </Link>
-                    <span className="shrink-0 text-xs font-bold text-brand">
-                      {auction.auction_current_bid_cents ? formatEuro(auction.auction_current_bid_cents) : `ab ${formatEuro(auction.auction_start_cents ?? 0)}`}
-                      {" · "}{auction.bid_count} Gebot{auction.bid_count === 1 ? "" : "e"}
-                    </span>
-                    <span className="w-full shrink-0 rounded-full bg-card px-2.5 py-1 text-center text-xs font-bold text-muted-foreground sm:w-auto">{status}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        <div className="rounded-3xl border border-border bg-card p-5 sm:p-6">
-          <h3 className="font-display text-lg font-black text-brand-ink">Meine Gebote</h3>
-          {bids.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface p-6 text-center">
-              <p className="font-semibold text-brand-ink">Noch keine Gebote abgegeben.</p>
-              <p className="mt-1 text-sm text-muted-foreground">Besuche eine Auktion und gib dein Höchstgebot ab.</p>
-            </div>
-          ) : (
-            <ul className="mt-4 space-y-2">
-              {bids.map((bid) => {
-                const live = auctionPhase(bid.auction_ends_at, now) === "live";
-                const leading = bid.auction_current_bid_cents === bid.my_amount_cents;
-                const status = bid.auction_sold_at
-                  ? leading ? "Gewonnen · bezahlt" : "Beendet"
-                  : live
-                    ? leading ? "Höchstgebot · führt" : "Überboten"
-                    : leading ? "Gewonnen · jetzt bezahlen" : "Nicht gewonnen";
-                return (
-                  <li key={bid.listing_id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-sm">
-                    <Link to="/listing/$id" params={{ id: bid.listing_id }} className="min-w-0 flex-1 truncate font-semibold text-brand-ink hover:underline">
-                      {bid.title}
-                    </Link>
-                    <span className="shrink-0 text-xs font-bold text-brand">Dein Gebot: {formatEuro(bid.my_amount_cents)}</span>
-                    <span className={`w-full shrink-0 rounded-full px-2.5 py-1 text-center text-xs font-bold sm:w-auto ${leading && !bid.auction_sold_at ? "bg-brand-soft text-brand" : "bg-card text-muted-foreground"}`}>{status}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
         </div>
       </div>
     </section>
@@ -2415,7 +2255,6 @@ function EmptyListings() {
 }
 
 function listingStatus(l: MyListing): { label: string; className: string } {
-  if (l.kind !== "digital") return { label: "Nicht verfügbar · nur digitale Produkte", className: "bg-muted text-muted-foreground" };
   if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700" };
   if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-destructive/10 text-destructive" };
   if (l.status === "published" && l.publish_at && new Date(l.publish_at) > new Date()) return { label: "Geplant", className: "bg-sky-500/10 text-sky-700" };

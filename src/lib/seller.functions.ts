@@ -722,8 +722,8 @@ export const setSellerListingStatus = createServerFn({ method: "POST" })
     if (listing.pause_reason === "admin_paused" && listing.paused_until && new Date(listing.paused_until) > new Date()) {
       throw new Error("Dieses Produkt wurde vom Admin pausiert.");
     }
-    if (data.status === "published" && listing.kind !== "digital") {
-      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    if (data.status === "published" && listing.kind !== "digital" && listing.kind !== "service") {
+      throw new Error("Dieses Angebot kann nicht veröffentlicht werden.");
     }
 
     if (data.status === "published" && listing.status !== "published") {
@@ -1110,7 +1110,7 @@ export const keepListingActive = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error("Das Produkt konnte nicht geprüft werden.");
     if (!listing) throw new Error("Produkt nicht gefunden.");
-    if (listing.kind !== "digital") throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    if (listing.kind !== "digital" && listing.kind !== "service") throw new Error("Dieses Angebot kann nicht reaktiviert werden.");
     if (listing.moderation_status !== "approved") {
       throw new Error("Dieses Produkt muss zuerst freigegeben werden, bevor es aktiv bleibt.");
     }

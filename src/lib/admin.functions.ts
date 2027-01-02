@@ -579,8 +579,8 @@ export const moderateListing = createServerFn({ method: "POST" })
       .maybeSingle();
     if (listingError) throw new Error("Produktstatus konnte nicht geprüft werden.");
     if (!listing) throw new Error("Produkt nicht gefunden.");
-    if (data.moderation_status === "approved" && listing.kind !== "digital") {
-      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    if (data.moderation_status === "approved" && listing.kind !== "digital" && listing.kind !== "service") {
+      throw new Error("Dieses Angebot kann nicht freigegeben werden.");
     }
     const { error } = await supabaseAdmin
       .from("listings")
@@ -860,8 +860,8 @@ export const bulkModerateListings = createServerFn({ method: "POST" })
       .in("id", data.ids);
     if (listingError) throw new Error("Produktstatus konnte nicht geprüft werden.");
     if (!listings?.length) throw new Error("Produkte nicht gefunden.");
-    if (listings.some((listing) => listing.kind !== "digital")) {
-      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+    if (listings.some((listing) => listing.kind !== "digital" && listing.kind !== "service")) {
+      throw new Error("Diese Angebote können nicht freigegeben werden.");
     }
     const { error } = await supabaseAdmin
       .from("listings")

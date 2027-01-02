@@ -4,5 +4,5 @@ export function directPublishState() {
 }
 
 export function isPublicListing(listing: { status?: string | null; moderation_status?: string | null; kind?: string | null }) {
-  return listing.status === "published" && listing.moderation_status === "approved" && listing.kind === "digital";
+  return listing.status === "published" && listing.moderation_status === "approved" && (listing.kind === "digital" || listing.kind === "service");
 }

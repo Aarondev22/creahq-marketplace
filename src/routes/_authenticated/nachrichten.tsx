@@ -269,7 +269,7 @@ function MessagesPage() {
         sellerId: active.seller_id,
         buyerId: active.buyer_id,
         priceCents: Math.round(price * 100),
-        qty: active.listing_kind === "digital" ? 1 : Math.max(1, Number(offerQty) || 1),
+        qty: active.listing_kind === "digital" || active.listing_kind === "service" ? 1 : Math.max(1, Number(offerQty) || 1),
         note: offerNote,
       });
       const [nextMessages, nextOffers] = await Promise.all([fetchMessages(c), fetchOffers(c)]);
@@ -515,7 +515,7 @@ function MessagesPage() {
                             <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-bold">{status}</span>
                           </div>
                           <p className="mt-2 font-display text-2xl font-black text-brand-ink xl:text-3xl">{formatPrice(offer.price_cents)}</p>
-                          <p className="text-xs text-muted-foreground">{active?.listing_kind === "digital" ? "Gesamtpreis · digitales Produkt" : `${offer.qty}× Gesamtpreis`}</p>
+                          <p className="text-xs text-muted-foreground">{active?.listing_kind === "digital" || active?.listing_kind === "service" ? "Gesamtpreis · Service-Paket" : `${offer.qty}× Gesamtpreis`}</p>
                           {offer.note && <p className="mt-2 text-sm text-brand-ink">{offer.note}</p>}
                           {canAnswer && (
                             <div className="mt-3 flex gap-2">
@@ -583,7 +583,7 @@ function MessagesPage() {
                 </div>
                 <div className="flex gap-2">
                   <input inputMode="decimal" value={offerPrice} onChange={(event) => setOfferPrice(event.target.value)} placeholder="Preis in €" className="min-h-11 min-w-0 flex-1 rounded-full border border-border bg-background px-4 text-sm" required />
-                  {active.listing_kind !== "digital" && <input type="number" min={1} value={offerQty} onChange={(event) => setOfferQty(event.target.value)} aria-label="Menge" className="min-h-11 w-20 rounded-full border border-border bg-background px-3 text-sm" />}
+                  {active.listing_kind !== "digital" && active.listing_kind !== "service" && <input type="number" min={1} value={offerQty} onChange={(event) => setOfferQty(event.target.value)} aria-label="Menge" className="min-h-11 w-20 rounded-full border border-border bg-background px-3 text-sm" />}
                 </div>
                 <input value={offerNote} onChange={(event) => setOfferNote(event.target.value)} placeholder="Notiz (optional)" className="min-h-11 w-full rounded-full border border-border bg-background px-4 text-sm" />
                 <button type="submit" disabled={offerSending} className="min-h-11 w-full rounded-full bg-brand text-sm font-bold text-primary-foreground disabled:opacity-60">{offerSending ? "Wird gesendet …" : "Vorschlag senden"}</button>
@@ -635,69 +635,24 @@ function MessagesPage() {
                 </div>
               )}
               <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Besprochener Artikel</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Besprochenes Angebot</p>
                 <h2 className="mt-1 font-display text-lg font-bold text-brand-ink xl:text-2xl">{active.listing_title ?? "Produkt"}</h2>
                 {active.listing_price_cents !== null && <p className="mt-2 text-xl font-black text-brand xl:text-2xl">{formatPrice(active.listing_price_cents)}</p>}
               </div>
               <div className="flex flex-wrap gap-2">
                 {active.listing_category && <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand xl:text-sm">{active.listing_category}</span>}
                 <span className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground xl:text-sm">
-                  {active.listing_kind === "digital" ? "Digitales Produkt" : "Physisches Produkt"}
+                  {active.listing_kind === "digital" || active.listing_kind === "service" ? "Service-Angebot" : "Produkt"}
                 </span>
               </div>
               <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground xl:text-base">
-                {active.listing_description || "Keine Produktbeschreibung hinterlegt."}
+                {active.listing_description || "Keine Beschreibung hinterlegt."}
               </p>
               <dl className="grid grid-cols-2 gap-3 rounded-2xl bg-brand-soft/40 p-4 text-sm xl:text-base">
-                {active.listing_kind === "digital" ? (
-                  <div className="col-span-2">
-                    <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Lieferung</dt>
-                    <dd className="mt-0.5 font-semibold text-brand-ink">Sofortiger digitaler Download</dd>
-                  </div>
-                ) : (
-                  <>
-                    <div>
-                      <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Versand</dt>
-                      <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_shipping_mode === "extra" ? "Zusätzlich" : "Inklusive"}</dd>
-                    </div>
-                    {active.listing_shipping_mode === "extra" && active.listing_shipping_price_cents !== null && (
-                      <div>
-                        <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Versandkosten</dt>
-                        <dd className="mt-0.5 font-semibold text-brand-ink">{formatPrice(active.listing_shipping_price_cents)}</dd>
-                      </div>
-                    )}
-                    {active.listing_shipping_carrier && (
-                      <div>
-                        <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Versanddienst</dt>
-                        <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_shipping_carrier}</dd>
-                      </div>
-                    )}
-                    {active.listing_processing_time && (
-                      <div>
-                        <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Bearbeitungszeit</dt>
-                        <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_processing_time}</dd>
-                      </div>
-                    )}
-                  </>
-                )}
-                {active.listing_location && (
-                  <div>
-                    <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Ort</dt>
-                    <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_location}</dd>
-                  </div>
-                )}
-                {active.listing_condition && (
-                  <div>
-                    <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Zustand</dt>
-                    <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_condition}</dd>
-                  </div>
-                )}
-                {active.listing_stock !== null && (
-                  <div>
-                    <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Verfügbar</dt>
-                    <dd className="mt-0.5 font-semibold text-brand-ink">{active.listing_stock} Stück</dd>
-                  </div>
-                )}
+                <div className="col-span-2">
+                  <dt className="text-xs font-semibold text-muted-foreground xl:text-sm">Lieferung</dt>
+                  <dd className="mt-0.5 font-semibold text-brand-ink">Nach Briefing und Paket-Freigabe</dd>
+                </div>
               </dl>
               {(active.seller_name || active.seller_handle || active.seller_bio) && (
                 <div className="flex items-start gap-3 border-t border-border pt-4">
@@ -718,10 +673,10 @@ function MessagesPage() {
                   </div>
                 </div>
               )}
-              <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-11 items-center justify-center rounded-full border border-border px-3 text-center text-sm font-bold text-brand-ink hover:border-brand xl:text-base">Zum Produkt</Link>
+              <Link to="/listing/$id" params={{ id: active.listing_id }} className="flex min-h-11 items-center justify-center rounded-full border border-border px-3 text-center text-sm font-bold text-brand-ink hover:border-brand xl:text-base">Zum Angebot</Link>
             </div>
           ) : (
-            <p className="py-6 text-center text-sm text-muted-foreground">Wähle einen Produkt-Chat, um Artikeldetails und Preisvorschläge zu sehen.</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">Wähle einen Service-Chat, um Details und Preisvorschläge zu sehen.</p>
           )}
         </aside>
       </div>

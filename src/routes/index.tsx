@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery, queryOptions } from "@tanstack/react-query";
 import { Hero } from "@/components/landing/Hero";
+import { HowItWorks } from "@/components/landing/HowItWorks";
 import { DiscoverRail } from "@/components/landing/DiscoverRail";
 import { SellerInvite } from "@/components/landing/SellerInvite";
 import { FaqStickerBoard } from "@/components/landing/FaqStickerBoard";
@@ -90,6 +91,7 @@ function Index() {
       <ThemeHintBanner />
       <SellerLifecycleBanner />
       <Hero />
+      <HowItWorks />
       <div id="entdecken" className="scroll-mt-24">
         <DiscoverRail slug="top-10" title="Top 10 gerade beliebt" subtitle="Die meistgebuchten Services der letzten 7 Tage." items={top?.slice(0, 10)} />
         <DiscoverRail slug="pro-spotlight" title="Pro Spotlight Drops" subtitle="Aktive Service-Angebote von Pro-Anbietern, regelmäßig neu gemischt." items={pro?.slice(0, 10)} />

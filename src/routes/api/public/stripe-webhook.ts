@@ -219,7 +219,8 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             listing.seller_id !== sellerId ||
             listing.status !== "published" ||
             listing.moderation_status !== "approved" ||
-            listing.kind !== "digital"
+            listing.kind !== "digital" &&
+            listing.kind !== "service"
           ) {
             console.error("[stripe-webhook] boost target no longer eligible", { listingId, sessionId: session.id });
             return;
