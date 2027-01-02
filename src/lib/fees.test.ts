@@ -12,6 +12,7 @@ describe("buyerProtectionFeeCents", () => {
     expect(buyerProtectionFeeCents(2000)).toBe(94);
     expect(buyerProtectionFeeCents(1)).toBe(30);
     expect(buyerProtectionFeeCents(100)).toBe(33);
+    expect(buyerProtectionFeeCents(2000, true)).toBe(0);
   });
 });
 

@@ -75,8 +75,8 @@ export const fetchShippingEstimate = createServerFn({ method: "GET" })
       if (!listing || listing.status !== "published" || !isListingLive(listing.publish_at ?? null, new Date())) {
         throw new Error("Mindestens ein Produkt ist nicht mehr verfügbar.");
       }
-      if (listing.kind !== "digital") {
-        throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+      if (listing.kind !== "service") {
+        throw new Error("CreaHQ unterstützt nur Service-Angebote.");
       }
       return {
         qty: item.qty,
@@ -275,7 +275,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
       .in("id", topIds)
       .eq("status", "published")
       .eq("moderation_status", "approved")
-      .eq("kind", "digital");
+      .eq("kind", "service");
     if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
     const byId = new Map((data ?? []).map((listing) => [listing.id, listing as ListingCard]));
     const popular = topIds.map((id) => byId.get(id)).filter((listing): listing is ListingCard => Boolean(listing));
@@ -286,7 +286,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
       .select(SAFE_COLS)
       .eq("status", "published")
       .eq("moderation_status", "approved")
-      .eq("kind", "digital")
+      .eq("kind", "service")
       .order("created_at", { ascending: false })
       .limit(100);
     if (fallbackError) throw new Error("Weitere Produkte konnten nicht geladen werden.");
@@ -299,7 +299,7 @@ export const fetchTopWeek = createServerFn({ method: "GET" }).handler(async (): 
     .select(SAFE_COLS)
     .eq("status", "published")
     .eq("moderation_status", "approved")
-    .eq("kind", "digital")
+    .eq("kind", "service")
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
@@ -313,7 +313,7 @@ export const fetchFresh = createServerFn({ method: "GET" }).handler(async (): Pr
     .select(SAFE_COLS)
     .eq("status", "published")
     .eq("moderation_status", "approved")
-    .eq("kind", "digital")
+    .eq("kind", "service")
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Neue Produkte konnten nicht geladen werden.");
@@ -339,7 +339,7 @@ export const fetchProSpotlight = createServerFn({ method: "GET" }).handler(async
     .in("seller_id", proIds)
     .eq("status", "published")
     .eq("moderation_status", "approved")
-    .eq("kind", "digital")
+    .eq("kind", "service")
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
@@ -354,7 +354,7 @@ export const fetchHiddenGems = createServerFn({ method: "GET" }).handler(async (
     .select(SAFE_COLS)
     .eq("status", "published")
     .eq("moderation_status", "approved")
-    .eq("kind", "digital")
+    .eq("kind", "service")
     .order("created_at", { ascending: false })
     .limit(100);
   if (listingsError) throw new Error("Neue Produkte konnten nicht geladen werden.");
@@ -395,7 +395,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
           .in("id", topIds)
           .eq("status", "published")
           .eq("moderation_status", "approved")
-          .eq("kind", "digital");
+          .eq("kind", "service");
         if (error) throw new Error("Beliebte Produkte konnten nicht geladen werden.");
         const byId = new Map((rows ?? []).map((row) => [row.id, row as ListingCard]));
         popular = topIds.map((id) => byId.get(id)).filter((row): row is ListingCard => Boolean(row));
@@ -406,7 +406,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
         .select(SAFE_COLS)
         .eq("status", "published")
         .eq("moderation_status", "approved")
-        .eq("kind", "digital")
+        .eq("kind", "service")
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw new Error("Produkte konnten nicht geladen werden.");
@@ -435,7 +435,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
         .in("seller_id", proIds)
         .eq("status", "published")
         .eq("moderation_status", "approved")
-        .eq("kind", "digital")
+        .eq("kind", "service")
         .order("created_at", { ascending: false })
         .limit(1000);
       if (error) throw new Error("Pro-Spotlight-Produkte konnten nicht geladen werden.");
@@ -466,7 +466,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
         .select(SAFE_COLS)
         .eq("status", "published")
         .eq("moderation_status", "approved")
-        .eq("kind", "digital")
+        .eq("kind", "service")
         .order("created_at", { ascending: false })
         .limit(500);
       if (error) throw new Error("Produkte konnten nicht geladen werden.");
@@ -489,7 +489,7 @@ export const fetchDiscoverListings = createServerFn({ method: "GET" })
       .select(SAFE_COLS)
       .eq("status", "published")
       .eq("moderation_status", "approved")
-      .eq("kind", "digital")
+      .eq("kind", "service")
       .order("created_at", { ascending: false })
       .limit(500);
     if (error) throw new Error("Kategorie-Produkte konnten nicht geladen werden.");
@@ -555,7 +555,7 @@ export const fetchSearchSuggestions = createServerFn({ method: "GET" })
               .select("title,category,tags")
               .eq("status", "published")
               .eq("moderation_status", "approved")
-              .eq("kind", "digital")
+              .eq("kind", "service")
               .range(from, from + 999);
             if (error) throw new Error("Suchvorschläge konnten nicht geladen werden.");
 
@@ -614,7 +614,7 @@ export const searchListings = createServerFn({ method: "GET" })
     let query = supa.from("listings").select(SAFE_COLS + ",description,tags,favorites_count")
       .eq("status", "published")
       .eq("moderation_status", "approved")
-      .eq("kind", "digital");
+      .eq("kind", "service");
     if (data.category) {
       const category = getProductCategory(data.category);
       if (category) {
@@ -695,7 +695,7 @@ function tokens(s: string) {
 
 export const fetchCategories = createServerFn({ method: "GET" }).handler(async (): Promise<string[]> => {
   const supa = serverPublic();
-  const { data } = await supa.from("listings").select("category").eq("status", "published").eq("moderation_status", "approved").eq("kind", "digital").limit(500);
+  const { data } = await supa.from("listings").select("category").eq("status", "published").eq("moderation_status", "approved").eq("kind", "service").limit(500);
   const set = new Set<string>();
   for (const r of data ?? []) if (r.category) set.add(r.category);
   return [...set].sort((a, b) => a.localeCompare(b, "de"));
@@ -807,7 +807,7 @@ async function queryListingRow(
   const run = async (cols: string) => {
     let query = client.from("listings").select(cols).eq("id", id);
     if (publicOnly) {
-      query = query.eq("status", "published").eq("moderation_status", "approved").eq("kind", "digital");
+      query = query.eq("status", "published").eq("moderation_status", "approved").eq("kind", "service");
     }
     return query.maybeSingle();
   };
@@ -875,7 +875,7 @@ function previewStateFor(row: DetailRow): ListingPreviewState | null {
   if (row.moderation_status === "pending") return "in_pruefung";
   if (adminPauseActive(row)) return "pausiert";
   if (row.status !== "published") return "pausiert";
-  if (row.kind !== "digital") return "pausiert";
+  if (row.kind !== "service") return "pausiert";
   return null;
 }
 
@@ -905,7 +905,7 @@ export const fetchListingById = createServerFn({ method: "GET" })
         isPublic =
           raw.status === "published" &&
           raw.moderation_status === "approved" &&
-          raw.kind === "digital" &&
+          raw.kind === "service" &&
           !adminPauseActive(raw) &&
           isListingLive(raw.publish_at ?? null, now);
       }
@@ -914,7 +914,7 @@ export const fetchListingById = createServerFn({ method: "GET" })
     const scheduledPreview =
       row.status === "published" &&
       row.moderation_status === "approved" &&
-      row.kind === "digital" &&
+      row.kind === "service" &&
       !adminPauseActive(row) &&
       isListingPreviewOnly(row.publish_at ?? null, now);
     if (scheduledPreview) isPublic = false;
@@ -1030,7 +1030,7 @@ export const fetchCartOrderBumps = createServerFn({ method: "GET" })
       .in("id", bumpIds)
       .eq("status", "published")
       .eq("moderation_status", "approved")
-      .eq("kind", "digital")
+      .eq("kind", "service")
       .eq("sale_type", "fixed")
       .eq("billing_interval", "one_time");
     if (bumpError) throw new Error("Zusatz-Empfehlungen konnten nicht geladen werden.");
@@ -1061,7 +1061,7 @@ export const fetchRelatedListings = createServerFn({ method: "GET" })
       .select(SAFE_COLS)
       .eq("seller_id", data.sellerId)
       .eq("status", "published").eq("moderation_status", "approved")
-      .eq("kind", "digital")
+      .eq("kind", "service")
       .neq("id", data.id)
       .order("created_at", { ascending: false })
       .limit(4);
@@ -1071,7 +1071,7 @@ export const fetchRelatedListings = createServerFn({ method: "GET" })
       .from("listings")
       .select(SAFE_COLS + ",tags")
       .eq("status", "published").eq("moderation_status", "approved")
-      .eq("kind", "digital")
+      .eq("kind", "service")
       .neq("id", data.id)
       .order("created_at", { ascending: false })
       .limit(300);
@@ -1113,7 +1113,7 @@ export const fetchCartRecommendations = createServerFn({ method: "GET" })
       .select(SAFE_COLS + ",tags")
       .eq("status", "published")
       .eq("moderation_status", "approved")
-      .eq("kind", "digital")
+      .eq("kind", "service")
       .eq("billing_interval", "one_time")
       .order("created_at", { ascending: false })
       .limit(300);
@@ -1182,7 +1182,7 @@ export const fetchPopularSearches = createServerFn({ method: "GET" }).handler(as
       .select("category,tags")
       .eq("status", "published")
       .eq("moderation_status", "approved")
-      .eq("kind", "digital")
+      .eq("kind", "service")
       .order("created_at", { ascending: false })
       .limit(120);
     const counts = new Map<string, { label: string; count: number }>();
@@ -1238,7 +1238,7 @@ export const fetchQuickSearch = createServerFn({ method: "GET" })
         .select(SAFE_COLS + ",description,tags")
         .eq("status", "published")
         .eq("moderation_status", "approved")
-        .eq("kind", "digital")
+        .eq("kind", "service")
         .order("created_at", { ascending: false })
         .limit(500),
       supa
@@ -1328,7 +1328,7 @@ export const fetchShopByHandle = createServerFn({ method: "GET" })
       .select(SAFE_COLS)
       .eq("seller_id", profile.id)
       .eq("status", "published").eq("moderation_status", "approved")
-      .eq("kind", "digital")
+      .eq("kind", "service")
       .order("created_at", { ascending: false });
     if (listingsError) throw new Error("Produkte dieses Shops konnten nicht geladen werden.");
 

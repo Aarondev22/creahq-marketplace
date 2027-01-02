@@ -10,7 +10,7 @@ export function ListingReviews({ listingId }: { listingId: string }) {
   const sum = summarize(reviews);
   return (
     <div className="mt-2">
-      <div className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+      <div className="inline-flex items-center gap-1 rounded-full bg-gold/20 px-2 py-0.5 text-xs font-bold text-gold-foreground">
         <Star className="h-3 w-3 fill-current" />
         {sum.count
           ? `${sum.avg.toFixed(1).replace(".", ",")} · ${sum.count} Bewertung${sum.count === 1 ? "" : "en"}`
@@ -37,13 +37,13 @@ export function ListingReviews({ listingId }: { listingId: string }) {
                     {review.reviewer_name || "Käufer"}
                   </span>
                   {review.verified_purchase && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-bold text-success">
                       <BadgeCheck className="h-3 w-3" /> Verifizierter Kauf
                     </span>
                   )}
                 </div>
                 <div
-                  className="flex items-center text-amber-500"
+                  className="flex items-center text-gold-foreground"
                   aria-label={`${review.rating} von 5 Sternen`}
                 >
                   {Array.from({ length: 5 }, (_, index) => (

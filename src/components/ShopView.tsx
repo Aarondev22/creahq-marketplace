@@ -22,7 +22,7 @@ function Stars({ value }: { value: number }) {
       {[1, 2, 3, 4, 5].map((i) => (
         <Star
           key={i}
-          className={`h-3.5 w-3.5 ${i <= Math.round(value) ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`}
+          className={`h-3.5 w-3.5 ${i <= Math.round(value) ? "fill-current text-gold-foreground" : "text-muted-foreground/40"}`}
         />
       ))}
     </span>
@@ -224,7 +224,7 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
             <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-bold">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-brand-ink">
                 <Sparkles className="h-3 w-3 text-brand" />
-                {listings.length} {listings.length === 1 ? "Produkt" : "Produkte"} online
+                {listings.length} {listings.length === 1 ? "Service" : "Services"} online
               </span>
               {rating.count > 0 ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-brand-ink">
@@ -234,7 +234,7 @@ export function ShopView({ data, editingContent, phonePreview = false }: { data:
                 <span className="rounded-full bg-surface px-3 py-1.5 text-muted-foreground">Noch keine Bewertungen</span>
               )}
               {rating.verified > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-emerald-700">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-3 py-1.5 text-success">
                   <BadgeCheck className="h-3 w-3" /> {rating.verified} verifizierte Käufe
                 </span>
               )}

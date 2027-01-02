@@ -17,10 +17,10 @@ const gemsQuery = queryOptions({ queryKey: ["hidden-gems"], queryFn: () => fetch
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "CreaHQ — Mach deins. Find ihres." },
-      { name: "description", content: "CreaHQ: Kreativprodukte entdecken, eigene Shops gestalten und digitale Downloads finden." },
-      { property: "og:title", content: "CreaHQ — Mach deins. Find ihres." },
-      { property: "og:description", content: "Kreativprodukte und individuelle Shops von echten Creatorn." },
+      { title: "CreaHQ — Kreative Services mit Paketen und Treuhand" },
+      { name: "description", content: "CreaHQ: Kreative Services mit Paketen, Briefing, Lieferung, Überarbeitung und 10 Tagen Treuhand finden oder anbieten." },
+      { property: "og:title", content: "CreaHQ — Kreative Services mit Paketen und Treuhand" },
+      { property: "og:description", content: "Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck von echten Anbietern." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -91,10 +91,10 @@ function Index() {
       <SellerLifecycleBanner />
       <Hero />
       <div id="entdecken" className="scroll-mt-24">
-        <DiscoverRail slug="top-10" title="Top 10 gerade beliebt" subtitle="Die meistverkauften Produkte der letzten 7 Tage." items={top?.slice(0, 10)} />
-        <DiscoverRail slug="pro-spotlight" title="Pro Spotlight Drops" subtitle="Aktive Produkte von Pro-Creatorn, regelmäßig neu gemischt." items={pro?.slice(0, 10)} />
-        <DiscoverRail slug="frisch" title="Frisch reingekommen" subtitle="Die neuesten veröffentlichten Produkte." items={fresh?.slice(0, 10)} />
-        <DiscoverRail slug="perlen" title="Versteckte Perlen" subtitle="Neue Produkte von Creatorn mit höchstens drei bestätigten Verkäufen." items={gems?.slice(0, 10)} />
+        <DiscoverRail slug="top-10" title="Top 10 gerade beliebt" subtitle="Die meistgebuchten Services der letzten 7 Tage." items={top?.slice(0, 10)} />
+        <DiscoverRail slug="pro-spotlight" title="Pro Spotlight Drops" subtitle="Aktive Service-Angebote von Pro-Anbietern, regelmäßig neu gemischt." items={pro?.slice(0, 10)} />
+        <DiscoverRail slug="frisch" title="Frisch reingekommen" subtitle="Die neuesten Service-Angebote." items={fresh?.slice(0, 10)} />
+        <DiscoverRail slug="perlen" title="Versteckte Perlen" subtitle="Neue Service-Angebote von Anbietern mit höchstens drei bestätigten Verkäufen." items={gems?.slice(0, 10)} />
       </div>
       <SellerInvite />
       <FaqStickerBoard />

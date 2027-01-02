@@ -40,6 +40,7 @@ import { Route as KategorieSlugRouteImport } from './routes/kategorie.$slug'
 import { Route as ListingIdRouteImport } from './routes/listing.$id'
 import { Route as ShopHandleRouteImport } from './routes/shop.$handle'
 import { Route as VerkaufenGuideRouteImport } from './routes/verkaufen.guide'
+import { Route as AuthenticatedAuftraegeIdRouteImport } from './routes/_authenticated/auftraege.$id'
 import { Route as AuthenticatedChatIdRouteImport } from './routes/_authenticated/chat.$id'
 import { Route as AuthenticatedVerkaufenNeuRouteImport } from './routes/_authenticated/verkaufen.neu'
 import { Route as ApiPublicLifecycleJobRouteImport } from './routes/api/public/lifecycle-job'
@@ -201,6 +202,12 @@ const VerkaufenGuideRoute = VerkaufenGuideRouteImport.update({
   path: '/verkaufen/guide',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAuftraegeIdRoute =
+  AuthenticatedAuftraegeIdRouteImport.update({
+    id: '/auftraege/$id',
+    path: '/auftraege/$id',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedChatIdRoute = AuthenticatedChatIdRouteImport.update({
   id: '/chat/$id',
   path: '/chat/$id',
@@ -254,6 +261,7 @@ export interface FileRoutesByFullPath {
   '/listing/$id': typeof ListingIdRoute
   '/shop/$handle': typeof ShopHandleRoute
   '/verkaufen/guide': typeof VerkaufenGuideRoute
+  '/auftraege/$id': typeof AuthenticatedAuftraegeIdRoute
   '/chat/$id': typeof AuthenticatedChatIdRoute
   '/verkaufen/neu': typeof AuthenticatedVerkaufenNeuRoute
   '/api/public/lifecycle-job': typeof ApiPublicLifecycleJobRoute
@@ -290,6 +298,7 @@ export interface FileRoutesByTo {
   '/listing/$id': typeof ListingIdRoute
   '/shop/$handle': typeof ShopHandleRoute
   '/verkaufen/guide': typeof VerkaufenGuideRoute
+  '/auftraege/$id': typeof AuthenticatedAuftraegeIdRoute
   '/chat/$id': typeof AuthenticatedChatIdRoute
   '/verkaufen/neu': typeof AuthenticatedVerkaufenNeuRoute
   '/api/public/lifecycle-job': typeof ApiPublicLifecycleJobRoute
@@ -328,6 +337,7 @@ export interface FileRoutesById {
   '/listing/$id': typeof ListingIdRoute
   '/shop/$handle': typeof ShopHandleRoute
   '/verkaufen/guide': typeof VerkaufenGuideRoute
+  '/_authenticated/auftraege/$id': typeof AuthenticatedAuftraegeIdRoute
   '/_authenticated/chat/$id': typeof AuthenticatedChatIdRoute
   '/_authenticated/verkaufen/neu': typeof AuthenticatedVerkaufenNeuRoute
   '/api/public/lifecycle-job': typeof ApiPublicLifecycleJobRoute
@@ -366,6 +376,7 @@ export interface FileRouteTypes {
     | '/listing/$id'
     | '/shop/$handle'
     | '/verkaufen/guide'
+    | '/auftraege/$id'
     | '/chat/$id'
     | '/verkaufen/neu'
     | '/api/public/lifecycle-job'
@@ -402,6 +413,7 @@ export interface FileRouteTypes {
     | '/listing/$id'
     | '/shop/$handle'
     | '/verkaufen/guide'
+    | '/auftraege/$id'
     | '/chat/$id'
     | '/verkaufen/neu'
     | '/api/public/lifecycle-job'
@@ -439,6 +451,7 @@ export interface FileRouteTypes {
     | '/listing/$id'
     | '/shop/$handle'
     | '/verkaufen/guide'
+    | '/_authenticated/auftraege/$id'
     | '/_authenticated/chat/$id'
     | '/_authenticated/verkaufen/neu'
     | '/api/public/lifecycle-job'
@@ -697,6 +710,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerkaufenGuideRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/auftraege/$id': {
+      id: '/_authenticated/auftraege/$id'
+      path: '/auftraege/$id'
+      fullPath: '/auftraege/$id'
+      preLoaderRoute: typeof AuthenticatedAuftraegeIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/chat/$id': {
       id: '/_authenticated/chat/$id'
       path: '/chat/$id'
@@ -732,6 +752,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEinstellungenRoute: typeof AuthenticatedEinstellungenRoute
   AuthenticatedNachrichtenRoute: typeof AuthenticatedNachrichtenRoute
+  AuthenticatedAuftraegeIdRoute: typeof AuthenticatedAuftraegeIdRoute
   AuthenticatedChatIdRoute: typeof AuthenticatedChatIdRoute
   AuthenticatedVerkaufenNeuRoute: typeof AuthenticatedVerkaufenNeuRoute
 }
@@ -740,6 +761,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEinstellungenRoute: AuthenticatedEinstellungenRoute,
   AuthenticatedNachrichtenRoute: AuthenticatedNachrichtenRoute,
+  AuthenticatedAuftraegeIdRoute: AuthenticatedAuftraegeIdRoute,
   AuthenticatedChatIdRoute: AuthenticatedChatIdRoute,
   AuthenticatedVerkaufenNeuRoute: AuthenticatedVerkaufenNeuRoute,
 }

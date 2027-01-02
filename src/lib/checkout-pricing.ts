@@ -65,6 +65,7 @@ export function applyShopCreditToLines<T extends { seller_id: string; unit_price
 export function calculateCheckoutTotals(
   lines: CheckoutPricingLine[],
   shippingCents: number,
+  buyerIsPro = false,
 ): {
   productsTotalCents: number;
   totalTipCents: number;
@@ -76,7 +77,7 @@ export function calculateCheckoutTotals(
     0,
   );
   const totalTipCents = lines.reduce((sum, line) => sum + (line.tip_cents ?? 0), 0);
-  const protectionFeeCents = buyerProtectionFeeCents(productsTotalCents);
+  const protectionFeeCents = buyerProtectionFeeCents(productsTotalCents, buyerIsPro);
   return {
     productsTotalCents,
     totalTipCents,

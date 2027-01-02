@@ -171,6 +171,10 @@ beforeEach(() => {
   mocks.state["order_items"] = [];
   mocks.state["listing_presaves"] = [];
   mocks.state["notifications"] = [];
+  mocks.state["service_orders"] = [];
+  mocks.state["service_order_events"] = [];
+  mocks.state["disputes"] = [];
+  mocks.state["orders"] = [];
 });
 
 afterEach(() => {
@@ -345,6 +349,87 @@ describe("runLifecycleJob – Produkt-Pausen und Löschung", () => {
     expect(summary.deletedUnusedListings).toBe(1);
     expect(summary.pausedInactiveListings).toBe(0);
     expect(mocks.state["listings"]).toEqual([]);
+  });
+});
+
+describe("runLifecycleJob – 10-Tage-Treuhand für Service-Aufträge", () => {
+  it("nimmt eine Lieferung nach 10 Tagen ohne Meldung ab und stellt die Bestellung auf fulfilled", async () => {
+    mocks.state["orders"] = [{ id: "order_1", status: "paid" }];
+    mocks.state["service_orders"] = [
+      {
+        id: "so_1",
+        order_id: "order_1",
+        buyer_id: "buyer_1",
+        seller_id: "seller_1",
+        status: "delivered",
+        delivered_at: daysAgo(11),
+        completed_at: null,
+        escrow_released_at: null,
+      },
+    ];
+
+    const summary = await runLifecycleJob({ now: NOW });
+
+    const order = mocks.state["service_orders"][0]!;
+    expect(order.status).toBe("completed");
+    expect(order.completed_at).toBe(NOW.toISOString());
+    expect(order.escrow_released_at).toBe(NOW.toISOString());
+    expect(mocks.state["orders"][0]?.status).toBe("fulfilled");
+    expect(mocks.state["service_order_events"]).toHaveLength(1);
+    expect(mocks.state["service_order_events"][0]?.event_type).toBe("completed");
+    expect(summary.autoCompletedServiceOrders).toBe(1);
+    expect(summary.releasedServiceEscrows).toBe(0);
+    expect(summary.errors).toEqual([]);
+  });
+
+  it("lässt offene Meldungen unangetastet und gibt nur fällige, abgenommene Aufträge frei", async () => {
+    mocks.state["orders"] = [
+      { id: "order_disputed", status: "paid" },
+      { id: "order_done", status: "fulfilled" },
+    ];
+    mocks.state["disputes"] = [{ id: "d1", order_id: "order_disputed", status: "open" }];
+    mocks.state["service_orders"] = [
+      {
+        id: "so_disputed",
+        order_id: "order_disputed",
+        buyer_id: "buyer_1",
+        seller_id: "seller_1",
+        status: "delivered",
+        delivered_at: daysAgo(15),
+        completed_at: null,
+        escrow_released_at: null,
+      },
+      {
+        id: "so_done",
+        order_id: "order_done",
+        buyer_id: "buyer_2",
+        seller_id: "seller_1",
+        status: "completed",
+        delivered_at: daysAgo(13),
+        completed_at: daysAgo(11),
+        escrow_released_at: null,
+      },
+      {
+        id: "so_fresh",
+        order_id: "order_done",
+        buyer_id: "buyer_2",
+        seller_id: "seller_1",
+        status: "completed",
+        delivered_at: daysAgo(3),
+        completed_at: daysAgo(2),
+        escrow_released_at: null,
+      },
+    ];
+
+    const summary = await runLifecycleJob({ now: NOW });
+
+    expect(mocks.state["service_orders"].find((row) => row.id === "so_disputed")?.status).toBe("delivered");
+    expect(mocks.state["service_orders"].find((row) => row.id === "so_disputed")?.escrow_released_at).toBeNull();
+    expect(mocks.state["service_orders"].find((row) => row.id === "so_done")?.escrow_released_at).toBe(NOW.toISOString());
+    expect(mocks.state["service_orders"].find((row) => row.id === "so_fresh")?.escrow_released_at).toBeNull();
+    expect(summary.autoCompletedServiceOrders).toBe(0);
+    expect(summary.releasedServiceEscrows).toBe(1);
+    expect(summary.errors).toEqual([]);
   });
 });
 

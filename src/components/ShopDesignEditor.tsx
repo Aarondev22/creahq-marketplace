@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Code2, Crown, Loader2, Lock, Monitor, Palette, Plus, Smartphone, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Code2, Crown, Loader2, Lock, Maximize2, Minimize2, Monitor, Palette, Plus, Smartphone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { parseShopCode, CODE_CHEATSHEET } from "@/lib/shopCode";
 import { ShopCustomContent } from "./ShopCustomContent";
 import { ShopView, type ShopViewData } from "./ShopView";
 import { fetchShopByHandle } from "@/lib/listings.functions";
+import { PRO_MONTHLY_PRICE_LABEL } from "@/lib/tax-rules";
 
 type StudioTab = "code" | "design" | "lovable";
 const field = "w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
@@ -33,6 +34,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
   const [error, setError] = useState("");
   const [device, setDevice] = useState<"phone" | "desktop">("desktop");
   const [paletteOpen, setPaletteOpen] = useState(true);
+  const [previewBig, setPreviewBig] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -106,8 +108,8 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
     : null;
   const tabs: { id: StudioTab; label: string; icon: typeof Code2 }[] = [
     { id: "code", label: "Code", icon: Code2 },
-    { id: "design", label: "Design & Badges", icon: Palette },
-    { id: "lovable", label: "Lovable Design", icon: Lock },
+    { id: "design", label: "Banner & Design", icon: Palette },
+    { id: "lovable", label: "Bausteine & Import", icon: Lock },
   ];
 
   return (
@@ -146,6 +148,9 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
           <div className="flex items-center rounded-md border border-border p-0.5" aria-label="Vorschaugröße">
             <Button variant={device === "desktop" ? "secondary" : "ghost"} size="icon" aria-label="Desktop-Vorschau" title="Desktop" onClick={() => setDevice("desktop")}><Monitor /></Button>
             <Button variant={device === "phone" ? "secondary" : "ghost"} size="icon" aria-label="Handy-Vorschau" title="Handy" onClick={() => { setDevice("phone"); setPaletteOpen(false); }}><Smartphone /></Button>
+            <Button variant={previewBig ? "secondary" : "ghost"} size="icon" aria-label={previewBig ? "Vorschau verkleinern" : "Vorschau groß anzeigen"} title={previewBig ? "Vorschau verkleinern" : "Groß ansehen"} onClick={() => setPreviewBig((open) => !open)}>
+              {previewBig ? <Minimize2 /> : <Maximize2 />}
+            </Button>
           </div>
           {isPro ? (
             <Button onClick={() => void save()} disabled={saving || !data || !dirty || !rightsConfirmed} title={!rightsConfirmed ? "Bitte zuerst die Bestätigung zur Code-Sicherheit aktivieren." : undefined}>
@@ -162,18 +167,18 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
         <div className="flex flex-1 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>
       ) : (
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          {paletteOpen && <button type="button" aria-label="Werkzeugmenü schließen" onClick={() => setPaletteOpen(false)} className="absolute inset-0 z-10 bg-black/30 lg:hidden" />}
-          {paletteOpen && (
+          {paletteOpen && !previewBig && <button type="button" aria-label="Werkzeugmenü schließen" onClick={() => setPaletteOpen(false)} className="absolute inset-0 z-10 bg-foreground/30 lg:hidden" />}
+          {paletteOpen && !previewBig && (
             <aside
               aria-label="Shop-Werkzeuge"
-              className={`absolute inset-y-0 left-0 z-20 flex max-w-full flex-col border-r border-border bg-card shadow lg:static lg:shrink-0 ${tab === "code" ? "w-[min(34rem,92vw)] lg:w-[40%]" : "w-[min(30rem,92vw)] lg:w-[34%]"}`}
+              className={`absolute inset-y-0 left-0 z-20 flex max-w-full flex-col border-r border-border bg-card shadow lg:static lg:shrink-0 ${tab === "code" ? "w-[min(30rem,92vw)] lg:w-[min(26rem,34vw)]" : "w-[min(26rem,92vw)] lg:w-[min(22rem,30vw)]"}`}
             >
               {!isPro && (
                 <div className="m-3 rounded-2xl border border-brand/20 bg-brand-soft/50 p-4">
                   <div className="flex items-start gap-3">
                     <Crown className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
                     <div className="min-w-0">
-                      <p className="text-sm leading-relaxed text-brand-ink">Schalte CreaHQ Pro für 5,49 €/Monat frei, um deinen Shop individuell mit HTML/CSS und exklusiven Designs zu gestalten.</p>
+                      <p className="text-sm leading-relaxed text-brand-ink">Schalte CreaHQ Pro für {PRO_MONTHLY_PRICE_LABEL}/Monat frei, um deinen Shop individuell mit HTML/CSS und exklusiven Designs zu gestalten.</p>
                       <Button asChild size="sm" className="mt-3"><Link to="/pro">Zu CreaHQ Pro</Link></Button>
                     </div>
                   </div>
@@ -298,7 +303,7 @@ export function ShopDesignEditor({ userId }: { userId: string }) {
                       type="checkbox"
                       checked={rightsConfirmed}
                       onChange={(event) => setRightsConfirmed(event.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand,#7c3aed)]"
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
                     />
                     <span>
                       Ich bestätige, dass dieser Code keine Schadsoftware, keine Tracking-Links, keine Fake-Logins und keine fremden Marken-/Urheberrechte verletzt.

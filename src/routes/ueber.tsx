@@ -6,7 +6,7 @@ export const Route = createFileRoute("/ueber")({
   head: () => ({
     meta: [
       { title: "Über CreaHQ" },
-      { name: "description", content: "Ein Marktplatz, auf dem unabhängige Kreative digitale Produkte anbieten und Käufer neue Ideen entdecken." },
+      { name: "description", content: "Ein Marktplatz, auf dem unabhängige Anbieter kreative Services mit Paketen, Briefing und 10 Tagen Treuhand anbieten." },
     ],
   }),
   component: AboutPage,
@@ -17,23 +17,23 @@ function AboutPage() {
     <PageShell
       eyebrow="Über CreaHQ"
       title="Kreative Arbeit verdient einen guten Platz."
-      lead="CreaHQ ist ein Marktplatz für digitale Produkte: ein Ort, an dem unabhängige Kreative ihre Arbeit zeigen und Menschen passende Ideen, Tools und Downloads entdecken können."
+      lead="CreaHQ ist ein Marktplatz für kreative Services: ein Ort, an dem unabhängige Anbieter ihre Arbeit mit klaren Paketen, Briefing, Lieferung und Überarbeitungen anbieten und Käufer passende Unterstützung finden können."
     >
       <div className="not-prose mt-8 grid gap-4 md:grid-cols-3">
         <article className="rounded-3xl border border-border bg-card p-5 sm:p-6">
           <Store className="h-6 w-6 text-brand" />
           <h2 className="mt-4 font-display text-lg font-bold text-brand-ink">Ein eigener Auftritt</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">Creator bündeln ihre digitalen Produkte an einem Ort und gestalten Beschreibung, Preis und Shop selbst.</p>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">Anbieter bündeln ihre Services an einem Ort und gestalten Pakete, Briefing-Fragen, Preise und Shop selbst.</p>
         </article>
         <article className="rounded-3xl border border-border bg-card p-5 sm:p-6">
           <Download className="h-6 w-6 text-brand" />
-          <h2 className="mt-4 font-display text-lg font-bold text-brand-ink">Direkt digital</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">Vor dem Kauf kannst du Produktdetails und Verkäuferangaben ansehen. Gekaufte Dateien stehen digital bereit.</p>
+          <h2 className="mt-4 font-display text-lg font-bold text-brand-ink">Klare Pakete</h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">Vor dem Kauf siehst du Preis, Lieferzeit, Überarbeitungen und Briefing-Fragen. Nach dem Kauf startet die Lieferfrist erst mit dem Briefing.</p>
         </article>
         <article className="rounded-3xl border border-border bg-card p-5 sm:p-6">
           <Heart className="h-6 w-6 text-brand" />
           <h2 className="mt-4 font-display text-lg font-bold text-brand-ink">Transparent einkaufen</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">Gebühren und Kaufdetails sollen verständlich sein. CreaHQ stellt die Plattform bereit; der jeweilige Shop verantwortet sein Angebot.</p>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">Gebühren und Kaufdetails sind verständlich. Die Zahlung bleibt 10 Tage in Treuhand, bis du die Lieferung abnimmst oder die Frist abläuft. CreaHQ stellt die Plattform bereit; der jeweilige Shop verantwortet sein Angebot.</p>
         </article>
       </div>
 
@@ -42,15 +42,15 @@ function AboutPage() {
           <p className="text-xs font-bold uppercase tracking-[0.15em] text-brand">Wofür CreaHQ da ist</p>
           <h2 className="mt-2 font-display text-2xl font-black text-brand-ink">Mehr entdecken. Eigenes schaffen. Direkt teilen.</h2>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            Von Vorlagen und Illustrationen bis zu Presets, Audio und digitalen Werkzeugen: Auf CreaHQ können Kreative ihre Arbeit anbieten, während Käufer neue Ressourcen für eigene Projekte finden.
+            Von Website Building und Design bis zu Video & Audio, Gaming, Automationen und 3D-Druck: Auf CreaHQ bieten Kreative ihre Services an, während Käufer Unterstützung für eigene Projekte finden.
           </p>
         </div>
         <div className="border-t border-border pt-5 md:border-l md:border-t-0 md:pl-7 md:pt-0">
           <h3 className="font-display text-lg font-bold text-brand-ink">So funktioniert der Marktplatz</h3>
           <ol className="mt-3 space-y-3 text-sm leading-5 text-muted-foreground">
-            <li><span className="font-bold text-brand-ink">1.</span> Produkte und Shops entdecken.</li>
-            <li><span className="font-bold text-brand-ink">2.</span> Angaben, Preis und Nutzungsinformationen vor dem Kauf prüfen.</li>
-            <li><span className="font-bold text-brand-ink">3.</span> Über den Checkout bezahlen und digitale Inhalte abrufen.</li>
+            <li><span className="font-bold text-brand-ink">1.</span> Service-Angebote und Shops entdecken.</li>
+            <li><span className="font-bold text-brand-ink">2.</span> Paket, Preis, Lieferzeit und Überarbeitungen vor dem Kauf prüfen.</li>
+            <li><span className="font-bold text-brand-ink">3.</span> Über den Checkout bezahlen, Briefing ausfüllen und die Lieferung annehmen.</li>
           </ol>
         </div>
       </div>

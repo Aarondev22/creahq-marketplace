@@ -2231,6 +2231,18 @@ export type Database = {
         Args: { p_conversation_id: string }
         Returns: undefined
       }
+      mark_conversation_read: {
+        Args: { p_conversation_id: string }
+        Returns: undefined
+      }
+      restore_conversation_for_self: {
+        Args: { p_conversation_id: string }
+        Returns: undefined
+      }
+      buyer_decide_dispute: {
+        Args: { p_dispute_id: string; p_resolved: boolean }
+        Returns: undefined
+      }
       finalize_checkout_order: {
         Args: {
           _amount_total: number

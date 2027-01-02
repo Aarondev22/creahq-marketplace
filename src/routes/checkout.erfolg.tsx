@@ -47,13 +47,13 @@ function SuccessPage() {
 
   return (
     <div className="mx-auto max-w-lg px-6 py-24 text-center">
-      <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-emerald-100 text-emerald-600">
+      <div className="mx-auto grid h-20 w-20 place-items-center rounded-[1.75rem] bg-success/15 text-success">
         <CheckCircle2 className="h-10 w-10" />
       </div>
       <h1 className="mt-6 font-display text-4xl font-black text-brand-ink">Danke!</h1>
       <p className="mt-2 text-muted-foreground">
         {paymentConfirmed
-          ? "Deine Zahlung wurde bestätigt. Die Bestellung wurde an den Shop weitergegeben."
+          ? "Deine Zahlung wurde bestätigt. Der Service-Auftrag wartet jetzt auf dein Briefing."
           : paymentFailed
             ? "Die Zahlung wurde nicht abgeschlossen. Deine Artikel bleiben im Warenkorb."
             : "Wir warten noch auf die Bestätigung deiner Zahlung."}
@@ -83,7 +83,7 @@ function SuccessPage() {
           onClick={() => navigate({ to: "/dashboard", search: { tab: "orders" } })}
           className="min-h-12 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground brand-glow"
         >
-          Zu meinen Bestellungen
+          Zu meinen Aufträgen
         </button>
         <Link to="/browse" search={{ q: "", kind: "", cat: "", min: "", max: "", sort: "new" }} className="min-h-12 rounded-full border border-border bg-card px-6 py-3.5 text-sm font-bold text-brand-ink hover:bg-brand-soft">
           Weiter stöbern

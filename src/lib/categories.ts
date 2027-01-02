@@ -1,25 +1,39 @@
 export const PRODUCT_CATEGORIES = [
   {
-    slug: "illustration",
-    label: "Illustration & Grafik",
-    aliases: ["illustration", "grafik", "Illustration"],
+    slug: "website-building",
+    label: "Website Building",
+    aliases: ["website", "web", "webdesign", "landingpage", "webentwicklung", "website building"],
   },
-  { slug: "templates", label: "Templates & UI", aliases: ["templates", "ui", "notion", "figma"] },
-  { slug: "3d", label: "3D & Druck", aliases: ["3d", "druck"] },
-  { slug: "presets", label: "Presets & Filter", aliases: ["presets", "filter"] },
   {
-    slug: "code",
-    label: "Code & Scripts",
-    aliases: ["code", "snippets", "scripts", "Code & Snippets"],
+    slug: "design",
+    label: "Design",
+    aliases: ["design", "grafik", "logo", "branding", "illustration", "ui", "ux"],
   },
-  { slug: "schrift", label: "Fonts & Typografie", aliases: ["fonts", "schrift", "typografie"] },
   {
-    slug: "audio",
-    label: "Audio & Sound-Effekte",
-    aliases: ["audio", "sound", "musik", "Musik & Sound"],
+    slug: "video-audio",
+    label: "Video & Audio",
+    aliases: ["video", "audio", "musik", "sound", "schnitt", "motion", "foto", "fotografie", "musik & sound", "video & audio"],
   },
-  { slug: "fotovideo", label: "Foto & Video-Assets", aliases: ["foto", "video", "Foto & Video"] },
-  { slug: "weiteres", label: "Weiteres / Sonstiges", aliases: ["weiteres", "sonstiges"] },
+  {
+    slug: "gaming",
+    label: "Gaming",
+    aliases: ["gaming", "game", "esports", "coaching", "twitch", "stream"],
+  },
+  {
+    slug: "automationen",
+    label: "Automationen",
+    aliases: ["automation", "automatisierung", "workflow", "n8n", "zapier", "bot", "ki"],
+  },
+  {
+    slug: "3d-druck",
+    label: "3D-Druck & Anleitungen",
+    aliases: ["3d", "3d-druck", "druck", "anleitung", "tutorial", "3d print", "3d & druck"],
+  },
+  {
+    slug: "beratung",
+    label: "Beratung & Sonstiges",
+    aliases: ["beratung", "coaching", "consulting", "weiteres", "sonstiges"],
+  },
 ] as const;
 
 export function getProductCategory(slugOrValue: string) {
