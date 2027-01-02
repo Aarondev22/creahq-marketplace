@@ -40,7 +40,7 @@ export const createListingBoostCheckout = createServerFn({ method: "POST" })
       isSellerOwner: true,
     });
     if (!access.ok) throw new Error(access.reason ?? "Boost ist für dieses Produkt nicht möglich.");
-    if (listing.kind !== "digital") throw new Error("Nur digitale Produkte können geboostet werden.");
+    if (listing.kind !== "digital" && listing.kind !== "service") throw new Error("Nur Service-Angebote können geboostet werden.");
     if (listing.pause_reason === "admin_paused" && listing.paused_until && Date.parse(listing.paused_until) > now.getTime()) {
       throw new Error("Pausierte Produkte können nicht geboostet werden.");
     }

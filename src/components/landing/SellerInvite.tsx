@@ -56,7 +56,7 @@ export function SellerInvite() {
 
         <div className="relative grid gap-8 md:grid-cols-[1.4fr_1fr] md:items-center">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-1.5 text-sm font-bold uppercase tracking-widest text-primary-foreground">
+            <div className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand-ink px-4 py-1.5 text-sm font-bold uppercase tracking-widest text-background">
               <Store className="h-4 w-4" />
               Für Creator
             </div>

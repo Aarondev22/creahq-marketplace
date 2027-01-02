@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 
 type Sort = "new" | "popular" | "price_asc" | "price_desc";
-type Kind = "" | "digital";
+type Kind = "" | "service";
 
 type BrowseSearch = { q: string; kind: Kind; cat: string; min: string; max: string; sort: Sort; page?: number };
 

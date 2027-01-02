@@ -77,7 +77,7 @@ function ChatRoute() {
       if (counterOf) await respondToOffer(counterOf.id, false);
       await createOffer({
         conversationId: id, listingId: conv.listing_id, sellerId: conv.seller_id, buyerId: conv.buyer_id,
-        priceCents: Math.round(euros * 100), qty: conv.listing_kind === "digital" ? 1 : Number(offerQty) || 1,
+        priceCents: Math.round(euros * 100), qty: conv.listing_kind === "digital" || conv.listing_kind === "service" ? 1 : Number(offerQty) || 1,
         note: counterOf ? `Gegenangebot${offerNote ? ": " + offerNote : ""}` : offerNote,
       });
       toast.success(counterOf ? "Gegenangebot gesendet" : "Preisvorschlag gesendet");
@@ -277,7 +277,7 @@ function ChatRoute() {
                       </div>
                       <div className="mt-2 font-display text-3xl font-black text-brand-ink">{(offer.price_cents / 100).toFixed(2)} €</div>
                       <div className="text-sm text-muted-foreground">
-                        {conv?.listing_kind === "digital" ? "Gesamtpreis · sofortiger Download" : `${offer.qty}× · Gesamtpreis ${(offer.price_cents * offer.qty / 100).toFixed(2)} €`}
+                        {conv?.listing_kind === "digital" || conv?.listing_kind === "service" ? "Gesamtpreis · Service-Paket" : `${offer.qty}× · Gesamtpreis ${(offer.price_cents * offer.qty / 100).toFixed(2)} €`}
                       </div>
                       {offer.note && <p className="mt-2 text-sm text-brand-ink">{offer.note}</p>}
                       {canAnswer && (
@@ -335,12 +335,12 @@ function ChatRoute() {
             </div>
             <div className="flex gap-2">
               <input inputMode="decimal" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="Preis in €" className="min-h-11 flex-1 rounded-2xl border border-border bg-background px-4 text-sm" />
-              {conv.listing_kind !== "digital" && (
+              {conv.listing_kind !== "digital" && conv.listing_kind !== "service" && (
                 <input type="number" min={1} value={offerQty} onChange={(e) => setOfferQty(e.target.value)} aria-label="Menge" className="min-h-11 w-20 rounded-2xl border border-border bg-background px-3 text-sm" />
               )}
             </div>
-            {conv.listing_kind === "digital" && (
-              <p className="text-xs text-muted-foreground">Gesamtpreis für 1 digitales Produkt.</p>
+            {(conv.listing_kind === "digital" || conv.listing_kind === "service") && (
+              <p className="text-xs text-muted-foreground">Gesamtpreis für 1 Service-Paket.</p>
             )}
             <input value={offerNote} onChange={(e) => setOfferNote(e.target.value)} placeholder="Notiz (optional)" className="min-h-11 w-full rounded-2xl border border-border bg-background px-4 text-sm" />
             <button type="submit" className="min-h-11 w-full rounded-2xl bg-brand text-sm font-bold text-primary-foreground">Vorschlag senden</button>

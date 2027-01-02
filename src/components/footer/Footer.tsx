@@ -7,7 +7,7 @@ type Item = { label: string; to: string; search?: Record<string, string> };
 const columns: { title: string; items: Item[] }[] = [
   { title: "Entdecken", items: [
     { label: "Stöbern", to: "/browse" },
-    { label: "Top 20", to: "/browse", search: { sort: "popular" } },
+    { label: "Beliebt", to: "/browse", search: { sort: "popular" } },
     { label: "Frisch da", to: "/browse", search: { sort: "new" } },
     { label: "Kategorien", to: "/kategorien" },
   ]},
@@ -45,7 +45,7 @@ export function Footer() {
         <div>
           <Logo />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground sm:text-base">
-            {t("CreaHQ ist der Marktplatz für Sachen, die Creator selbst gemacht haben — digital, sofort, mit Charakter.")}
+            {t("CreaHQ ist der Marktplatz für kreative Services von echten Anbietern — mit Paketen, Briefing und 10 Tagen Treuhand.")}
           </p>
         </div>
 
@@ -83,7 +83,6 @@ export function Footer() {
       <div className="border-t border-border">
         <div className="mx-auto flex w-full max-w-[1920px] flex-col items-start justify-between gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:px-6 sm:text-sm lg:px-10 xl:px-12">
           <div>© {new Date().getFullYear()} CreaHQ. {t("Sorgfältig für Creator entwickelt.")}</div>
-          <div>Made for Creators. Powered by Coffee.</div>
         </div>
       </div>
     </footer>

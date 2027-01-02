@@ -1,77 +1,39 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { Palette } from "lucide-react";
 
 const LS_KEY = "creahq:theme-hint-seen";
 
-/** Einmaliger Hinweis auf der Startseite: Hintergrund und Farben lassen sich in den Einstellungen ändern. */
+/** Dezenter Hinweis auf der Startseite: öffnet den Theme-Wechsler in den Einstellungen. */
 export function ThemeHintBanner() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     try {
       if (!localStorage.getItem(LS_KEY)) {
-        const timer = window.setTimeout(() => setVisible(true), 400);
+        const timer = window.setTimeout(() => setVisible(true), 600);
         return () => window.clearTimeout(timer);
       }
     } catch { /* noop */ }
   }, []);
 
-  function dismiss() {
-    try { localStorage.setItem(LS_KEY, "1"); } catch { /* noop */ }
-    setVisible(false);
-  }
+  if (!visible) return null;
 
   function openThemeSwitcher() {
-    dismiss();
+    try { localStorage.setItem(LS_KEY, "1"); } catch { /* noop */ }
+    setVisible(false);
     window.dispatchEvent(new CustomEvent("creahq:open-settings", { detail: { section: "brightness" } }));
   }
 
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.3, ease: "easeOut" }}
-          className="fixed bottom-4 right-4 left-4 z-40 sm:left-auto sm:max-w-md"
-        >
-          <div
-            role="dialog"
-            aria-label="Hinweis zu Hintergrund und Farben"
-            className="w-full rounded-2xl border border-brand/30 bg-card p-4 shadow-xl shadow-brand/10 sm:p-5"
-          >
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand">
-                <Palette className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="font-display text-base font-black text-brand-ink">Hintergrund gefällt dir nicht?</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  In den Einstellungen kannst du Helligkeit, Farben und Hintergrundmotive ändern.
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={openThemeSwitcher}
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground transition hover:opacity-90"
-              >
-                Zum Theme-Wechsler
-              </button>
-              <button
-                type="button"
-                onClick={dismiss}
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border px-5 text-sm font-bold text-brand-ink transition hover:border-brand"
-              >
-                Verstanden
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <button
+      type="button"
+      onClick={openThemeSwitcher}
+      aria-label="Hintergrund und Farben ändern"
+      title="Hintergrund und Farben ändern"
+      className="fixed bottom-4 right-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-sm font-semibold text-brand-ink shadow-lg transition-colors hover:border-brand hover:text-brand"
+    >
+      <Palette className="h-4 w-4 text-brand" />
+      <span className="hidden sm:inline">Theme</span>
+    </button>
   );
 }

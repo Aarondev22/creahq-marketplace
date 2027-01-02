@@ -29,16 +29,14 @@ export const Route = createFileRoute("/datenschutz")({
       <p>Die Plattform wird über Lovable Cloud mit einer PostgreSQL-Datenbank von Supabase (einschließlich Authentifizierung und Sitzungsverwaltung) bereitgestellt und über Cloudflare als Content Delivery Network ausgeliefert. Dabei können IP-Adressen, Anfragezeitpunkte, Geräteinformationen und weitere technische Metadaten verarbeitet werden.</p>
       <p>Für Dateiuploads und Produktdateien nutzen wir optionalen Dateispeicher bei Cloudflare (Cloudflare R2 beziehungsweise vergleichbaren Speicher). Hochgeladene Dateien werden dort gespeichert und für den Download ausgeliefert. Soweit für die Anmeldung oder das Zurücksetzen des Passworts E-Mails erforderlich sind, nutzen wir einen transaktionalen E-Mail-Versanddienst; dabei werden E-Mail-Adresse und Inhalt der jeweiligen Mitteilung verarbeitet.</p>
       <p>Diese Dienstleister verarbeiten Daten nur nach unseren Weisungen und auf Grundlage der jeweils erforderlichen vertraglichen und gesetzlichen Grundlagen.</p>
-      <h2>6. Optionale externe Download-Links</h2>
-      <p>Verkäufer:innen können Produkte optional über externe Download-Links auf Google Drive oder GitHub anbieten. Ein solcher Link wird erst geöffnet, wenn du als Käufer:in ihn bewusst anklickst. Mit dem Aufruf werden technische Daten wie deine IP-Adresse an den jeweiligen Anbieter übermittelt. Für die Verarbeitung dort gelten die Datenschutzbestimmungen des Anbieters (Google oder GitHub).</p>
-      <h2>7. Rechtsgrundlagen und Speicherdauer</h2>
+      <h2>6. Rechtsgrundlagen und Speicherdauer</h2>
       <p>Die Verarbeitung erfolgt je nach Zweck insbesondere zur Vertragserfüllung und für vorvertragliche Maßnahmen (Art. 6 Abs. 1 lit. b DSGVO), zur Erfüllung gesetzlicher Pflichten (lit. c), aufgrund berechtigter Interessen an einem sicheren und funktionsfähigen Marktplatz (lit. f) oder auf Grundlage deiner Einwilligung (lit. a). Daten werden nur solange gespeichert, wie dies für den jeweiligen Zweck, Beweissicherung, gesetzliche Aufbewahrungsfristen oder Sicherheitszwecke erforderlich ist.</p>
       <p>Nach Wegfall des jeweiligen Zwecks werden Daten gelöscht oder eingeschränkt, soweit keine gesetzlichen Aufbewahrungspflichten oder überwiegenden berechtigten Gründe entgegenstehen. Die konkreten Fristen hängen von der jeweiligen Datenart und dem Sachverhalt ab.</p>
-      <h2>8. Empfänger und Drittlandtransfer</h2>
+      <h2>7. Empfänger und Drittlandtransfer</h2>
       <p>Daten werden nur an notwendige Dienstleister wie Hosting, Datenbank-, Zahlungs-, E-Mail- und CDN-Anbieter weitergegeben. Soweit Drittlandübermittlungen stattfinden, erfolgen diese auf Grundlage eines Angemessenheitsbeschlusses oder geeigneter Garantien wie EU-Standardvertragsklauseln.</p>
-      <h2>9. Ihre Rechte</h2>
+      <h2>8. Ihre Rechte</h2>
       <p>Du hast nach Art. 15–21 DSGVO insbesondere Rechte auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen. Eine erteilte Einwilligung kannst du jederzeit mit Wirkung für die Zukunft widerrufen. Außerdem besteht ein Beschwerderecht bei einer Datenschutzaufsichtsbehörde.</p>
-      <h2>10. Kontakt</h2>
+      <h2>9. Kontakt</h2>
       <p>Für Datenschutzanfragen schreib an <strong>supportcreahq@gmail.com</strong> oder postalisch an Aaron Petermeier, Falkenweg 6, 89284 Pfaffenhofen an der Roth, Deutschland.</p>
       <p>Hinweise zur Barrierefreiheit dieser Website findest du unter <a href="/barrierefreiheit">Barrierefreiheit</a>.</p>
     </PageShell>

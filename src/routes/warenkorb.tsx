@@ -183,7 +183,7 @@ function CartPage() {
         active = false;
       };
     }
-    if (items.some((item) => item.kind !== "digital")) {
+    if (!items.some((item) => item.kind !== "digital" && item.kind !== "service")) {
       setShippingCents(0);
       setShippingLoading(false);
       return () => {

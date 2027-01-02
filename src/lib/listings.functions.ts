@@ -963,7 +963,8 @@ export const fetchListingById = createServerFn({ method: "GET" })
     }
     let isFoundingCreator = false;
     try {
-      const founding = await supa.from("founding_creators").select("user_id").eq("user_id", row.seller_id).maybeSingle();
+      const foundingClient = supa as unknown as SupabaseClient;
+      const founding = await foundingClient.from("founding_creator_ids").select("user_id").eq("user_id", row.seller_id).maybeSingle();
       isFoundingCreator = !founding.error && Boolean(founding.data);
     } catch {
       isFoundingCreator = false;

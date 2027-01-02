@@ -19,12 +19,15 @@ GRANT SELECT (
 GRANT ALL ON TABLE public.platform_settings TO service_role;
 
 -- founding_creators: öffentlich wird nur die User-ID für das Founder-Badge
--- benötigt. granted_by und granted_at bleiben intern.
+-- benötigt. granted_by und granted_at bleiben intern. Die breite Lese-Policy
+-- (USING true) auf der Tabelle entfällt. Öffentlich lesbar ist nur die
+-- schmale View founding_creator_ids mit der Spalte user_id.
 REVOKE ALL ON TABLE public.founding_creators FROM PUBLIC, anon, authenticated;
-GRANT SELECT (user_id) ON TABLE public.founding_creators TO anon, authenticated;
 GRANT ALL ON TABLE public.founding_creators TO service_role;
 
 DROP POLICY IF EXISTS "founding_creators_public_read" ON public.founding_creators;
-CREATE POLICY "founding_creators_public_read"
-  ON public.founding_creators FOR SELECT TO anon, authenticated
-  USING (true);
+
+CREATE OR REPLACE VIEW public.founding_creator_ids AS
+  SELECT user_id FROM public.founding_creators;
+REVOKE ALL ON public.founding_creator_ids FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.founding_creator_ids TO anon, authenticated;
