@@ -31,7 +31,7 @@ export function paymentClarity(
       ? pwyw
         ? "Monatliches Abo · ab Mindestpreis"
         : "Monatliches Abo"
-      : "Sofort-Download",
+      : "Service-Paket",
     note: monthly ? "Monatliches Abo · monatlich kündbar" : "",
   };
 }

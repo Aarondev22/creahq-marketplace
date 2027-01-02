@@ -36,10 +36,10 @@ export function FreeTipDialog({
       <DialogContent className="max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-lg overflow-y-auto rounded-3xl border-border bg-card p-5 sm:p-6">
         <DialogHeader className="pr-10">
           <DialogTitle className="font-display text-2xl font-black text-brand-ink">
-            Dieses Produkt ist kostenlos
+            Dieses Angebot ist kostenlos
           </DialogTitle>
           <DialogDescription className="text-sm leading-relaxed text-muted-foreground">
-            Du kannst den Creator freiwillig mit einem Trinkgeld unterstützen. Das Produkt kommt in den Warenkorb. Der Download erscheint nach dem Abschluss unter „Meine Käufe“.
+            Du kannst den Anbieter freiwillig mit einem Trinkgeld unterstützen. Das Angebot kommt in den Warenkorb. Die Bestellung erscheint nach dem Abschluss unter „Meine Käufe“.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Trinkgeld wählen">

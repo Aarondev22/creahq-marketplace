@@ -23,7 +23,7 @@ function GuidePage() {
     <PageShell
       eyebrow="Verkäufer-Guide"
       title="Dein Service-Angebot, Schritt für Schritt."
-      lead="Die wichtigsten Punkte, um kreative Services mit Paketen, Briefing-Fragen, Lieferzeit und Überarbeitungen verständlich anzubieten und deine Aufträge im Blick zu behalten."
+      lead="Die wichtigsten Punkte, um Design Service mit Paketen, Briefing-Fragen, Lieferzeit und Überarbeitungen verständlich anzubieten und deine Aufträge im Blick zu behalten."
     >
       <div className="not-prose mb-8 grid gap-3 sm:grid-cols-3">
         <QuickLink to="/gebuehren" icon={<Banknote className="h-5 w-5" />} label="Gebühren verstehen" />

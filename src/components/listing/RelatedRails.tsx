@@ -29,14 +29,14 @@ export function RelatedRails({
       {fromShop.length > 0 && (
         <Rail
           title={`Mehr aus diesem Shop · ${sellerName}`}
-          subtitle="Weitere Produkte von diesem Creator."
+          subtitle="Weitere Design Services von diesem Anbieter."
           items={fromShop}
           viewAll={
             sellerHandle
               ? {
                   to: "/shop/$handle" as const,
                   params: { handle: sellerHandle },
-                  label: "Alle Produkte des Shops ansehen",
+                  label: "Alle Design Services des Shops ansehen",
                 }
               : null
           }
@@ -44,10 +44,10 @@ export function RelatedRails({
       )}
       {similar.length > 0 && (
         <Rail
-          title="Ähnliche Produkte"
+          title="Ähnliche Design Services"
           subtitle="Passt vielleicht auch — kuratiert aus CreaHQ."
           items={similar}
-          viewAll={{ to: "/browse" as const, params: undefined, label: "Alle ähnlichen Produkte ansehen" }}
+          viewAll={{ to: "/browse" as const, params: undefined, label: "Alle ähnlichen Design Services ansehen" }}
         />
       )}
     </div>

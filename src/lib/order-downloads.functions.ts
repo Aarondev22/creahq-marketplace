@@ -88,7 +88,7 @@ export const createFreeOrder = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error("Produkt konnte nicht geprüft werden.");
     if (!listing || listing.kind !== "digital") {
-      throw new Error("Dieses Produkt ist kein kostenloses digitales Produkt.");
+      throw new Error("Dieses Angebot ist kein kostenloses Design Service.");
     }
     if (!isListingLive(listing.publish_at ?? null, new Date())) {
       throw new Error("Dieses Produkt startet erst später. Ein Kauf ist vor dem Startdatum nicht möglich.");

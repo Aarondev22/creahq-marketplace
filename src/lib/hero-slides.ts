@@ -267,7 +267,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
     id: "default-assets",
     type: "product",
     badge: "SERVICES",
-    title: "Kreative Services von echten Anbietern",
+    title: "Design Service von echten Anbietern",
     teaser: "Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck — mit Paketen und Briefing.",
     imageUrl: "/hero/slide-assets.webp",
     videoUrl: "",

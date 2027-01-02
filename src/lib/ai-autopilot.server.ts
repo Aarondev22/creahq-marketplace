@@ -176,7 +176,7 @@ export async function triageReport(reportId: string): Promise<AiTriageResult> {
   }
 
   const system = [
-    "Du bist der Moderations-Assistent von CreaHQ, einem deutschen Marktplatz für digitale Produkte.",
+    "Du bist der Moderations-Assistent von CreaHQ, einem deutschen Marktplatz für Design Service.",
     "Bewerte die Meldung sachlich und vorsichtig. Antworte NUR mit einem JSON-Objekt:",
     '{"action":"dismiss"|"forbidden_product"|"shop_violation"|"insult"|"escalate","note":"kurze Begründung auf Deutsch"}',
     'Regeln: "dismiss" nur bei eindeutig unbegründeten Meldungen.',
@@ -317,7 +317,7 @@ export async function triageDispute(disputeId: string): Promise<AiTriageResult> 
     .slice(-9000);
 
   const system = [
-    "Du bist der Streitschlichter von CreaHQ, einem deutschen Marktplatz für digitale Produkte.",
+    "Du bist der Streitschlichter von CreaHQ, einem deutschen Marktplatz für Design Service.",
     "Der Käufer hat ein Bestellproblem gemeldet, der Verkäufer hat geantwortet und der Käufer ist mit der Lösung nicht zufrieden.",
     "Prüfe den Fall anhand des Chatverlaufs. Antworte NUR mit einem JSON-Objekt:",
     '{"decision":"buyer"|"seller"|"needs_human","reply":"Antwort an Käufer und Verkäufer auf Deutsch, max. 600 Zeichen","note":"kurze Begründung für das Admin-Panel"}',
@@ -458,10 +458,10 @@ export async function replyToContactMessage(contactMessageId: string): Promise<A
     .slice(-6000);
 
   const system = [
-    "Du bist der Support-Assistent von CreaHQ, einem deutschen Marktplatz für digitale Produkte und Creator-Assets.",
+    "Du bist der Support-Assistent von CreaHQ, einem deutschen Marktplatz für Design Service und Creator-Assets.",
     "Antworte freundlich, kurz und auf Deutsch. Antworte NUR mit einem JSON-Objekt:",
     '{"reply":"Antwort an den Nutzer, max. 700 Zeichen","needs_human":true|false}',
-    "Du darfst allgemeine Fragen zu Kauf, Downloads, Nachrichten, Shops, Gebühren und Konto beantworten.",
+    "Du darfst allgemeine Fragen zu Kauf, Lieferung, Nachrichten, Shops, Gebühren und Konto beantworten.",
     "Du darfst keine Erstattungen zusagen, keine Konten sperren, keine Zahlungen prüfen und keine rechtsverbindlichen Aussagen machen.",
     "Wenn du das Problem nicht sicher lösen kannst, setze needs_human=true und schreibe, dass sich das CreaHQ-Team persönlich meldet. Erfinde keine Fakten.",
   ].join("\n");

@@ -32,10 +32,10 @@ export const Route = createFileRoute("/warenkorb")({
       {
         name: "description",
         content:
-          "Dein CreaHQ-Warenkorb: Produkte prüfen, Menge anpassen und sicher über Stripe bezahlen.",
+          "Dein CreaHQ-Warenkorb: Design Services prüfen, Menge anpassen und sicher über Stripe bezahlen.",
       },
       { property: "og:title", content: "Warenkorb — CreaHQ" },
-      { property: "og:description", content: "Produkte prüfen und sicher bezahlen." },
+      { property: "og:description", content: "Design Services prüfen und sicher bezahlen." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -310,7 +310,7 @@ function CartPage() {
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.72fr)] lg:gap-7">
-        <section aria-label="Produkte im Warenkorb">
+        <section aria-label="Design Services im Warenkorb">
           <ul className="space-y-3">
             {items.map((item) => {
               const tipCents = item.tip_cents ?? 0;
@@ -321,7 +321,7 @@ function CartPage() {
                     <Link
                       to="/listing/$id"
                       params={{ id: item.id }}
-                      aria-label={`Produkt ansehen: ${item.title}`}
+                      aria-label={`Design Service ansehen: ${item.title}`}
                       className="h-[4.25rem] w-[4.25rem] shrink-0 overflow-hidden rounded-2xl bg-brand-soft"
                     >
                       {item.cover_url ? (

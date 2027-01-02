@@ -188,7 +188,7 @@ function ListingView({
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-ink">
-              {l.category ?? "Kreative Services"}
+              {l.category ?? "Design Service"}
             </span>
             <span className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">
               Service mit Briefing & Treuhand

@@ -21,10 +21,10 @@ export const Route = createFileRoute("/_authenticated/chat/$id")({
   validateSearch: (s: Record<string, unknown>) => ({ offer: s.offer === 1 || s.offer === "1" ? 1 : undefined }) as { offer?: 1 },
   head: () => ({
     meta: [
-      { title: "Chat zum Produkt — CreaHQ" },
-      { name: "description", content: "Schreibe direkt mit dem Shop über dieses Produkt auf CreaHQ." },
-      { property: "og:title", content: "Chat zum Produkt — CreaHQ" },
-      { property: "og:description", content: "Schreibe direkt mit dem Shop über dieses Produkt auf CreaHQ." },
+      { title: "Chat zum Design Service — CreaHQ" },
+      { name: "description", content: "Schreibe direkt mit dem Shop über diesen Design Service auf CreaHQ." },
+      { property: "og:title", content: "Chat zum Design Service — CreaHQ" },
+      { property: "og:description", content: "Schreibe direkt mit dem Shop über diesen Design Service auf CreaHQ." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -70,7 +70,7 @@ function ChatRoute() {
 
   async function submitOffer(e: React.FormEvent) {
     e.preventDefault();
-    if (!conv || !conv.listing_id) return toast.error("Angebote gehen nur in Produkt-Chats.");
+    if (!conv || !conv.listing_id) return toast.error("Angebote gehen nur in Chats zu Design Services.");
     const euros = Number(offerPrice.replace(",", "."));
     if (!euros || euros <= 0) return toast.error("Bitte einen gültigen Preis eingeben.");
     try {
@@ -226,7 +226,7 @@ function ChatRoute() {
                 params={{ id: conv.listing_id }}
                 className="block truncate text-xs font-semibold text-muted-foreground hover:text-brand"
               >
-                {conv.listing_title ?? "Produkt"}
+                {conv.listing_title ?? "Design Service"}
               </Link>
             ) : (
               <div className="text-xs text-muted-foreground">Shop-/Profil-Chat</div>

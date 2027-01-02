@@ -16,7 +16,7 @@ const topics = [
     id: "buyers",
     label: "Für Käufer",
     questions: [
-      ["Was finde ich auf CreaHQ?", "Kreative Services von echten Anbietern: Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck bzw. Anleitungen – jeweils mit Paketen, Briefing, Lieferzeit und Überarbeitungen."],
+      ["Was finde ich auf CreaHQ?", "Design Service von echten Anbietern: Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck bzw. Anleitungen – jeweils mit Paketen, Briefing, Lieferzeit und Überarbeitungen."],
       ["Wie läuft ein Service-Auftrag ab?", "Du wählst ein Paket, bezahlst über CreaHQ und beantwortest danach das Briefing. Erst mit dem Briefing startet die Lieferfrist. Der Anbieter liefert, du kannst Überarbeitungen anfragen und die Leistung abnehmen."],
       ["Wie bezahle ich?", "Der Checkout wird über Stripe abgewickelt. Die CreaHQ-Schutzgebühr (3,2 % + 0,30 €) kommt auf den Kaufpreis drauf, bei aktivem CreaHQ Pro 0 €. Welche Zahlungsmethoden verfügbar sind, siehst du beim Bezahlen."],
       ["Was passiert bei Problemen mit der Lieferung?", "Schreibe dem Anbieter über den Chat und beschreibe das Problem. Wenn ihr keine Lösung findet, kannst du den Vorgang über deinen Auftrag melden."],
@@ -30,7 +30,7 @@ const topics = [
     label: "Für Verkäufer",
     questions: [
       ["Was kostet mein Shop?", `Free kostet 0 € im Monat: ${FEES.digitalStartPct} % Provision + ${euro(FEES.freeFixedCents)} Festanteil je Verkauf, mindestens ${euro(MIN_FEE_CENTS)}. Pro kostet ${PRO_MONTHLY_PRICE_LABEL} im Monat: ${FEES.proDigitalStartPct} % + ${euro(FEES.proFixedCents)}, mindestens ${euro(PRO_MIN_FEE_CENTS)}. Je ${FEES.tierSize} bezahlte Verkäufe im Monat sinkt die Provision um ${FEES.reductionPerTier} Prozentpunkt – bis ${FEES.digitalFloorPct} % (Free) bzw. ${FEES.proFloorPct} % (Pro). Am Monatsanfang beginnt die Stufe neu. Die CreaHQ-Schutzgebühr (${String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + ${euro(BUYER_PROTECTION_FIXED_CENTS)}) zahlt der Käufer, bei Pro 0 €. Service-Pakete starten ab 1,00 €.`],
-      ["Welche Services kann ich anbieten?", "CreaHQ ist auf kreative Services ausgerichtet. Lege ein bis drei Pakete (Basic, Standard, Premium) mit Preis, Lieferzeit und Überarbeitungen an und ergänze Briefing-Fragen, die der Käufer nach dem Kauf beantwortet."],
+      ["Welche Services kann ich anbieten?", "CreaHQ ist auf Design Service ausgerichtet. Lege ein bis drei Pakete (Basic, Standard, Premium) mit Preis, Lieferzeit und Überarbeitungen an und ergänze Briefing-Fragen, die der Käufer nach dem Kauf beantwortet."],
       ["Warum brauche ich rechtliche Angaben für meinen Shop?", "Vor der Veröffentlichung verlangt CreaHQ Impressumsangaben für den Shop. Hinterlege die erforderlichen Informationen in deinen Einstellungen oder direkt beim Erstellen des ersten Service-Angebots."],
       ["Wie finde ich heraus, welche Gebühren anfallen?", "Die Gebühren hängen von deinem Tarif und deiner aktuellen Verkaufsstufe ab. Die Übersicht enthält Beispiele und Mindestgebühren; dein Dashboard zeigt Verkäufe und Auszahlungsstatus."],
       ["Was bietet Pro?", `Pro kostet ${PRO_MONTHLY_PRICE_LABEL} im Monat und senkt die Provision auf 10 % + 0,30 € (mindestens 0,50 €) und bis auf 5 %. Dazu kommen 0 € CreaHQ-Schutzgebühr für dich als Käufer, 20 GB Speicher, bis zu 50 Service-Angebote und Pro Spotlight. Außerdem HTML/CSS-Editor und Shop-Designs. Der direkte Abo-Abschluss ist derzeit wegen Wartungsarbeiten nicht verfügbar; vorhandene Aktionscodes kannst du weiterhin einlösen.`],
@@ -42,11 +42,11 @@ const topics = [
     label: "Sicherheit & Auszahlung",
     questions: [
       ["Sind alle Dateien garantiert sicher?", "Kein technischer Check kann jedes Risiko ausschließen. Öffne keine verdächtigen Dateien und melde auffällige Angebote über die Meldefunktion."],
-      ["Was bedeutet ein verifizierter Creator?", "Das Verifizierungszeichen weist auf einen geprüften Profilstatus hin. Es ist keine Garantie für jedes einzelne Produkt, dessen Kompatibilität oder eine bestimmte Kaufentscheidung."],
+      ["Was bedeutet ein verifizierter Creator?", "Das Verifizierungszeichen weist auf einen geprüften Profilstatus hin. Es ist keine Garantie für jeden einzelnen Design Service, dessen Kompatibilität oder eine bestimmte Kaufentscheidung."],
       ["Wie funktioniert die Auszahlung?", "Auszahlungen sind erst ab 18 Jahren oder mit Einwilligung der Erziehungsberechtigten möglich. Beim Aktivieren der Auszahlung bestätigst du das. Im Dashboard siehst du den Status und die 10-tägige Treuhandfrist. Eine tatsächliche Auszahlung ist derzeit wegen Wartungsarbeiten nicht verfügbar."],
-      ["Was passiert ohne 18+-Nachweis?", "Ohne Bestätigung werden Produkte pausiert. Offene Zahlungen können je nach Status erstattet werden."],
+      ["Was passiert ohne 18+-Nachweis?", "Ohne Bestätigung werden Design Services pausiert. Offene Zahlungen können je nach Status erstattet werden."],
       ["Was mache ich bei einem Problem mit einem Kauf?", "Kontaktiere zuerst den Verkäufer und beschreibe das Problem nachvollziehbar. Bleibt es ungelöst, nutze die Meldemöglichkeit bei deiner Bestellung. Eine technische Prüfung ersetzt keine gesetzlichen Ansprüche."],
-      ["Wie melde ich ein Angebot oder Profil?", "Nutze die Meldefunktion auf der jeweiligen Produkt- oder Shopseite und gib den Grund möglichst konkret an. So kann das Team den Hinweis prüfen."],
+      ["Wie melde ich ein Angebot oder Profil?", "Nutze die Meldefunktion auf der jeweiligen Design-Service- oder Shopseite und gib den Grund möglichst konkret an. So kann das Team den Hinweis prüfen."],
     ],
   },
 ];

@@ -18,10 +18,10 @@ const gemsQuery = queryOptions({ queryKey: ["hidden-gems"], queryFn: () => fetch
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "CreaHQ — Kreative Services mit Paketen und Treuhand" },
-      { name: "description", content: "CreaHQ: Kreative Services mit Paketen, Briefing, Lieferung, Überarbeitung und 10 Tagen Treuhand finden oder anbieten." },
-      { property: "og:title", content: "CreaHQ — Kreative Services mit Paketen und Treuhand" },
-      { property: "og:description", content: "Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck von echten Anbietern." },
+      { title: "CreaHQ — Design Service mit Paketen und Treuhand" },
+      { name: "description", content: "CreaHQ: Design Service mit Paketen, Briefing, Lieferung, Überarbeitung und 10 Tagen Treuhand finden oder anbieten." },
+      { property: "og:title", content: "CreaHQ — Design Service mit Paketen und Treuhand" },
+      { property: "og:description", content: "Design Service: Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck von echten Anbietern." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

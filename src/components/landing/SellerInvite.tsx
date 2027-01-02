@@ -25,7 +25,7 @@ const PERKS = [
     icon: BadgeEuro,
     value: "0 €",
     title: "Einstellgebühr",
-    text: "Shop eröffnen und Produkte anlegen ohne Startkosten.",
+    text: "Shop eröffnen und Design Services anlegen ohne Startkosten.",
   },
   {
     icon: CalendarOff,
