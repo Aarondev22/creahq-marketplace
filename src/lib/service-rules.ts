@@ -89,6 +89,83 @@ export function canCompleteService(status: ServiceOrderStatus): boolean {
   return status === "delivered";
 }
 
+export function serviceOrderViewerRole(
+  userId: string,
+  order: { buyer_id: string; seller_id: string },
+): "buyer" | "seller" | null {
+  if (order.buyer_id === userId) return "buyer";
+  if (order.seller_id === userId) return "seller";
+  return null;
+}
+
+export function canSubmitServiceBrief(input: {
+  userId: string;
+  buyerId: string;
+  status: ServiceOrderStatus;
+}): boolean {
+  return input.userId === input.buyerId && input.status === "awaiting_brief";
+}
+
+export function resolveServicePackageForCheckout<T extends {
+  id: string;
+  listing_id: string;
+  is_active?: boolean | null;
+}>(
+  packages: readonly T[],
+  listingId: string,
+  packageId: string | null | undefined,
+): T | null {
+  if (!packageId) return null;
+  return packages.find(
+    (pkg) => pkg.id === packageId && pkg.listing_id === listingId && pkg.is_active !== false,
+  ) ?? null;
+}
+
+export const SERVICE_ESCROW_DAYS = 10;
+export const SERVICE_ESCROW_MS = SERVICE_ESCROW_DAYS * 86_400_000;
+
+function timeOrNull(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+}
+
+/** Freigabezeitpunkt der Treuhand: 10 Tage nach Abnahme, sonst 10 Tage nach Lieferung. */
+export function serviceEscrowReleaseAt(input: {
+  deliveredAt?: string | null;
+  completedAt?: string | null;
+}): number | null {
+  const base = timeOrNull(input.completedAt) ?? timeOrNull(input.deliveredAt);
+  return base === null ? null : base + SERVICE_ESCROW_MS;
+}
+
+/** Nach 10 Tagen ohne offene Meldung wird eine Lieferung automatisch abgenommen. */
+export function shouldAutoCompleteServiceOrder(input: {
+  status: ServiceOrderStatus;
+  deliveredAt?: string | null;
+  escrowReleasedAt?: string | null;
+  hasOpenDispute: boolean;
+  now?: number;
+}): boolean {
+  if (input.status !== "delivered" || input.hasOpenDispute || input.escrowReleasedAt) return false;
+  const releaseAt = serviceEscrowReleaseAt({ deliveredAt: input.deliveredAt });
+  return releaseAt !== null && (input.now ?? Date.now()) >= releaseAt;
+}
+
+/** Gibt die Auszahlung einer abgenommenen Leistung nach Ablauf der Treuhand frei. */
+export function shouldReleaseServiceEscrow(input: {
+  status: ServiceOrderStatus;
+  deliveredAt?: string | null;
+  completedAt?: string | null;
+  escrowReleasedAt?: string | null;
+  hasOpenDispute: boolean;
+  now?: number;
+}): boolean {
+  if (input.status !== "completed" || input.hasOpenDispute || input.escrowReleasedAt) return false;
+  const releaseAt = serviceEscrowReleaseAt(input);
+  return releaseAt !== null && (input.now ?? Date.now()) >= releaseAt;
+}
+
 export function serviceOrderProgress(status: ServiceOrderStatus): number {
   switch (status) {
     case "awaiting_brief": return 1;

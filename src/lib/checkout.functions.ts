@@ -9,6 +9,8 @@ import { generateUniqueLicenseKey } from "@/lib/license-keys";
 import { stockPurchaseError } from "@/lib/tax-rules";
 import { isListingLive } from "@/lib/scheduled-publish-rules";
 import { isProActive } from "@/lib/shopTheme";
+import { finalizeServiceOrdersForPaidOrder } from "@/lib/services.server";
+import { resolveServicePackageForCheckout } from "@/lib/service-rules";
 import {
   licenseTypeLabel,
   normalizeLicenseType,
@@ -19,6 +21,7 @@ import {
 export type CheckoutLine = {
   listing_id: string;
   qty: number;
+  package_id?: string;
   offer_id?: string;
   unit_price_cents?: number;
   tip_cents?: number;
@@ -41,6 +44,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       items: (Array.isArray(d?.items) ? d.items : []).slice(0, 50).map((i) => ({
         listing_id: String(i.listing_id),
         qty: Math.min(Math.max(Number(i.qty) || 1, 1), 99),
+        package_id: i.package_id ? String(i.package_id) : undefined,
         offer_id: i.offer_id ? String(i.offer_id) : undefined,
         order_bump_source_listing_id: i.order_bump_source_listing_id
           ? String(i.order_bump_source_listing_id)
@@ -64,7 +68,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("banned,suspended_until")
+      .select("banned,suspended_until,is_pro,pro_expires_at")
       .eq("id", userId)
       .maybeSingle();
     if (profileError) return { error: "Dein Kontostatus konnte nicht geprüft werden." };
@@ -115,8 +119,24 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
 
     if (lines.length !== data.items.length)
       return { error: "Mindestens ein Produkt ist nicht mehr verfügbar." };
-    if (lines.some((line) => line.listing.kind !== "digital")) {
-      return { error: "CreaHQ unterstützt derzeit nur digitale Produkte." };
+    if (lines.some((line) => line.listing.kind !== "service")) {
+      return { error: "CreaHQ bietet nur Service-Pakete an. Entferne frühere digitale Produkte aus dem Warenkorb." };
+    }
+    if (lines.some((line) => !line.item.package_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(line.item.package_id))) {
+      return { error: "Bitte wähle für jedes Service-Angebot ein Paket." };
+    }
+    const packageIds = [...new Set(lines.map((line) => line.item.package_id!))];
+    const { data: packages, error: packagesError } = await supabase
+      .from("listing_packages")
+      .select("id,listing_id,name,price_cents,delivery_days,revisions,is_active")
+      .in("id", packageIds);
+    if (packagesError) return { error: "Die Service-Pakete konnten nicht geladen werden." };
+    const packageNameByListing = new Map<string, string>();
+    for (const line of lines) {
+      const pkg = resolveServicePackageForCheckout(packages ?? [], line.listing.id, line.item.package_id);
+      if (!pkg) return { error: `Das gewählte Paket für „${line.listing.title}“ ist nicht mehr verfügbar.` };
+      line.listing = { ...line.listing, price_cents: pkg.price_cents };
+      packageNameByListing.set(line.listing.id, pkg.name);
     }
     for (const line of lines) {
       const stockError = stockPurchaseError(
@@ -158,8 +178,8 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       };
     }
 
-    if (new Set(lines.map(line => line.listing.id)).size !== lines.length || lines.some(line => !Number.isInteger(line.item.qty) || (line.listing.kind === "digital" && line.item.qty !== 1))) {
-      return { error: "Digitale Produkte können nur einmal pro Bestellung gekauft werden." };
+    if (new Set(lines.map(line => line.listing.id)).size !== lines.length || lines.some(line => !Number.isInteger(line.item.qty) || line.item.qty !== 1)) {
+      return { error: "Service-Pakete können nur einmal pro Bestellung gekauft werden." };
     }
     for (const line of lines) {
       const sourceId = line.item.order_bump_source_listing_id;
@@ -306,11 +326,12 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
       (sum, line) => sum + line.listing.price_cents * line.item.qty,
       0,
     );
+    const buyerIsPro = isProActive(Boolean(profile.is_pro), profile.pro_expires_at);
     const checkoutLineItemCount =
       lines.filter((line) => line.listing.price_cents > 0).length +
       lines.filter((line) => (line.item.tip_cents ?? 0) > 0).length +
       (shippingCents > 0 ? 1 : 0) +
-      (buyerProtectionFeeCents(productsTotalCents) > 0 ? 1 : 0);
+      (buyerProtectionFeeCents(productsTotalCents, buyerIsPro) > 0 ? 1 : 0);
     if (checkoutLineItemCount > 100) {
       return { error: "Der Checkout unterstützt höchstens 100 Zahlungspositionen. Entferne Produkte oder Trinkgelder." };
     }
@@ -387,6 +408,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
           platform_tip_cents: tipSplit.creahqShareCents,
           license_type: normalizeLicenseType(line.item.license_type),
           license_key: licenseKeys[index] ?? null,
+          service_package_id: line.item.package_id ?? null,
           order_bump_source_listing_id: line.item.order_bump_source_listing_id ?? null,
         };
       }),
@@ -433,6 +455,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         tip_cents: line.item.tip_cents ?? 0,
       })),
       shippingCents,
+      buyerIsPro,
     );
     const protectionFeeCents = totals.protectionFeeCents;
     totalCents = totals.totalCents;
@@ -478,6 +501,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
         await supabaseAdmin.from("orders").update({ status: "cancelled" }).eq("id", orderId);
         return { error: "Der kostenlose Kauf konnte nicht freigeschaltet werden." };
       }
+      await finalizeServiceOrdersForPaidOrder(supabaseAdmin, orderId);
       return { url: `${origin}/checkout/erfolg?order=${orderId}` };
     }
     if (!secret || totalCents < 100) {
@@ -534,9 +558,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
                     currency,
                     unit_amount: line.listing.price_cents,
                     product_data: {
-                      name: normalizeLicenseType(line.item.license_type) === "commercial"
-                        ? `${line.listing.title} · ${licenseTypeLabel("commercial")}`
-                        : line.listing.title,
+                      name: `${line.listing.title}${packageNameByListing.get(line.listing.id) ? ` · ${packageNameByListing.get(line.listing.id)}` : ""}${normalizeLicenseType(line.item.license_type) === "commercial" ? ` · ${licenseTypeLabel("commercial")}` : ""}`,
                       ...(line.listing.cover_url ? { images: [line.listing.cover_url] } : {}),
                     },
                   },

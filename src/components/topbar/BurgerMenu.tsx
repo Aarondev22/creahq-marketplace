@@ -10,11 +10,12 @@ import { PRODUCT_CATEGORIES } from "@/lib/categories";
 import { useI18n } from "@/lib/i18n";
 
 const themen = [
-  { label: "Perfekt für daheim", q: "daheim" },
-  { label: "Frisch reingekommen", q: "" },
-  { label: "Versteckte Perlen", q: "perlen" },
-  { label: "Community-Picks", q: "community" },
-  { label: "Limitiert", q: "limitiert" },
+  { label: "Website Building", cat: "website-building" },
+  { label: "Design", cat: "design" },
+  { label: "Video & Audio", cat: "video-audio" },
+  { label: "Gaming", cat: "gaming" },
+  { label: "Automationen", cat: "automationen" },
+  { label: "3D-Druck & Anleitungen", cat: "3d-druck" },
 ];
 
 const legal = [
@@ -86,7 +87,7 @@ export function BurgerMenu() {
             {themen.map((theme) => (
               <li key={theme.label}>
                 <button
-                  onClick={() => { close(); navigate({ to: "/browse", search: { q: theme.q } as never }); }}
+                  onClick={() => { close(); navigate({ to: "/browse", search: { cat: theme.cat } as never }); }}
                   className="w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-brand-ink transition-colors hover:bg-brand-soft"
                 >
                   {t(theme.label)}

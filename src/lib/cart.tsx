@@ -11,6 +11,9 @@ export type CartItem = {
   cover_url: string | null;
   qty: number;
   kind?: "digital" | "service";
+  /** Gewähltes Service-Paket (Basic, Standard oder Premium). */
+  package_id?: string;
+  package_name?: string;
   price_model?: "fixed" | "pwyw";
   billing_interval?: "one_time" | "monthly";
   license_type?: LicenseType;

@@ -1,6 +1,6 @@
-export const DOWNLOAD_CONSENT_VERSION = "2026-12-v1";
+export const DOWNLOAD_CONSENT_VERSION = "2027-01-services-v1";
 export const DOWNLOAD_CONSENT_TEXT =
-  "Ich verlange die sofortige Bereitstellung des digitalen Inhalts und bestätige, dass mein Widerrufsrecht mit Beginn des Downloads erlischt.";
+  "Ich verlange die sofortige Ausführung der Dienstleistung und bestätige, dass mein Widerrufsrecht mit Beginn der Leistungserbringung erlischt. Individuell angefertigte Leistungen sind vom Widerruf ausgenommen.";
 
 /** Die Zustimmung muss aktiv und unvorgemerkt erteilt werden. */
 export function hasDownloadConsent(waiverAccepted: unknown): boolean {

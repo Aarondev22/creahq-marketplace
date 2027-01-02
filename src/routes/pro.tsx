@@ -15,8 +15,8 @@ import { StorageAddonPicker } from "@/components/StorageAddonPicker";
 export const Route = createFileRoute("/pro")({
   head: () => ({
     meta: [
-      { title: "CreaHQ Pro — Mehr Möglichkeiten für deinen Shop" },
-      { name: "description", content: "Vergleiche CreaHQ Standard und Pro für Creator-Shops." },
+      { title: "CreaHQ Pro — Mehr Möglichkeiten für dein Service-Angebot" },
+      { name: "description", content: "Vergleiche CreaHQ Free und Pro für Anbieter kreativer Services." },
       { property: "og:title", content: "CreaHQ Pro — Mehr Möglichkeiten für deinen Shop" },
       { property: "og:description", content: "Standard-Shop oder CreaHQ Pro mit HTML/CSS-Editor und Shop-Designs." },
       { property: "og:type", content: "website" },
@@ -31,16 +31,16 @@ const plans = [
   {
     name: "Free",
     price: "Kostenlos",
-    description: "Alles, um deinen Shop aufzubauen und Produkte zu verkaufen.",
+    description: "Alles, um deinen Shop aufzubauen und Service-Pakete zu verkaufen.",
     icon: Store,
     features: [
-      "15 % + 0,40 € Provision pro Verkauf",
-      "Bis zu 20 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 40",
-      "Bis zu 5 neue Produkte pro Kalendertag",
-      "1,5 GB Speicher gesamt pro Konto (alle Produktdateien zusammen)",
+      "15 % + 0,40 € Provision pro Service-Verkauf",
+      "Bis zu 20 Service-Angebote, ab 20 abgeschlossenen Verkäufen bis zu 40",
+      "Bis zu 5 neue Service-Angebote pro Kalendertag",
+      "1,5 GB Speicher gesamt pro Konto (alle Lieferdateien zusammen)",
       "Fünf Verkaufsstufen bis zur Mindestprovision von 10 %",
-      "Bis zu 8 Produktbilder",
-      "Schaufenster mit Profilbild, Banner, Bio und Produkten",
+      "Bis zu 8 Bilder pro Service-Angebot",
+      "Schaufenster mit Profilbild, Banner, Bio und Service-Angeboten",
       "Keine individuellen HTML/CSS-Shop-Bereiche",
     ],
     pro: false,
@@ -49,17 +49,17 @@ const plans = [
     name: "CreaHQ Pro",
     price: PRO_MONTHLY_PRICE_LABEL,
     period: "pro Monat",
-    description: "Mehr Sichtbarkeit und erweiterte Gestaltungsmöglichkeiten.",
+    description: "Mehr Sichtbarkeit, 0 € CreaHQ-Schutzgebühr für dich und erweiterte Gestaltung.",
     icon: Crown,
     features: [
-      "10 % + 0,30 € Provision pro Verkauf",
-      "Bis zu 50 Produkte, ab 20 abgeschlossenen Verkäufen bis zu 70",
-      "Bis zu 10 neue Produkte pro Kalendertag",
-      "20 GB Speicher gesamt pro Konto (alle Produktdateien zusammen)",
+      "10 % + 0,30 € Provision pro Service-Verkauf",
+      "Bis zu 50 Service-Angebote, ab 20 abgeschlossenen Verkäufen bis zu 70",
+      "Bis zu 10 neue Service-Angebote pro Kalendertag",
+      "20 GB Speicher gesamt pro Konto (alle Lieferdateien zusammen)",
       `Optional: +${STORAGE_ADDON_STEP_GB} GB Speicher für ${(STORAGE_ADDON_PRICE_CENTS_PER_STEP / 100).toFixed(2).replace(".", ",")} €/Monat (nur mit Pro)`,
-      "Käuferschutz (3,2 % + 0,30 €) gilt nur für Produktkäufe, nicht für Pro",
+      "CreaHQ-Schutzgebühr für Käufer: 0 € statt 3,2 % + 0,30 € pro Service-Kauf (gilt nicht für das Pro-Abo)",
       "Pro-Spotlight für bessere Sichtbarkeit in der Suche",
-      "Bis zu 15 Produktbilder",
+      "Bis zu 15 Bilder pro Service-Angebot",
       "HTML/CSS-Code-Editor und Live-Vorschau",
       "5 Designs mit einem Klick",
       "10 Animationen",
@@ -124,8 +124,9 @@ function ProPage() {
         <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand">
           <Sparkles className="h-7 w-7" />
         </div>
-        <h1 className="mt-5 font-display text-4xl font-black text-brand-ink sm:text-5xl">Der passende Plan für deinen Shop</h1>
-        <p className="mt-3 text-base text-muted-foreground">Starte kostenlos und erweitere deinen Shop, wenn du mehr Gestaltung und Sichtbarkeit brauchst.</p>
+        <h1 className="mt-5 font-display text-4xl font-black text-brand-ink sm:text-5xl">Der passende Plan für deine Services</h1>
+        <p className="mt-3 text-base text-muted-foreground">Starte kostenlos und erweitere dein Angebot, wenn du mehr Gestaltung, Sichtbarkeit und 0 € Schutzgebühr für Käufer brauchst.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Service-Pakete mit Briefing, Lieferzeit, Überarbeitungen und 10 Tagen Treuhand sind in beiden Tarifen enthalten. Auszahlungen sind erst ab 18 Jahren oder mit Einwilligung der Erziehungsberechtigten möglich.</p>
       </header>
 
       <section aria-label="Tarife vergleichen" className="mt-10 grid gap-5 md:grid-cols-2">
@@ -175,9 +176,12 @@ function ProPage() {
       )}
       {addon.loaded && addon.isPro && (
         <p className="mt-3 text-xs text-muted-foreground">
-          Die Zahlung läuft als monatliches Stripe-Abo ohne Käuferschutz. Sinkst du auf weniger Schritte, zahlst du nicht weiter oder endet Pro, werden aktive Produkte bei Überschreiten des Kontingents pausiert (größte zuerst) und nie sofort gelöscht.
+          Die Zahlung läuft als monatliches Stripe-Abo ohne Käuferschutz. Sinkst du auf weniger Schritte, zahlst du nicht weiter oder endet Pro, werden aktive Service-Angebote bei Überschreiten des Kontingents pausiert (größte zuerst) und nie sofort gelöscht.
         </p>
       )}
+      <p className="mt-3 text-xs text-muted-foreground">
+        Auszahlungen sind erst ab 18 Jahren oder mit Einwilligung der Erziehungsberechtigten möglich. Ohne Nachweis werden Angebote pausiert und offene Zahlungen gegebenenfalls erstattet.
+      </p>
 
       <section className="mt-8 rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

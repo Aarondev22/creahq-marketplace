@@ -42,8 +42,10 @@ import { auctionPhase, formatTimeLeft } from "@/lib/auction-rules";
 import { createListingBoostCheckout, fetchBoostPrice } from "@/lib/boost.functions";
 import { BOOST_DURATION_DAYS, BOOST_LABEL, BOOST_PRICE_CENTS } from "@/lib/boost-rules";
 import { formatPublishDateLocal } from "@/lib/scheduled-publish-rules";
+import { fetchMyServiceOrders, type ServiceOrderSummary } from "@/lib/services.functions";
+import { SERVICE_ORDER_STATUS_LABEL } from "@/lib/service-rules";
 
-const TABS = ["overview", "listings", "auctions", "favorites", "orders", "sales", "invoices", "referrals", "vouchers"] as const;
+const TABS = ["overview", "listings", "favorites", "orders", "sales", "invoices", "referrals", "vouchers"] as const;
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -98,6 +100,8 @@ function Dashboard() {
   const [view, setView] = useState<"operator" | "normal">("operator");
   const [listings, setListings] = useState<MyListing[]>([]);
   const [orders, setOrders] = useState<MyOrder[]>([]);
+  const [serviceOrders, setServiceOrders] = useState<ServiceOrderSummary[]>([]);
+  const [adultChecked, setAdultChecked] = useState(false);
   const [favorites, setFavorites] = useState<FavRow[]>([]);
   const [sales, setSales] = useState<MySale[]>([]);
   const [revenueCents, setRevenueCents] = useState(0);
@@ -176,7 +180,7 @@ function Dashboard() {
     const listingsResult = listingsFullQuery.error && /pause_reason|paused_until|lifecycle_reset_at|moderation_note|boosted_until|boosted_at|publish_at/.test(listingsFullQuery.error.message ?? "")
       ? await supabase.from("listings").select(listingsBaseCols).eq("seller_id", u.user.id).order("created_at", { ascending: false })
       : listingsFullQuery;
-    const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders, myAuctions] = await Promise.all([
+    const [{ data: l }, { data: favs }, mySales, analytics, mySubscriptions, myOrders, myAuctions, myServiceOrders] = await Promise.all([
       Promise.resolve({ data: listingsResult.data }),
       supabase.from("favorites").select("id, listing:listings(id,title,price_cents,cover_url,status,moderation_status,kind)").eq("user_id", u.user.id).not("listing_id", "is", null).order("created_at", { ascending: false }),
       fetchMySales().catch((error: unknown) => {
@@ -199,6 +203,10 @@ function Dashboard() {
         console.warn("Auctions unavailable; showing the empty state.", error);
         return { selling: [] as MyAuction[], bids: [] as MyBid[] };
       }),
+      fetchMyServiceOrders().catch((error: unknown) => {
+        console.warn("Service orders unavailable; showing the empty state.", error);
+        return [] as ServiceOrderSummary[];
+      }),
     ]);
 
     setListings((l ?? []) as MyListing[]);
@@ -209,6 +217,7 @@ function Dashboard() {
       .maybeSingle();
     setIsPro(Boolean(plan?.is_pro && (!plan.pro_expires_at || new Date(plan.pro_expires_at).getTime() > Date.now())));
     setOrders(myOrders);
+    setServiceOrders(myServiceOrders);
     setFavorites((favs ?? []) as unknown as FavRow[]);
     setSales(mySales);
     setCreatorAnalytics(analytics);
@@ -291,9 +300,13 @@ function Dashboard() {
 
   async function savePayout() {
     if (payoutSaving) return;
+    if (!adultChecked) {
+      toast.error("Bitte bestätige, dass du mindestens 18 Jahre alt bist oder eine Einwilligung deiner Erziehungsberechtigten vorliegt.");
+      return;
+    }
     setPayoutSaving(true);
     try {
-      await saveSellerPayoutDetails({ data: payoutForm });
+      await saveSellerPayoutDetails({ data: { ...payoutForm, adultConfirmed: true } });
       setSellerInfo((s) => (s ? { ...s, ...payoutForm, payoutEnabled: true } : s));
       setPayoutFormOpen(false);
       toast.success("Auszahlung aktiviert.");
@@ -403,7 +416,7 @@ function Dashboard() {
   }
 
 
-  const publishedCount = listings.filter((l) => l.status === "published" && l.moderation_status === "approved" && l.kind === "digital").length;
+  const publishedCount = listings.filter((l) => l.status === "published" && l.moderation_status === "approved" && l.kind === "service").length;
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
@@ -503,14 +516,14 @@ function Dashboard() {
               )}
             </div>
             <h1 className="mt-3 font-display text-4xl font-black tracking-tight text-brand-ink sm:text-5xl">Dashboard</h1>
-            <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">Alles an einem Ort: Produkte, Käufe, Verkäufe und dein Shop-Wachstum.</p>
+            <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">Alles an einem Ort: Service-Angebote, Aufträge, Verkäufe und dein Shop-Wachstum.</p>
           </div>
           <Link
             to="/verkaufen/neu"
             search={{ edit: undefined }}
             className="inline-flex min-h-12 items-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-primary-foreground shadow-lg shadow-brand/20 transition-transform hover:scale-105"
           >
-            <Plus className="h-4 w-4" /> Neues Listing
+            <Plus className="h-4 w-4" /> Neues Service-Angebot
           </Link>
         </div>
       </header>
@@ -547,6 +560,18 @@ function Dashboard() {
                 <input value={payoutForm.stripeAccount} onChange={(e) => setPayoutForm((f) => ({ ...f, stripeAccount: e.target.value }))} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 font-mono text-sm font-normal" placeholder="acct_…" />
               </label>
               <p className="text-xs text-muted-foreground sm:col-span-2">Als gewerblicher Verkäufer erscheinen Name und Anschrift unter „Anbieter-Informationen“ am Produkt. Privat/Hobby-Creator: Adresse bleibt intern.</p>
+              <label className="flex items-start gap-2.5 text-xs leading-5 text-brand-ink sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={adultChecked}
+                  onChange={(event) => setAdultChecked(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+                />
+                <span>
+                  Ich bestätige, dass ich mindestens 18 Jahre alt bin oder eine Einwilligung meiner Erziehungsberechtigten vorliegt.
+                  Auszahlungen sind sonst nicht möglich; Angebote werden pausiert und offene Zahlungen gegebenenfalls erstattet.
+                </span>
+              </label>
               <div className="sm:col-span-2">
                 <button type="button" onClick={() => void savePayout()} disabled={payoutSaving} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-50">
                   <Check className="h-4 w-4" /> {payoutSaving ? "Speichere …" : "Auszahlungsdaten speichern"}
@@ -639,7 +664,7 @@ function Dashboard() {
             Vorjahresgrenze 25.000 € · Jahresgrenze 100.000 €. Keine Steuerberatung.
           </p>
           {annualVat.exceedsPrevYearLimit && (
-            <p className="mt-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
+            <p className="mt-2 text-xs font-semibold text-gold-foreground">
               Die 25.000 €-Grenze des Vorjahres ist überschritten. Bitte steuerlich prüfen.
             </p>
           )}
@@ -660,10 +685,9 @@ function Dashboard() {
 
       <nav aria-label="Dashboard-Bereiche" className="mt-8 flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto rounded-3xl border border-border bg-card p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <TabBtn icon={<LayoutDashboard className="h-4 w-4" />} label="Übersicht" active={tab === "overview"} onClick={() => setTab("overview")} />
-        <TabBtn icon={<Package className="h-4 w-4" />} label="Meine Listings" active={tab === "listings"} onClick={() => setTab("listings")} />
-        <TabBtn icon={<Gavel className="h-4 w-4" />} label={`Auktionen (${auctionsData.selling.length})`} active={tab === "auctions"} onClick={() => setTab("auctions")} />
+        <TabBtn icon={<Package className="h-4 w-4" />} label="Meine Service-Angebote" active={tab === "listings"} onClick={() => setTab("listings")} />
         <TabBtn icon={<Heart className="h-4 w-4" />} label={`Favoriten (${favorites.length})`} active={tab === "favorites"} onClick={() => setTab("favorites")} />
-        <TabBtn icon={<ShoppingBag className="h-4 w-4" />} label="Meine Bestellungen" active={tab === "orders"} onClick={() => setTab("orders")} />
+        <TabBtn icon={<ShoppingBag className="h-4 w-4" />} label={`Service-Aufträge (${serviceOrders.length})`} active={tab === "orders"} onClick={() => setTab("orders")} />
         <TabBtn icon={<TrendingUp className="h-4 w-4" />} label="Meine Verkäufe" active={tab === "sales"} onClick={() => setTab("sales")} />
         <TabBtn icon={<FileText className="h-4 w-4" />} label="Rechnungen" active={tab === "invoices"} onClick={() => setTab("invoices")} />
         <TabBtn icon={<Users className="h-4 w-4" />} label="Freunde einladen" active={tab === "referrals"} onClick={() => setTab("referrals")} />
@@ -673,6 +697,7 @@ function Dashboard() {
 
       {tab === "overview" && (
         <>
+          <ServiceOrdersSection orders={serviceOrders} />
           <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -960,18 +985,18 @@ function Dashboard() {
         <section className="mt-8">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink"><Package className="h-5 w-5 text-brand" /> Meine Listings</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{listings.length} Produkt{listings.length === 1 ? "" : "e"} · {publishedCount} online</p>
+              <h2 className="inline-flex items-center gap-2 font-display text-2xl font-black text-brand-ink"><Package className="h-5 w-5 text-brand" /> Meine Service-Angebote</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{listings.length} Service{listings.length === 1 ? "" : "s"} · {publishedCount} online</p>
             </div>
             <Link to="/verkaufen/neu" search={{ edit: undefined }} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground">
-              <Plus className="h-4 w-4" /> Neues Listing
+              <Plus className="h-4 w-4" /> Neues Service-Angebot
             </Link>
           </div>
           {loading ? <div className="text-sm text-muted-foreground">Lade …</div> : listings.length === 0 ? <EmptyListings /> : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {listings.map((l) => (
                 <motion.div key={l.id} whileHover={{ y: -3 }} className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm transition-shadow hover:shadow-lg">
-                  <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
+                  <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-surface-warm">
                     {l.cover_url && <img src={l.cover_url} alt={l.title} className="h-full w-full object-cover" />}
                   </div>
                   <div className="p-4">
@@ -1059,7 +1084,7 @@ function Dashboard() {
                           </button>
                         )
                       )}
-                      <button onClick={() => deleteListing(l.id)} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-red-50 px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-100">
+                      <button onClick={() => deleteListing(l.id)} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-destructive/10 px-4 py-2 text-xs font-semibold text-destructive hover:bg-destructive/15">
                         <Trash2 className="h-4 w-4" /> Löschen
                       </button>
                     </div>
@@ -1090,7 +1115,7 @@ function Dashboard() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {favorites.filter((f) => f.listing).map((f) => (
                 <motion.div key={f.id} whileHover={{ y: -3 }} className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm transition-shadow hover:shadow-lg">
-                  <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-amber-100/40">
+                  <div className="aspect-[4/3] bg-gradient-to-br from-brand-soft to-surface-warm">
                     {f.listing!.cover_url && <img src={f.listing!.cover_url} alt={f.listing!.title} className="h-full w-full object-cover" />}
                   </div>
                   <div className="p-4">
@@ -1099,14 +1124,14 @@ function Dashboard() {
                       <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{(f.listing!.price_cents / 100).toFixed(2)} €</span>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {f.listing!.kind === "digital" && f.listing!.status === "published" && f.listing!.moderation_status === "approved" ? (
+                      {f.listing!.kind === "service" && f.listing!.status === "published" && f.listing!.moderation_status === "approved" ? (
                         <Link to="/listing/$id" params={{ id: f.listing!.id }} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-ink hover:bg-brand hover:text-primary-foreground">
                           <Eye className="h-3 w-3" /> Ansehen
                         </Link>
                       ) : (
                         <span className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground">Derzeit nicht öffentlich verfügbar</span>
                       )}
-                      <button onClick={() => removeFavorite(f.id)} className="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100">
+                      <button onClick={() => removeFavorite(f.id)} className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/15">
                         <Trash2 className="h-3 w-3" /> Entfernen
                       </button>
                     </div>
@@ -1118,7 +1143,12 @@ function Dashboard() {
         </section>
       )}
 
-      {tab === "orders" && <OrdersTab orders={orders} />}
+      {tab === "orders" && (
+        <div className="mt-6 space-y-6">
+          <ServiceOrdersSection orders={serviceOrders} />
+          <OrdersTab orders={orders} />
+        </div>
+      )}
       {tab === "sales" && <SalesTab sales={sales} onUpdated={load} />}
       {tab === "invoices" && <InvoicesTab />}
       {tab === "referrals" && <ReferralsTab />}
@@ -1174,6 +1204,68 @@ function Dashboard() {
         content
       )}
     </>
+  );
+}
+
+function ServiceOrdersSection({ orders: serviceOrders }: { orders: ServiceOrderSummary[] }) {
+  const { user } = useAuth();
+  const userId = user?.id ?? "";
+  const asBuyer = serviceOrders.filter((order) => order.buyer_id === userId);
+  const asSeller = serviceOrders.filter((order) => order.seller_id === userId);
+  const renderList = (items: ServiceOrderSummary[], empty: string) =>
+    items.length === 0 ? (
+      <p className="mt-3 rounded-2xl border border-dashed border-border bg-surface p-4 text-sm text-muted-foreground">{empty}</p>
+    ) : (
+      <ul className="mt-3 space-y-2">
+        {items.slice(0, 8).map((order) => (
+          <li key={order.id}>
+            <Link
+              to="/auftraege/$id"
+              params={{ id: order.id }}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background p-3 transition-colors hover:border-brand"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-brand-ink">{order.listing_title}</p>
+                <p className="text-xs text-muted-foreground">
+                  {order.package_name} · {formatEuro(order.price_cents)}
+                  {order.due_at ? ` · fällig ${new Date(order.due_at).toLocaleDateString("de-DE")}` : ""}
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-ink">
+                {SERVICE_ORDER_STATUS_LABEL[order.status] ?? order.status}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+
+  return (
+    <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="Service-Aufträge">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink">
+            <ShoppingBag className="h-5 w-5 text-brand" /> Service-Aufträge
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Briefing, Lieferung, Überarbeitung und Abnahme auf einen Blick.
+          </p>
+        </div>
+        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-ink">
+          {serviceOrders.length} Aufträge
+        </span>
+      </div>
+      <div className="mt-4 grid gap-5 lg:grid-cols-2">
+        <div>
+          <h3 className="text-sm font-black uppercase tracking-wide text-brand">Als Käufer</h3>
+          {renderList(asBuyer, "Noch keine Aufträge als Käufer.")}
+        </div>
+        <div>
+          <h3 className="text-sm font-black uppercase tracking-wide text-brand">Als Verkäufer</h3>
+          {renderList(asSeller, "Noch keine Aufträge als Verkäufer.")}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -1448,7 +1540,7 @@ function PurchasedItemCard({
             >
               <KeyRound className="h-4 w-4 shrink-0 text-brand" />
               <span className="truncate font-mono tracking-wide">{item.license_key}</span>
-              {copiedKey ? <Check className="h-4 w-4 shrink-0 text-emerald-600" /> : <Copy className="h-4 w-4 shrink-0 text-muted-foreground" />}
+              {copiedKey ? <Check className="h-4 w-4 shrink-0 text-success" /> : <Copy className="h-4 w-4 shrink-0 text-muted-foreground" />}
             </button>
           )}
           {reviewed ? (
@@ -1469,7 +1561,7 @@ function PurchasedItemCard({
             <div className="flex gap-1">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} Sterne`} className="p-1">
-                  <Star className={`h-8 w-8 transition-colors ${n <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground hover:fill-amber-200 hover:text-amber-300"}`} />
+                  <Star className={`h-8 w-8 transition-colors ${n <= rating ? "fill-current text-gold-foreground" : "text-muted-foreground hover:text-gold-foreground"}`} />
                 </button>
               ))}
             </div>
@@ -1505,7 +1597,7 @@ function PurchasedItemCard({
                         type="button"
                         aria-label={`${file.name} entfernen`}
                         onClick={() => setReviewImages((current) => current.filter((_, i) => i !== index))}
-                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -1741,7 +1833,7 @@ function OrdersTab({ orders }: { orders: MyOrder[] }) {
                                   type="button"
                                   onClick={() => void decideDispute(dispute.id, true)}
                                   disabled={decidingDispute === dispute.id}
-                                  className="min-h-9 rounded-full border border-emerald-600/30 px-3 text-xs font-bold text-emerald-700 disabled:opacity-50"
+                                  className="min-h-9 rounded-full border border-success/40 px-3 text-xs font-bold text-success disabled:opacity-50"
                                 >
                                   Gelöst
                                 </button>
@@ -1939,9 +2031,9 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
         </div>
       )}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-amber-700">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
-        <div className="rounded-3xl border border-red-200 bg-red-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-red-700">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
-        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5"><div className="text-xs font-bold uppercase tracking-widest text-emerald-700">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
+        <div className="rounded-3xl border border-gold/50 bg-gold/10 p-5"><div className="text-xs font-bold uppercase tracking-widest text-gold-foreground">Vorschau: 10-Tage-Frist</div><div className="mt-1 font-display text-2xl font-black text-brand-ink">{eur(sums.held)}</div></div>
+        <div className="rounded-3xl border border-destructive/30 bg-destructive/10 p-5"><div className="text-xs font-bold uppercase tracking-widest text-destructive">Vorschau: offene Meldung</div><div className="mt-1 font-display text-2xl font-black text-destructive">{eur(sums.frozen)}</div></div>
+        <div className="rounded-3xl border border-success/30 bg-success/10 p-5"><div className="text-xs font-bold uppercase tracking-widest text-success">Vorschau: Frist abgelaufen</div><div className="mt-1 font-display text-2xl font-black text-brand">{eur(sums.released)}</div></div>
       </div>
       <ul className="space-y-3">
         {sales.map((s) => (
@@ -1972,10 +2064,10 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                   const escrow = escrowState(s.created_at, s.report?.status === "open");
                   const releaseDate = new Date(new Date(s.created_at).getTime() + 10 * 86_400_000).toLocaleDateString("de-DE");
                   const status = escrow.state === "held"
-                    ? { label: "In 10-Tage-Treuhand", detail: `Bis ${releaseDate} · noch ${escrow.daysLeft} Tag${escrow.daysLeft === 1 ? "" : "e"}`, className: "border-amber-300 bg-amber-500/10 text-amber-700" }
+                    ? { label: "In 10-Tage-Treuhand", detail: `Bis ${releaseDate} · noch ${escrow.daysLeft} Tag${escrow.daysLeft === 1 ? "" : "e"}`, className: "border-gold/50 bg-gold/15 text-gold-foreground" }
                     : escrow.state === "frozen"
-                      ? { label: "Treuhand pausiert", detail: "Offene Meldung", className: "border-red-300 bg-red-500/10 text-red-700" }
-                      : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-emerald-300 bg-emerald-500/10 text-emerald-700" };
+                      ? { label: "Treuhand pausiert", detail: "Offene Meldung", className: "border-destructive/40 bg-destructive/10 text-destructive" }
+                      : { label: "Auszahlungsbereit", detail: "Treuhandfrist abgelaufen", className: "border-success/40 bg-success/10 text-success" };
                   return (
                     <>
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-border/70 pt-3 text-xs sm:grid-cols-4">
@@ -2007,9 +2099,9 @@ function SalesTab({ sales, onUpdated }: { sales: MySale[]; onUpdated: () => void
                 })()}
               </div>
               {s.listing_kind !== "service" ? null : s.shipment ? (
-                <div className="rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm">
-                  <div className="text-xs font-bold uppercase tracking-widest text-emerald-700">Versendet mit {s.shipment.carrier}</div>
-                  <div className="font-mono text-sm font-bold text-emerald-800">{s.shipment.tracking_number}</div>
+                <div className="rounded-2xl bg-success/10 px-4 py-2.5 text-sm">
+                  <div className="text-xs font-bold uppercase tracking-widest text-success">Versendet mit {s.shipment.carrier}</div>
+                  <div className="font-mono text-sm font-bold text-brand-ink">{s.shipment.tracking_number}</div>
                 </div>
               ) : (
                 <button
@@ -2273,8 +2365,8 @@ type StatTone = "brand" | "emerald" | "amber" | "sky" | "violet" | "rose";
 function StatCard({ icon, label, value, hint, tone = "brand" }: { icon: React.ReactNode; label: string; value: string; hint?: string; tone?: StatTone }) {
   const tones: Record<StatTone, string> = {
     brand: "bg-brand-soft text-brand",
-    emerald: "bg-emerald-500/10 text-emerald-600",
-    amber: "bg-amber-500/10 text-amber-600",
+    emerald: "bg-success/15 text-success",
+    amber: "bg-gold/20 text-gold-foreground",
     sky: "bg-sky-500/10 text-sky-600",
     violet: "bg-violet-500/10 text-violet-600",
     rose: "bg-rose-500/10 text-rose-600",
@@ -2325,11 +2417,11 @@ function EmptyListings() {
 function listingStatus(l: MyListing): { label: string; className: string } {
   if (l.kind !== "digital") return { label: "Nicht verfügbar · nur digitale Produkte", className: "bg-muted text-muted-foreground" };
   if (l.status === "published" && l.moderation_status === "pending") return { label: "Wird geprüft", className: "bg-sky-500/10 text-sky-700" };
-  if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-red-500/10 text-red-700" };
+  if (l.status === "published" && l.moderation_status === "rejected") return { label: "Nicht freigegeben", className: "bg-destructive/10 text-destructive" };
   if (l.status === "published" && l.publish_at && new Date(l.publish_at) > new Date()) return { label: "Geplant", className: "bg-sky-500/10 text-sky-700" };
-  if (l.status === "published" && l.paused_until && new Date(l.paused_until) > new Date()) return { label: "Pausiert", className: "bg-amber-500/10 text-amber-700" };
-  if (l.status === "published") return { label: "Aktiv", className: "bg-emerald-500/10 text-emerald-700" };
-  if (l.status === "draft") return { label: "Nicht öffentlich", className: "bg-amber-500/10 text-amber-700" };
+  if (l.status === "published" && l.paused_until && new Date(l.paused_until) > new Date()) return { label: "Pausiert", className: "bg-gold/20 text-gold-foreground" };
+  if (l.status === "published") return { label: "Aktiv", className: "bg-success/15 text-success" };
+  if (l.status === "draft") return { label: "Nicht öffentlich", className: "bg-gold/20 text-gold-foreground" };
   return { label: l.status, className: "bg-muted text-muted-foreground" };
 }
 

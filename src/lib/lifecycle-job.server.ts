@@ -5,6 +5,7 @@ import { pauseListingsOverStorageQuota } from "@/lib/storage-limit-pause.server"
 import { isStripeSubscriptionEnded } from "@/lib/storage-addon-rules";
 import { processModerationWarnings } from "@/lib/moderation-enforcement.server";
 import { shouldNotifyPresave } from "@/lib/scheduled-publish-rules";
+import { shouldAutoCompleteServiceOrder, shouldReleaseServiceEscrow, type ServiceOrderStatus } from "@/lib/service-rules";
 
 export type LifecycleJobSummary = {
   ranAt: string;
@@ -17,6 +18,8 @@ export type LifecycleJobSummary = {
   blockedShops: number;
   resolvedShopWarnings: number;
   notifiedPresaves: number;
+  autoCompletedServiceOrders: number;
+  releasedServiceEscrows: number;
   errors: string[];
 };
 
@@ -52,6 +55,8 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
     blockedShops: 0,
     resolvedShopWarnings: 0,
     notifiedPresaves: 0,
+    autoCompletedServiceOrders: 0,
+    releasedServiceEscrows: 0,
     errors: [],
   };
 
@@ -414,6 +419,114 @@ export async function runLifecycleJob(options: { now?: Date } = {}): Promise<Lif
     }
   } catch (error) {
     summary.errors.push(`presave_listings: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  // 7. 10-Tage-Treuhand für Service-Aufträge: Nach Fristablauf ohne offene Meldung
+  //    automatisch abnehmen (completed/fulfilled) und die Auszahlung freigeben.
+  try {
+    const { data: dueOrders, error: dueError } = await admin
+      .from("service_orders")
+      .select("id,order_id,buyer_id,seller_id,status,delivered_at,completed_at,escrow_released_at")
+      .in("status", ["delivered", "completed"])
+      .is("escrow_released_at", null);
+    if (dueError) throw dueError;
+    const rows = (dueOrders ?? []) as {
+      id: string;
+      order_id: string;
+      buyer_id: string;
+      seller_id: string;
+      status: ServiceOrderStatus;
+      delivered_at: string | null;
+      completed_at: string | null;
+      escrow_released_at: string | null;
+    }[];
+    const orderIds = [...new Set(rows.map((row) => row.order_id))];
+    const disputedOrderIds = new Set<string>();
+    if (orderIds.length) {
+      const { data: openDisputes, error: disputeError } = await admin
+        .from("disputes")
+        .select("order_id")
+        .in("order_id", orderIds)
+        .in("status", ["open", "investigating"]);
+      if (disputeError) throw disputeError;
+      for (const dispute of (openDisputes ?? []) as { order_id: string }[]) {
+        disputedOrderIds.add(dispute.order_id);
+      }
+    }
+    for (const row of rows) {
+      const hasOpenDispute = disputedOrderIds.has(row.order_id);
+      try {
+        const autoComplete = shouldAutoCompleteServiceOrder({
+          status: row.status,
+          deliveredAt: row.delivered_at,
+          escrowReleasedAt: row.escrow_released_at,
+          hasOpenDispute,
+          now: nowMs,
+        });
+        const releaseEscrow = !autoComplete && shouldReleaseServiceEscrow({
+          status: row.status,
+          deliveredAt: row.delivered_at,
+          completedAt: row.completed_at,
+          escrowReleasedAt: row.escrow_released_at,
+          hasOpenDispute,
+          now: nowMs,
+        });
+        if (!autoComplete && !releaseEscrow) continue;
+
+        const update = autoComplete
+          ? { status: "completed", completed_at: nowIso, escrow_released_at: nowIso, updated_at: nowIso }
+          : { escrow_released_at: nowIso, updated_at: nowIso };
+        const { data: claimed, error: updateError } = await admin
+          .from("service_orders")
+          .update(update)
+          .eq("id", row.id)
+          .eq("status", row.status)
+          .is("escrow_released_at", null)
+          .select("id");
+        if (updateError) throw updateError;
+        if (!((claimed ?? []) as { id: string }[]).length) continue;
+
+        if (autoComplete) {
+          summary.autoCompletedServiceOrders += 1;
+          const { error: eventError } = await admin.from("service_order_events").insert({
+            service_order_id: row.id,
+            actor_id: null,
+            event_type: "completed",
+            body: "Automatische Abnahme nach Ablauf der 10-Tage-Treuhand. Die Auszahlung wird freigegeben.",
+          });
+          if (eventError) throw eventError;
+          const { data: siblings, error: siblingsError } = await admin
+            .from("service_orders")
+            .select("id,status")
+            .eq("order_id", row.order_id);
+          if (siblingsError) throw siblingsError;
+          const stillOpen = ((siblings ?? []) as { status: string }[]).some(
+            (sibling) => sibling.status !== "completed" && sibling.status !== "cancelled",
+          );
+          if (!stillOpen) {
+            const { error: orderError } = await admin
+              .from("orders")
+              .update({ status: "fulfilled" })
+              .eq("id", row.order_id)
+              .eq("status", "paid");
+            if (orderError) throw orderError;
+          }
+        } else {
+          summary.releasedServiceEscrows += 1;
+          const { error: eventError } = await admin.from("service_order_events").insert({
+            service_order_id: row.id,
+            actor_id: null,
+            event_type: "completed",
+            body: "10-Tage-Treuhand abgelaufen. Die Auszahlung ist freigegeben.",
+          });
+          if (eventError) throw eventError;
+        }
+      } catch (error) {
+        summary.errors.push(`service_escrow:${row.id}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  } catch (error) {
+    summary.errors.push(`service_orders: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   return summary;

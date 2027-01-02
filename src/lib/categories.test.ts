@@ -1,27 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { getProductCategory, PRODUCT_CATEGORIES } from "@/lib/categories";
 
-describe("product categories", () => {
-  it("provides the nine digital marketplace categories including a catch-all", () => {
+describe("service categories", () => {
+  it("provides creative service categories including a catch-all", () => {
     expect(PRODUCT_CATEGORIES.map((category) => category.slug)).toEqual([
-      "illustration",
-      "templates",
-      "3d",
-      "presets",
-      "code",
-      "schrift",
-      "audio",
-      "fotovideo",
-      "weiteres",
+      "website-building",
+      "design",
+      "video-audio",
+      "gaming",
+      "automationen",
+      "3d-druck",
+      "beratung",
     ]);
     expect(PRODUCT_CATEGORIES.at(-1)).toMatchObject({
-      slug: "weiteres",
-      label: "Weiteres / Sonstiges",
+      slug: "beratung",
+      label: "Beratung & Sonstiges",
     });
   });
 
-  it("resolves legacy audio names to the current category", () => {
-    expect(getProductCategory("Musik & Sound")?.slug).toBe("audio");
-    expect(getProductCategory("musik")?.label).toBe("Audio & Sound-Effekte");
+  it("resolves legacy names to the current category", () => {
+    expect(getProductCategory("Musik & Sound")?.slug).toBe("video-audio");
+    expect(getProductCategory("Webdesign")?.label).toBe("Website Building");
+    expect(getProductCategory("3D & Druck")?.slug).toBe("3d-druck");
   });
 });

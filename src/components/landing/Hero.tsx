@@ -19,7 +19,7 @@ export function Hero() {
       />
       <motion.div
         aria-hidden
-        className="pointer-events-none absolute right-0 top-32 h-72 w-72 bg-amber-200/60 [animation:blob_22s_ease-in-out_infinite]"
+        className="pointer-events-none absolute right-0 top-32 h-72 w-72 bg-brand/15 [animation:blob_22s_ease-in-out_infinite]"
         animate={{ rotate: -360 }}
         transition={{ duration: 80, repeat: Infinity, ease: "linear" }}
       />
@@ -33,7 +33,7 @@ export function Hero() {
             className="inline-flex w-fit items-center gap-2 rounded-full border border-brand/30 bg-brand-soft px-4 py-1.5 text-sm font-semibold text-brand-ink"
           >
             <Sparkles className="h-3.5 w-3.5 text-brand" />
-            {t("Marktplatz für Creator-Sachen")}
+            {t("Marktplatz für kreative Services")}
           </motion.div>
 
           <h1 className="mt-5 font-display text-3xl font-black leading-tight tracking-tight text-brand-ink sm:text-5xl sm:leading-[0.95] md:text-6xl xl:text-7xl">
@@ -42,7 +42,7 @@ export function Hero() {
               <span className="relative z-10 text-brand">{t("deins.")}</span>
               <motion.span
                 aria-hidden
-                className="absolute inset-x-0 bottom-1 -z-0 h-4 rounded-full bg-amber-200"
+                className="absolute inset-x-0 bottom-1 -z-0 h-4 rounded-full bg-brand/20"
                 initial={{ scaleX: 0, originX: 0 }}
                 animate={{ scaleX: 1 }}
                 transition={{ delay: 0.5, duration: 0.6, ease: "easeOut" }}
@@ -54,7 +54,7 @@ export function Hero() {
           </h1>
 
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:mt-7 sm:text-xl lg:text-2xl">
-            {t("CreaHQ ist der Marktplatz für digitale Produkte von echten Creatorn: 3D-Druck, Presets, Vorlagen, Code & Audio — sofort downloadbar.")}
+            {t("CreaHQ ist der Marktplatz für kreative Services von echten Anbietern: Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck — mit Paketen, Briefing, Lieferung und 10 Tagen Treuhand.")}
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8">
@@ -75,7 +75,7 @@ export function Hero() {
           </div>
 
           <div className="mt-6 text-sm text-muted-foreground sm:mt-8 sm:text-base">
-            <span>{t("Werkstatt geöffnet — Creator willkommen.")}</span>
+            <span>{t("Werkstatt geöffnet — Anbieter willkommen.")}</span>
           </div>
         </div>
 

@@ -49,10 +49,10 @@ export function SellerInvite() {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-80px" }}
         transition={{ duration: 0.6 }}
-        className="relative overflow-hidden rounded-[2rem] border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-amber-100/40 p-6 sm:p-10 lg:rounded-none lg:border-x-0 lg:p-14"
+        className="relative overflow-hidden rounded-[2rem] border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-10 lg:rounded-none lg:border-x-0 lg:p-14"
       >
         <div aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand/20 blur-3xl" />
-        <div aria-hidden className="absolute -bottom-12 -left-12 h-44 w-44 rounded-full bg-amber-300/40 blur-3xl" />
+        <div aria-hidden className="absolute -bottom-12 -left-12 h-44 w-44 rounded-full bg-brand/20 blur-3xl" />
 
         <div className="relative grid gap-8 md:grid-cols-[1.4fr_1fr] md:items-center">
           <div>
@@ -65,7 +65,7 @@ export function SellerInvite() {
               <span className="text-brand">Mach daraus Umsatz.</span>
             </h2>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              Gestalte dein Profil und bereite digitale Produkte vor. Die Datei wird nach dem Kauf direkt herunterladbar.
+              Gestalte dein Profil und erstelle Service-Angebote mit Paketen, Briefing-Fragen, Lieferzeit und Überarbeitungen. Nach dem Kauf startet die Lieferfrist mit dem Briefing, das Geld bleibt 10 Tage in Treuhand.
             </p>
 
             <div className="mt-6 rounded-3xl border border-brand/30 bg-card/90 p-5 shadow-sm sm:p-6">
@@ -109,7 +109,7 @@ export function SellerInvite() {
                     + {euroCents(FEES.freeFixedCents)} Festanteil je Verkauf, mindestens {euroCents(MIN_FEE_CENTS)}
                   </p>
                 </div>
-                <div className="rounded-2xl bg-amber-100/70 px-4 py-3">
+                <div className="rounded-2xl bg-gold/20 px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-brand-ink">Pro</span>
                     <span className="text-xs font-bold text-muted-foreground">{PRO_MONTHLY_PRICE_LABEL} / Monat</span>
@@ -125,15 +125,15 @@ export function SellerInvite() {
               <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                 Die Provision sinkt pro Monat: Je {FEES.tierSize} bezahlte Verkäufe im Monat {FEES.reductionPerTier} Prozentpunkt weniger,
                 bis {FEES.digitalFloorPct} % (Free) bzw. {FEES.proFloorPct} % (Pro). Am 1. des Monats beginnt die Stufe neu.
-                Der Festanteil kommt zur Prozentgebühr dazu. Es gilt immer mindestens die Mindestgebühr. Gratis-Downloads kosten keine Gebühr.
+                Der Festanteil kommt zur Prozentgebühr dazu. Es gilt immer mindestens die Mindestgebühr. Service-Pakete starten ab 1,00 €.
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Käuferschutz nur für Käufer: {String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + {euroCents(BUYER_PROTECTION_FIXED_CENTS)} je Produktkauf.
-                Kostenpflichtige Produkte starten ab 1,00 €.
+                CreaHQ-Schutzgebühr für Käufer: {String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + {euroCents(BUYER_PROTECTION_FIXED_CENTS)} je Service-Bestellung, im Checkout zusätzlich zum Kaufpreis. Bei aktivem CreaHQ Pro: 0 €.
+                Auszahlungen sind erst ab 18 Jahren oder mit Einwilligung der Erziehungsberechtigten möglich.
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Free: bis zu {FREE_LISTING_LIMIT} Produkte (ab {SALES_FOR_LISTING_UPGRADE} Verkäufen bis zu {FREE_LISTING_LIMIT_UPGRADED}) und {getStorageQuotaLabel(false)} Speicher gesamt.
-                Pro: bis zu {PRO_LISTING_LIMIT} Produkte (ab {SALES_FOR_LISTING_UPGRADE} Verkäufen bis zu {PRO_LISTING_LIMIT_UPGRADED}) und {getStorageQuotaLabel(true)} Speicher gesamt, optional erweiterbar.
+                Free: bis zu {FREE_LISTING_LIMIT} Service-Angebote (ab {SALES_FOR_LISTING_UPGRADE} Verkäufen bis zu {FREE_LISTING_LIMIT_UPGRADED}) und {getStorageQuotaLabel(false)} Speicher gesamt.
+                Pro: bis zu {PRO_LISTING_LIMIT} Service-Angebote (ab {SALES_FOR_LISTING_UPGRADE} Verkäufen bis zu {PRO_LISTING_LIMIT_UPGRADED}) und {getStorageQuotaLabel(true)} Speicher gesamt, optional erweiterbar.
               </p>
             </div>
 
@@ -149,7 +149,7 @@ export function SellerInvite() {
                 Gebühren →
               </Link>
               <Link to="/verkaufen/guide" className="text-sm font-semibold text-brand hover:underline">
-                Verkäufer-Guide (Marketing & Downloads) →
+                Verkäufer-Guide (Pakete & Briefing) →
               </Link>
             </div>
           </div>
@@ -172,7 +172,7 @@ export function SellerInvite() {
                 <div className="aspect-square rounded-xl bg-surface-warm" />
               </div>
               <div className="mt-4 flex items-center justify-between text-sm">
-                <span className="font-semibold text-brand-ink">3 Produkte</span>
+                <span className="font-semibold text-brand-ink">3 Service-Pakete</span>
                 <span className="rounded-full bg-success/15 px-2 py-0.5 font-bold text-success">Live</span>
               </div>
             </div>

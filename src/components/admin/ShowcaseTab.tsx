@@ -214,7 +214,7 @@ export function ShowcaseTab() {
   return (
     <div className="flex flex-col gap-3">
       {migrationMissing && (
-        <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-foreground">
+        <p className="rounded-xl border border-gold/50 bg-gold/15 p-3 text-xs leading-relaxed text-gold-foreground">
           Die Datenbank-Migration für das Schaufenster fehlt noch. Bitte <code>20261215180000_platform_settings_hero_and_ai.sql</code> in Supabase ausführen.
         </p>
       )}
@@ -225,7 +225,7 @@ export function ShowcaseTab() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-black uppercase tracking-widest text-brand">Schaufenster-Studio</span>
               {dirty && (
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                <span className="rounded-full bg-gold/20 px-2 py-0.5 text-xs font-bold text-gold-foreground">
                   Ungespeicherte Änderungen
                 </span>
               )}

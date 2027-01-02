@@ -1,26 +1,29 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Banknote, Check, Download, FileCheck2, MessageSquare, Scale, ShieldCheck, Sparkles } from "lucide-react";
+import { Banknote, Check, Clock, FileCheck2, MessageSquare, RefreshCw, Scale, ShieldCheck, Sparkles } from "lucide-react";
 import { PageShell } from "@/components/PageShell";
 import { FEES } from "@/lib/fees";
+import { PRO_MONTHLY_PRICE_LABEL } from "@/lib/tax-rules";
 
 export const Route = createFileRoute("/verkaufen/guide")({
   head: () => ({
     meta: [
       { title: "Verkäufer-Guide — CreaHQ" },
-      { name: "description", content: "Praktische Hinweise zu digitalen Listings, Shop-Angaben, Gebühren und Verkäufen auf CreaHQ." },
+      { name: "description", content: "Praktische Hinweise zu Service-Paketen, Briefing, Lieferzeiten, Überarbeitungen, Gebühren und 18+-Auszahlung auf CreaHQ." },
       { property: "og:title", content: "Verkäufer-Guide — CreaHQ" },
-      { property: "og:description", content: "Digitale Listings, Shop-Angaben und Gebühren verständlich erklärt." },
+      { property: "og:description", content: "Service-Angebote, Briefing, Lieferung, Treuhand und Gebühren verständlich erklärt." },
     ],
   }),
   component: GuidePage,
 });
 
+const euro = (cents: number) => `${(cents / 100).toFixed(2).replace(".", ",")} €`;
+
 function GuidePage() {
   return (
     <PageShell
       eyebrow="Verkäufer-Guide"
-      title="Dein digitaler Shop, Schritt für Schritt."
-      lead="Die wichtigsten Punkte, um ein Produkt verständlich einzustellen, Käufer gut zu informieren und deinen Verkauf im Blick zu behalten."
+      title="Dein Service-Angebot, Schritt für Schritt."
+      lead="Die wichtigsten Punkte, um kreative Services mit Paketen, Briefing-Fragen, Lieferzeit und Überarbeitungen verständlich anzubieten und deine Aufträge im Blick zu behalten."
     >
       <div className="not-prose mb-8 grid gap-3 sm:grid-cols-3">
         <QuickLink to="/gebuehren" icon={<Banknote className="h-5 w-5" />} label="Gebühren verstehen" />
@@ -30,62 +33,65 @@ function GuidePage() {
 
       <div className="space-y-10">
         <GuideSection icon={<FileCheck2 className="h-5 w-5" />} title="1. Richte deinen Shop vollständig ein">
-          <p>Ergänze ein klares Profil und die rechtlichen Angaben deines Shops. Ein Impressum ist vor der Veröffentlichung eines Verkaufsangebots erforderlich. Käufer können so erkennen, mit welchem Shop sie Kontakt aufnehmen.</p>
-          <div className="not-prose mt-4 rounded-2xl border border-brand/20 bg-brand-soft/40 p-4 text-sm leading-6 text-brand-ink">
-            Beschreibe dein Angebot und deine Rolle ehrlich. Rechtliche Pflichten können je nach deiner Tätigkeit unterschiedlich sein; dieser Guide ersetzt keine individuelle Rechts- oder Steuerberatung.
-          </div>
+          <p>Ergänze ein klares Profil und die rechtlichen Angaben deines Shops. Ein Impressum ist vor der Veröffentlichung eines Service-Angebots erforderlich. Käufer können so erkennen, mit welchem Shop sie Kontakt aufnehmen.</p>
+          <p>Für Auszahlungen musst du mindestens 18 Jahre alt sein oder eine Einwilligung deiner Erziehungsberechtigten vorlegen. Beim Aktivieren der Auszahlung und beim Verkäufer-Start wird diese Bestätigung abgefragt.</p>
         </GuideSection>
 
-        <GuideSection icon={<Sparkles className="h-5 w-5" />} title="2. Erstelle ein Listing, das Fragen beantwortet">
-          <p>Ein guter Titel benennt das Produkt, nicht nur den Stil. Beschreibe, was genau enthalten ist, in welchem Format und Umfang die Datei bereitgestellt wird und welche Voraussetzungen zur Nutzung nötig sind.</p>
+        <GuideSection icon={<Sparkles className="h-5 w-5" />} title="2. Erstelle ein Service-Angebot mit Paketen">
+          <p>Beschreibe die Leistung klar und lege ein bis drei Pakete an: Basic ist Pflicht, Standard und Premium sind optional. Jedes Paket hat einen Namen, eine Beschreibung, einen Preis ab 1,00 €, eine Lieferzeit in Tagen und die Anzahl enthaltener Überarbeitungen.</p>
           <div className="not-prose mt-4 grid gap-3 sm:grid-cols-2">
             <Checklist title="Vor dem Veröffentlichen prüfen" items={[
-              "Vorschaubilder zeigen das tatsächliche Produkt.",
-              "Dateityp, Inhalt und eventuelle Softwarevoraussetzungen sind genannt.",
-              "Preis und Nutzungsrechte sind klar beschrieben.",
+              "Vorschaubilder zeigen die tatsächliche Leistung.",
+              "Jedes Paket nennt Umfang, Lieferzeit und Überarbeitungen.",
+              "Briefing-Fragen sind konkret und mindestens eine Frage ist Pflicht.",
               "Du darfst die angebotenen Inhalte und Bestandteile verwenden.",
             ]} />
             <div className="rounded-2xl border border-border bg-card p-4">
-              <h3 className="font-bold text-brand-ink">Digitale Bereitstellung</h3>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">CreaHQ ist auf digitale Produkte ausgerichtet. Lade die Datei über den Produkteditor hoch und prüfe vor dem Veröffentlichen, ob sie vollständig und korrekt ist. Die angezeigte Dateigrößenbegrenzung hängt vom Tarif ab.</p>
+              <h3 className="flex items-center gap-2 font-bold text-brand-ink"><Clock className="h-4 w-4 text-brand" /> Briefing & Lieferfrist</h3>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Nach dem Kauf beantwortet der Käufer dein Briefing. Erst mit dem vollständigen Briefing startet die Lieferfrist. Lade die Lieferung im Auftrag hoch und beschreibe kurz, was enthalten ist.
+              </p>
             </div>
           </div>
         </GuideSection>
 
-        <GuideSection icon={<Banknote className="h-5 w-5" />} title="3. Preise und Gebühren">
+        <GuideSection icon={<RefreshCw className="h-5 w-5" />} title="3. Lieferung, Überarbeitung und Abnahme">
+          <p>Der Käufer kann nach der Lieferung Überarbeitungen anfragen, maximal so viele, wie im gebuchten Paket enthalten sind. Ist er zufrieden, nimmt er die Leistung ab. Nach der Abnahme bleibt das Geld 10 Tage in Treuhand, bevor der Auftrag abgeschlossen wird.</p>
+        </GuideSection>
+
+        <GuideSection icon={<Banknote className="h-5 w-5" />} title="4. Preise und Gebühren">
           <p>Die Verkaufsgebühr setzt sich aus einem prozentualen Anteil und einem festen Betrag zusammen. Die konkrete Stufe richtet sich nach den abgeschlossenen Verkäufen des aktuellen Monats.</p>
           <div className="not-prose mt-4 grid gap-3 sm:grid-cols-2">
-            <FeeCard title="Free" start="15 %" floor={`${FEES.digitalFloorPct} %`} fixed="0,40 €" minimum="0,60 €" />
-            <FeeCard title="Pro" start="10 %" floor={`${FEES.proFloorPct} %`} fixed="0,30 €" minimum="0,50 €" />
+            <FeeCard title="Free" start={`${FEES.digitalStartPct} %`} floor={`${FEES.digitalFloorPct} %`} fixed={euro(FEES.freeFixedCents)} minimum={euro(60)} />
+            <FeeCard title="Pro" start={`${FEES.proDigitalStartPct} %`} floor={`${FEES.proFloorPct} %`} fixed={euro(FEES.proFixedCents)} minimum={euro(50)} />
           </div>
-          <p className="mt-3">Alle 25 Verkäufe sinkt der Prozentsatz um einen Prozentpunkt. Nach fünf Stufen ist der Mindestwert erreicht. Vollständige Details und Beispiele findest du in der <Link to="/gebuehren">Gebührenübersicht</Link>.</p>
+          <p className="mt-3">Alle 25 Verkäufe sinkt der Prozentsatz um einen Prozentpunkt. Nach fünf Stufen ist der Mindestwert erreicht. Pro kostet {PRO_MONTHLY_PRICE_LABEL} im Monat. Vollständige Details und Beispiele findest du in der <Link to="/gebuehren">Gebührenübersicht</Link>.</p>
         </GuideSection>
 
-        <GuideSection icon={<Download className="h-5 w-5" />} title="4. Nach dem Verkauf">
-          <p>Nach bestätigter Zahlung erhält der Käufer Zugriff auf die bereitgestellte digitale Datei. Im Dashboard siehst du Verkäufe, Gebühren und eine Vorschau des Auszahlungsstatus. Die tatsächliche Auszahlung ist derzeit wegen Wartungsarbeiten nicht verfügbar; offene Vorgänge können den angezeigten Status beeinflussen.</p>
+        <GuideSection icon={<Clock className="h-5 w-5" />} title="5. Nach dem Verkauf">
+          <p>Im Dashboard siehst du deine Service-Angebote und Service-Aufträge als Verkäufer. Briefing, Lieferdateien, Überarbeitungswünsche und das Protokoll liegen am Auftrag. Die CreaHQ-Schutzgebühr (3,2 % + 0,30 €) zahlt der Käufer zusätzlich zum Kaufpreis; bei aktivem Pro beträgt sie 0 €.</p>
           <div className="not-prose mt-4 rounded-2xl border border-brand/20 bg-brand-soft/40 p-4 text-sm leading-6 text-brand-ink">
-            Halte Dateien und Listing-Beschreibung auf demselben Stand. Wenn du eine Frage zum Kauf klären musst, nutze den Nachrichtenbereich und bleib bei konkreten, nachvollziehbaren Informationen.
+            Halte Paketbeschreibungen, Lieferzeiten und Briefing-Fragen aktuell. Wenn du eine Frage zum Auftrag klären musst, nutze den Nachrichtenbereich und bleib bei konkreten, nachvollziehbaren Informationen.
           </div>
         </GuideSection>
 
-        <GuideSection icon={<MessageSquare className="h-5 w-5" />} title="5. Kommunikation und Support">
-          <p>Antworte auf Käuferfragen sachlich und mit den relevanten Details zu Inhalt, Dateiformat und Nutzung. Private Preisangebote können im Chat erstellt werden, wenn diese Funktion für die Unterhaltung verfügbar ist.</p>
-          <p>Bei einem technischen Problem helfen eine genaue Beschreibung und ein Screenshot oft weiter. Plattformfragen kannst du über die <Link to="/kontakt">Kontaktseite</Link> senden.</p>
+        <GuideSection icon={<MessageSquare className="h-5 w-5" />} title="6. Kommunikation und Support">
+          <p>Antworte auf Käuferfragen sachlich und mit den relevanten Details zu Umfang, Dateiformat und Nutzung. Bei einem technischen Problem helfen eine genaue Beschreibung und ein Screenshot oft weiter. Plattformfragen kannst du über die <Link to="/kontakt">Kontaktseite</Link> senden.</p>
         </GuideSection>
 
-        <GuideSection icon={<Scale className="h-5 w-5" />} title="6. Rechte und Verantwortung">
-          <p>Du bist für die von dir eingestellten Inhalte, Produktinformationen und erforderlichen Rechte verantwortlich. Nutze keine fremden Marken, Werke oder geschützten Bestandteile ohne die notwendige Erlaubnis.</p>
-          <p>Prüfe außerdem, welche Informations-, Steuer- und Verbraucherpflichten für dein Angebot gelten. Hinweise zur Plattform findest du in den <Link to="/agb">AGB</Link>; bei individuellen Fragen wende dich bitte an eine qualifizierte Beratungsstelle.</p>
+        <GuideSection icon={<Scale className="h-5 w-5" />} title="7. Rechte, 18+ und Verantwortung">
+          <p>Du bist für die von dir eingestellten Inhalte, Leistungsbeschreibungen und erforderlichen Rechte verantwortlich. Nutze keine fremden Marken, Werke oder geschützten Bestandteile ohne die notwendige Erlaubnis.</p>
+          <p>Auszahlungen sind erst ab 18 Jahren oder mit Einwilligung der Erziehungsberechtigten möglich. Ohne Nachweis werden Angebote pausiert und offene Zahlungen gegebenenfalls erstattet. Prüfe außerdem deine Informations-, Steuer- und Verbraucherpflichten; Hinweise findest du in den <Link to="/agb">AGB</Link> und den <Link to="/widerruf">Widerrufsinformationen</Link>.</p>
         </GuideSection>
 
         <div className="not-prose rounded-3xl border border-brand/25 bg-brand-soft/50 p-5 sm:p-7">
           <div className="flex items-start gap-3">
             <Check className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
             <div>
-              <h2 className="font-display text-xl font-black text-brand-ink">Bereit, dein erstes Produkt einzustellen?</h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">Prüfe Shop-Angaben und Produktdetails, bevor du veröffentlichst. So wissen Käufer von Anfang an, was sie erhalten.</p>
+              <h2 className="font-display text-xl font-black text-brand-ink">Bereit, dein erstes Service-Angebot einzustellen?</h2>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">Prüfe Pakete, Briefing-Fragen und Lieferzeiten, bevor du veröffentlichst. So wissen Käufer von Anfang an, was sie erhalten.</p>
               <Link to="/verkaufen/neu" search={{ edit: undefined }} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground transition-colors hover:bg-brand/90">
-                Produkt erstellen
+                Service-Angebot erstellen
               </Link>
             </div>
           </div>

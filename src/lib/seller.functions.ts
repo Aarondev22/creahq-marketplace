@@ -1273,11 +1273,13 @@ export const saveSellerPayoutDetails = createServerFn({ method: "POST" })
     address?: unknown;
     iban?: unknown;
     stripeAccount?: unknown;
+    adultConfirmed?: unknown;
   }) => ({
     name: String(d?.name ?? "").trim().slice(0, 200),
     address: String(d?.address ?? "").trim().slice(0, 500),
     iban: String(d?.iban ?? "").trim().replace(/\s+/g, "").toUpperCase().slice(0, 40),
     stripeAccount: String(d?.stripeAccount ?? "").trim().slice(0, 120),
+    adultConfirmed: d?.adultConfirmed === true,
   }))
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
     if (data.name.length < 2) throw new Error("Bitte gib deinen Namen für die Auszahlung an.");
@@ -1287,6 +1289,16 @@ export const saveSellerPayoutDetails = createServerFn({ method: "POST" })
     if (!ibanValid && !stripeValid) {
       throw new Error("Bitte gib eine gültige IBAN oder eine Stripe-Connect-Konto-ID (acct_…) an.");
     }
+    const { data: profile, error: profileError } = await context.supabase
+      .from("profiles")
+      .select("seller_adult_confirmed_at")
+      .eq("id", context.userId)
+      .maybeSingle();
+    if (profileError) throw new Error("Dein Kontostatus konnte nicht geprüft werden.");
+    if (!profile?.seller_adult_confirmed_at && !data.adultConfirmed) {
+      throw new Error("Bitte bestätige, dass du mindestens 18 Jahre alt bist oder eine Einwilligung deiner Erziehungsberechtigten vorliegt.");
+    }
+    const now = new Date().toISOString();
     const { error } = await context.supabase
       .from("profiles")
       .update({
@@ -1295,7 +1307,8 @@ export const saveSellerPayoutDetails = createServerFn({ method: "POST" })
         payout_iban: ibanValid ? data.iban : null,
         payout_stripe_account: stripeValid ? data.stripeAccount : null,
         payout_enabled: true,
-        payout_activated_at: new Date().toISOString(),
+        payout_activated_at: now,
+        ...(profile?.seller_adult_confirmed_at ? {} : { seller_adult_confirmed_at: now }),
       } as never)
       .eq("id", context.userId);
     if (error) {

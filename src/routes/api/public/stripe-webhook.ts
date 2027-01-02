@@ -266,7 +266,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             _amount_total: session.amount_total ?? -1,
             _currency: session.currency ?? "",
             _shipping_address: shippingAddress,
-            _buyer_country: session.customer_details?.address?.country ?? null,
+            _buyer_country: session.customer_details?.address?.country ?? undefined,
           });
           if (error) throw error;
           if (!finalized) {
@@ -278,6 +278,8 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             });
             return;
           }
+          const { finalizeServiceOrdersForPaidOrder } = await import("@/lib/services.server");
+          await finalizeServiceOrdersForPaidOrder(supabaseAdmin, orderId);
 
           try {
             const paymentIntentId =

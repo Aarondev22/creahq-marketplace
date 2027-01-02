@@ -9,8 +9,10 @@ import {
   canCompleteService,
   canDeliverService,
   canRequestServiceRevision,
+  canSubmitServiceBrief,
   missingRequiredBriefAnswers,
   serviceOrderDueAt,
+  serviceOrderViewerRole,
   validateServicePackages,
   validateServiceRequirements,
   type ServiceOrderStatus,
@@ -205,8 +207,8 @@ export const saveServiceListing = createServerFn({ method: "POST" })
     if (data.title.length < 3) throw new Error("Bitte einen aussagekräftigen Titel angeben.");
     if (data.description.length < 20) throw new Error("Beschreibe die Leistung mit mindestens 20 Zeichen.");
     if (!data.category) throw new Error("Bitte wähle eine Kategorie.");
-    const packageError = validateServicePackages(data.packages);
-    if (packageError) throw new Error(packageError);
+    const packageValidationError = validateServicePackages(data.packages);
+    if (packageValidationError) throw new Error(packageValidationError);
     const requirementError = validateServiceRequirements(data.requirements);
     if (requirementError) throw new Error(requirementError);
 
@@ -319,7 +321,7 @@ export const saveServiceListing = createServerFn({ method: "POST" })
     if (requirementsError) throw new Error("Das Briefing konnte nicht gespeichert werden.");
 
     await db.from("user_roles").upsert({ user_id: context.userId, role: "seller" }, { onConflict: "user_id,role", ignoreDuplicates: true });
-    const profilePatch: Record<string, unknown> = {};
+    const profilePatch: { seller_adult_confirmed_at?: string; shop_imprint?: string } = {};
     if (!profile.seller_adult_confirmed_at) profilePatch.seller_adult_confirmed_at = now;
     if (data.shopImprint) profilePatch.shop_imprint = data.shopImprint;
     if (Object.keys(profilePatch).length) {
@@ -399,7 +401,8 @@ export const fetchServiceOrder = createServerFn({ method: "GET" })
     if (!validUuid(data.id)) return null;
     const { data: order, error } = await context.supabase.from("service_orders").select("*").eq("id", data.id).maybeSingle();
     if (error) throw new Error("Der Service-Auftrag konnte nicht geladen werden.");
-    if (!order || (order.buyer_id !== context.userId && order.seller_id !== context.userId)) return null;
+    const viewerRole = order ? serviceOrderViewerRole(context.userId, order) : null;
+    if (!order || !viewerRole) return null;
     const [eventsResult, filesResult] = await Promise.all([
       context.supabase.from("service_order_events").select("id,event_type,body,actor_id,created_at").eq("service_order_id", order.id).order("created_at", { ascending: true }),
       context.supabase.from("service_delivery_files").select("id,service_order_id,file_name,size_bytes,created_at").eq("service_order_id", order.id).order("created_at", { ascending: true }),
@@ -415,7 +418,7 @@ export const fetchServiceOrder = createServerFn({ method: "GET" })
       requirements: (order.requirements_snapshot ?? []) as unknown as ServiceRequirementSnapshot[],
       events: eventsResult.data ?? [],
       files: (filesResult.data ?? []).map((file) => ({ ...file, size_bytes: Number(file.size_bytes) })),
-      viewerRole: order.seller_id === context.userId ? "seller" : "buyer",
+      viewerRole,
     };
   });
 
@@ -433,7 +436,9 @@ export const submitServiceBrief = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: order, error } = await context.supabase.from("service_orders").select("id,buyer_id,status,requirements_snapshot,delivery_days").eq("id", data.id).maybeSingle();
     if (error || !order || order.buyer_id !== context.userId) throw new Error("Auftrag nicht gefunden oder keine Berechtigung.");
-    if (order.status !== "awaiting_brief") throw new Error("Das Briefing wurde bereits übermittelt.");
+    if (!canSubmitServiceBrief({ userId: context.userId, buyerId: order.buyer_id, status: order.status as ServiceOrderStatus })) {
+      throw new Error("Das Briefing wurde bereits übermittelt.");
+    }
     const requirements = (order.requirements_snapshot ?? []) as unknown as ServiceRequirementSnapshot[];
     const missing = missingRequiredBriefAnswers(requirements, data.answers);
     if (missing.length) throw new Error(`Bitte beantworte noch: ${missing[0]!.question}`);
@@ -463,7 +468,7 @@ export const createServiceDeliveryUpload = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: order, error } = await context.supabase.from("service_orders").select("id,seller_id,status").eq("id", data.id).maybeSingle();
     if (error || !order || order.seller_id !== context.userId) throw new Error("Auftrag nicht gefunden oder keine Berechtigung.");
-    if (!canDeliverService(order.status)) throw new Error("In diesem Status kann keine Datei hochgeladen werden.");
+    if (!canDeliverService(order.status as ServiceOrderStatus)) throw new Error("In diesem Status kann keine Datei hochgeladen werden.");
     const extension = data.fileName.toLowerCase().split(".").pop() ?? "";
     if (!data.fileName || !extension || BLOCKED_EXTENSIONS.has(extension)) throw new Error("Dieser Dateityp ist nicht erlaubt.");
     if (!Number.isSafeInteger(data.fileSize) || data.fileSize <= 0 || data.fileSize > MAX_DELIVERY_FILE_BYTES) {
@@ -499,7 +504,7 @@ export const registerServiceDeliveryFile = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: order, error } = await context.supabase.from("service_orders").select("id,seller_id,status").eq("id", data.id).maybeSingle();
     if (error || !order || order.seller_id !== context.userId) throw new Error("Auftrag nicht gefunden oder keine Berechtigung.");
-    if (!canDeliverService(order.status)) throw new Error("In diesem Status kann keine Datei gespeichert werden.");
+    if (!canDeliverService(order.status as ServiceOrderStatus)) throw new Error("In diesem Status kann keine Datei gespeichert werden.");
     if (!data.path.startsWith(`${context.userId}/${order.id}/`) || data.fileSize <= 0) throw new Error("Ungültiger Dateipfad.");
     const db = await adminDb();
     const { data: file, error: insertError } = await db.from("service_delivery_files").insert({
@@ -519,7 +524,7 @@ export const deliverServiceOrder = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: order, error } = await context.supabase.from("service_orders").select("id,seller_id,status").eq("id", data.id).maybeSingle();
     if (error || !order || order.seller_id !== context.userId) throw new Error("Auftrag nicht gefunden oder keine Berechtigung.");
-    if (!canDeliverService(order.status)) throw new Error("Der Auftrag ist noch nicht bereit für eine Lieferung.");
+    if (!canDeliverService(order.status as ServiceOrderStatus)) throw new Error("Der Auftrag ist noch nicht bereit für eine Lieferung.");
     if (data.note.length < 3) throw new Error("Beschreibe kurz, was du lieferst.");
     const now = new Date().toISOString();
     const db = await adminDb();
@@ -535,7 +540,7 @@ export const requestServiceRevision = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: order, error } = await context.supabase.from("service_orders").select("id,buyer_id,status,revisions_used,revisions_total,delivery_days").eq("id", data.id).maybeSingle();
     if (error || !order || order.buyer_id !== context.userId) throw new Error("Auftrag nicht gefunden oder keine Berechtigung.");
-    if (!canRequestServiceRevision({ status: order.status, revisionsUsed: order.revisions_used, revisionsTotal: order.revisions_total })) {
+    if (!canRequestServiceRevision({ status: order.status as ServiceOrderStatus, revisionsUsed: order.revisions_used, revisionsTotal: order.revisions_total })) {
       throw new Error("Für dieses Paket ist keine weitere Überarbeitung verfügbar.");
     }
     if (data.note.length < 3) throw new Error("Beschreibe bitte die gewünschte Änderung.");
@@ -559,7 +564,7 @@ export const completeServiceOrder = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: order, error } = await context.supabase.from("service_orders").select("id,order_id,buyer_id,status").eq("id", data.id).maybeSingle();
     if (error || !order || order.buyer_id !== context.userId) throw new Error("Auftrag nicht gefunden oder keine Berechtigung.");
-    if (!canCompleteService(order.status)) throw new Error("Nur eine gelieferte Leistung kann abgenommen werden.");
+    if (!canCompleteService(order.status as ServiceOrderStatus)) throw new Error("Nur eine gelieferte Leistung kann abgenommen werden.");
     const now = new Date().toISOString();
     const db = await adminDb();
     const { error: updateError } = await db.from("service_orders").update({ status: "completed", completed_at: now, updated_at: now }).eq("id", order.id).eq("status", "delivered");
@@ -579,7 +584,7 @@ export const createServiceDeliveryDownloadUrl = createServerFn({ method: "POST" 
     const { data: file, error } = await context.supabase.from("service_delivery_files").select("id,service_order_id,file_path,file_name").eq("id", data.fileId).maybeSingle();
     if (error || !file) throw new Error("Datei nicht gefunden oder keine Berechtigung.");
     const { data: order, error: orderError } = await context.supabase.from("service_orders").select("id,buyer_id,seller_id").eq("id", file.service_order_id).maybeSingle();
-    if (orderError || !order || (order.buyer_id !== context.userId && order.seller_id !== context.userId)) throw new Error("Keine Berechtigung für diese Datei.");
+    if (orderError || !order || !serviceOrderViewerRole(context.userId, order)) throw new Error("Keine Berechtigung für diese Datei.");
     const db = await adminDb();
     const { data: signed, error: signError } = await db.storage.from("service-deliveries").createSignedUrl(file.file_path, 300, { download: file.file_name });
     if (signError || !signed) throw new Error("Der geschützte Download-Link konnte nicht erstellt werden.");

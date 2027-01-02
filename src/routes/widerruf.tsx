@@ -16,7 +16,7 @@ export const Route = createFileRoute("/widerruf")({
   component: () => (
     <PageShell
       title="Widerrufsbelehrung"
-      lead="Informationen für Verbraucher:innen zu Bestellungen bei Verkäufern auf CreaHQ."
+      lead="Informationen zu Dienstleistungen, vorzeitigem Leistungsbeginn und Widerruf bei Bestellungen auf CreaHQ."
     >
       <h2>Widerrufsrecht</h2>
       <p>
@@ -31,14 +31,28 @@ export const Route = createFileRoute("/widerruf")({
         deiner Bestellbestätigung. CreaHQ ist die Plattform und nicht automatisch dein Vertragspartner.
         Zur Fristwahrung genügt die rechtzeitige Absendung der Erklärung.
       </p>
-      <h2>Vorzeitiges Erlöschen bei digitalen Inhalten</h2>
+      <h2>Dienstleistungen & vorzeitiger Leistungsbeginn</h2>
       <p>
-        Bei einem Vertrag über nicht auf einem körperlichen Datenträger befindliche digitale Inhalte
-        kann das Widerrufsrecht vorzeitig erlöschen, wenn der Verkäufer mit der Vertragserfüllung
-        beginnt, nachdem du ausdrücklich zugestimmt hast, dass vor Ablauf der Widerrufsfrist
-        begonnen wird, und du bestätigt hast, dass du dadurch dein Widerrufsrecht verlierst. Die
-        gesetzlichen Voraussetzungen müssen im Bestellablauf wirksam erfüllt und dokumentiert werden
-        (§ 356 Abs. 5 BGB).
+        Bei einem Vertrag über eine Dienstleistung kann das Widerrufsrecht vorzeitig erlöschen, wenn
+        der Verkäufer die Leistung vollständig erbracht hat und mit der Ausführung erst begonnen hat,
+        nachdem du ausdrücklich zugestimmt hast, dass vor Ablauf der Widerrufsfrist begonnen wird,
+        und du bestätigt hast, dass du dadurch dein Widerrufsrecht verlierst. Im Checkout wird deine
+        ausdrückliche Zustimmung zum vorzeitigen Leistungsbeginn abgefragt. Die gesetzlichen
+        Voraussetzungen müssen wirksam erfüllt und dokumentiert werden (§ 356 Abs. 4 BGB).
+      </p>
+      <h2>Individuell angefertigte Leistungen</h2>
+      <p>
+        Bei Waren oder Dienstleistungen, die nach Kundenspezifikation individuell angefertigt oder
+        eindeutig auf die persönlichen Bedürfnisse zugeschnitten sind, kann das Widerrufsrecht nach
+        § 312g Abs. 2 BGB ausgeschlossen sein. Ob das im Einzelfall zutrifft, hängt vom gebuchten
+        Service-Paket und der Briefing-Vereinbarung ab. Gesetzliche Rechte bei Mängeln bleiben unberührt.
+      </p>
+      <h2>Hinweis zu Auszahlungen an Verkäufer</h2>
+      <p>
+        Auszahlungen an Verkäufer sind erst ab 18 Jahren oder mit Einwilligung der
+        Erziehungsberechtigten möglich. Ohne Nachweis werden Produkte pausiert und offene Zahlungen
+        gegebenenfalls erstattet. Dieser Hinweis betrifft das Verhältnis zwischen CreaHQ und
+        Verkäufern; dein Widerrufsrecht als Käufer bleibt unberührt.
       </p>
       <h2>Folgen des Widerrufs</h2>
       <p>

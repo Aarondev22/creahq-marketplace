@@ -5,6 +5,8 @@ import { Trash2, Minus, Plus, ShoppingBag, Lock, Loader2, Heart, ChevronDown, Ar
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { isProActive } from "@/lib/shopTheme";
 import { createCheckoutSession } from "@/lib/checkout.functions";
 import { fetchCartOrderBumps, fetchCartRecommendations, fetchShippingEstimate, type CartOrderBump, type ListingCard } from "@/lib/listings.functions";
 import { DOWNLOAD_CONSENT_TEXT } from "@/lib/checkout-rules";
@@ -44,6 +46,27 @@ export const Route = createFileRoute("/warenkorb")({
 function CartPage() {
   const { items, addItem, removeItem, setQty, setItemTip, totalCents } = useCart();
   const { user, loading: authLoading } = useAuth();
+  const [buyerIsPro, setBuyerIsPro] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (!user) {
+      setBuyerIsPro(false);
+      return () => {
+        active = false;
+      };
+    }
+    supabase
+      .from("profiles")
+      .select("is_pro,pro_expires_at")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active) setBuyerIsPro(isProActive(Boolean(data?.is_pro), data?.pro_expires_at ?? null));
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
   const { data: taxMode = "kleinunternehmer" } = useQuery({
     queryKey: ["platform-tax-mode"],
     queryFn: () => fetchPlatformTaxMode(),
@@ -59,7 +82,7 @@ function CartPage() {
   const [useShopCredit, setUseShopCredit] = useState(false);
   const [shippingCents, setShippingCents] = useState<number | null>(null);
   const [shippingLoading, setShippingLoading] = useState(false);
-  const protectionFeeCents = buyerProtectionFeeCents(totalCents);
+  const protectionFeeCents = buyerProtectionFeeCents(totalCents, buyerIsPro);
   const totalTipCents = items.reduce((sum, item) => sum + (item.tip_cents ?? 0), 0);
   const [customTipIds, setCustomTipIds] = useState<Set<string>>(() => new Set());
   const [customTipDrafts, setCustomTipDrafts] = useState<Record<string, string>>({});
@@ -78,8 +101,8 @@ function CartPage() {
     isCustomTip(item.id, item.tip_cents ?? 0) &&
     getCustomTipError(item.id, item.tip_cents ?? 0) !== null
   );
-  const hasShipping = items.some((item) => item.kind !== "digital");
-  const hasUnsupportedItems = hasShipping;
+  const hasShipping = false;
+  const hasUnsupportedItems = items.some((item) => item.kind !== "service" || !item.package_id);
   const cartIds = new Set(items.map((item) => item.id));
   const suggestedBumps = [...new Map(
     bumps
@@ -102,17 +125,8 @@ function CartPage() {
   }, [cartIdsKey, user?.id]);
 
   function addRecommendation(rec: ListingCard) {
-    addItem({
-      id: rec.id,
-      title: rec.title,
-      price_cents: rec.price_cents,
-      cover_url: rec.cover_url,
-      kind: rec.kind,
-      price_model: rec.price_model,
-      billing_interval: rec.billing_interval,
-      license_type: "standard",
-    });
-    toast.success("Zum Warenkorb hinzugefügt.");
+    void rec;
+    toast.error("Bitte wähle das gewünschte Paket auf der Angebotsseite.");
   }
 
   useEffect(() => {
@@ -212,7 +226,7 @@ function CartPage() {
       return;
     }
     if (!waiver) {
-      toast.error("Bitte bestätige zuerst den Download-Hinweis.");
+      toast.error("Bitte bestätige zuerst den Hinweis zum Widerrufsrecht für Dienstleistungen.");
       return;
     }
     if (hasInvalidCustomTips) {
@@ -225,12 +239,10 @@ function CartPage() {
         data: {
           items: items.map((i) => ({
             listing_id: i.id,
-            qty: i.qty,
-            offer_id: i.offer_id,
+            qty: 1,
+            package_id: i.package_id,
             license_type: i.license_type ?? "standard",
-            ...(i.price_model === "pwyw" ? { unit_price_cents: i.base_price_cents ?? i.price_cents } : {}),
             tip_cents: i.tip_cents ?? 0,
-            order_bump_source_listing_id: i.order_bump_source_listing_id,
           })),
           waiverAccepted: waiver,
           discountCode: discountCode.trim().toUpperCase() || undefined,
@@ -260,7 +272,7 @@ function CartPage() {
             Dein Warenkorb ist leer.
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Stöbere durch die Listings und leg was rein.
+            Stöbere durch die Service-Angebote und wähle ein Paket.
           </p>
           <Link
             to="/browse"
@@ -286,7 +298,7 @@ function CartPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand">Dein Einkauf</p>
           <h1 className="mt-1 font-display text-3xl font-black tracking-tight text-brand-ink sm:text-4xl">Warenkorb</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{items.length} {items.length === 1 ? "Produkt" : "Produkte"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{items.length} {items.length === 1 ? "Service" : "Services"}</p>
         </div>
         <Link
           to="/browse"
@@ -327,30 +339,9 @@ function CartPage() {
                         {item.title}
                       </Link>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {item.price_model === "pwyw" ? "Dein Wunschpreis · " : ""}
-                        {formatEuro(item.price_cents)} pro Stück · {licenseTypeLabel(item.license_type)}
+                        {item.package_name ? `${item.package_name}-Paket · ` : ""}
+                        {formatEuro(item.price_cents)} · {licenseTypeLabel(item.license_type)}
                       </p>
-                      <div className="mt-2 flex items-center gap-2">
-                        <button
-                          type="button"
-                          aria-label="Menge verringern"
-                          onClick={() => setQty(item.id, item.qty - 1)}
-                          className="grid h-8 w-8 place-items-center rounded-full border border-border text-brand-ink hover:bg-brand-soft"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="min-w-5 text-center text-xs font-bold tabular-nums">{item.qty}</span>
-                        {item.kind !== "digital" && (
-                          <button
-                            type="button"
-                            aria-label="Menge erhöhen"
-                            onClick={() => setQty(item.id, item.qty + 1)}
-                            className="grid h-8 w-8 place-items-center rounded-full border border-border text-brand-ink hover:bg-brand-soft"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-2 self-stretch">
                       <strong className="text-sm font-black tabular-nums text-brand-ink sm:text-base">{formatEuro(item.price_cents * item.qty)}</strong>
@@ -358,16 +349,16 @@ function CartPage() {
                         type="button"
                         aria-label={`${item.title} entfernen`}
                         onClick={() => removeItem(item.id)}
-                        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600"
+                        className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
 
-                  {item.kind !== "digital" && (
-                    <p className="mt-3 rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800">
-                      Dieses frühere Listing ist nicht mehr verfügbar. CreaHQ unterstützt nur digitale Produkte.
+                  {item.kind !== "service" && (
+                    <p className="mt-3 rounded-xl bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground">
+                      Dieses frühere Produkt ist kein Service. Entferne es aus dem Warenkorb.
                     </p>
                   )}
                   <details open={tipCents > 0 || customTip} className="mt-3 border-t border-border/70 pt-2.5">
@@ -467,18 +458,8 @@ function CartPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      addItem({
-                        id: bump.id,
-                        title: bump.title,
-                        price_cents: bump.price_cents,
-                        cover_url: bump.cover_url,
-                        kind: bump.kind,
-                        price_model: bump.price_model,
-                        billing_interval: bump.billing_interval,
-                        license_type: "standard",
-                        order_bump_source_listing_id: source_listing_id,
-                      });
-                      toast.success("Zur Bestellung hinzugefügt.");
+                      void source_listing_id;
+                      toast.error("Bitte wähle das gewünschte Paket auf der Angebotsseite.");
                     }}
                     className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-primary-foreground hover:opacity-90"
                   >
@@ -505,7 +486,7 @@ function CartPage() {
             </div>
             <div className="space-y-2.5 border-b border-border pb-4 text-sm">
               <div className="flex justify-between gap-3 text-brand-ink">
-                <span>Produkte</span><strong className="tabular-nums">{formatEuro(totalCents)}</strong>
+                <span>Services</span><strong className="tabular-nums">{formatEuro(totalCents)}</strong>
               </div>
               <div className="flex justify-between gap-3 text-muted-foreground">
                 <span>CreaHQ Käuferschutz</span><strong className="tabular-nums">{formatEuro(protectionFeeCents)}</strong>
@@ -552,7 +533,7 @@ function CartPage() {
                 type="checkbox"
                 checked={useShopCredit}
                 onChange={(event) => setUseShopCredit(event.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand,#7c3aed)]"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
               />
               <span>Vorhandenes Shop-Guthaben für diesen Kauf nutzen</span>
             </label>
@@ -562,7 +543,7 @@ function CartPage() {
                 type="checkbox"
                 checked={waiver}
                 onChange={(event) => setWaiver(event.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand,#7c3aed)]"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
               />
               <span>{DOWNLOAD_CONSENT_TEXT}</span>
             </label>

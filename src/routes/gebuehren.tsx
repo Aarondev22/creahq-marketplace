@@ -9,6 +9,7 @@ import {
   MIN_FEE_CENTS,
   MIN_TIP_CENTS,
   PRO_MIN_FEE_CENTS,
+  buyerProtectionFeeCents,
   feeForSale,
   feeProgress,
   feeTiers,
@@ -26,13 +27,13 @@ import {
 } from "@/lib/listing-limits";
 import { fetchPlatformTaxMode } from "@/lib/platform-settings.functions";
 import { PRO_MONTHLY_PRICE_CENTS, PRO_MONTHLY_PRICE_LABEL, taxNotice } from "@/lib/tax-rules";
-import { Store, ArrowRight, TrendingDown, BadgePercent, BadgeCheck, ShieldCheck, Coins, Wallet, Percent, HardDrive, Gavel, CheckCircle2 } from "lucide-react";
+import { Store, ArrowRight, TrendingDown, BadgePercent, BadgeCheck, ShieldCheck, Coins, Wallet, Percent, HardDrive, CheckCircle2, Clock } from "lucide-react";
 
 export const Route = createFileRoute("/gebuehren")({
   head: () => ({
     meta: [
       { title: "Gebühren — CreaHQ" },
-      { name: "description", content: "Null Grundgebühr. Faire Provision pro Verkauf, die mit deinem Erfolg sinkt. Festpreis oder Auktion – dieselbe faire Provision, ohne monatliche Produkt-Abos." },
+      { name: "description", content: "Null Grundgebühr. Faire Provision pro Service-Verkauf, die mit deinem Erfolg sinkt. Klare CreaHQ-Schutzgebühr im Checkout, bei Pro 0 €." },
     ],
     links: [{ rel: "canonical", href: "https://creahq.lovable.app/gebuehren" }],
   }),
@@ -99,7 +100,7 @@ function FeesPage() {
     <PageShell
       eyebrow="Gebühren"
       title="Faire Gebühren. Mehr für dich."
-      lead="Starte kostenlos, zahle nur bei Verkäufen und senke deine Provision mit jedem Erfolg. Keine versteckten Kosten, keine monatlichen Produkt-Abos. Auktionen laufen mit derselben fairen Provision wie Festpreis-Verkäufe."
+      lead="Starte kostenlos, zahle nur bei Service-Verkäufen und senke deine Provision mit jedem Erfolg. Keine versteckten Kosten, keine monatlichen Abos. Pakete, Briefing, Lieferung und 10 Tage Treuhand sind inklusive."
     >
       <div className="not-prose mb-6 overflow-hidden rounded-3xl border border-brand/30 bg-gradient-to-br from-brand-soft via-card to-surface-warm p-6 sm:p-8">
         <div className="flex items-start gap-4">
@@ -111,7 +112,7 @@ function FeesPage() {
             <h2 className="mt-2 font-display text-3xl font-black leading-[1.18] pb-1 tracking-tight text-brand-ink sm:text-4xl">
               Bis auf {FEES.proFloorPct} % Provision (+ {euro(FEES.proFixedCents)} Festanteil)
             </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-2 max-w-3xl text-base leading-relaxed text-muted-foreground">
               Je {FEES.tierSize} bezahlte Verkäufe im Monat sinkt deine Provision um {FEES.reductionPerTier} Prozentpunkt – automatisch. Free startet bei{" "}
               {FEES.digitalStartPct} % (+ {euro(FEES.freeFixedCents)} Festanteil), Pro bei {FEES.proDigitalStartPct} % (+{" "}
               {euro(FEES.proFixedCents)} Festanteil). Die Stufe bleibt bis zum Monatsende. Zusätzlich gilt pro Verkauf eine Mindestgebühr.
@@ -128,8 +129,8 @@ function FeesPage() {
         {taxMode === "regular" ? " Die MwSt. ist im Bruttopreis enthalten und wird herausgerechnet." : ""}
       </p>
 
-      <div className="not-prose grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <CoreBenefit icon={<Coins className="h-5 w-5" />} title="0 € Einstellgebühr" text="Shop eröffnen und loslegen, ohne Startkosten." />
+      <div className="not-prose grid gap-4 sm:grid-cols-2">
+        <CoreBenefit icon={<Coins className="h-5 w-5" />} title="0 € Einstellgebühr" text="Service-Angebot erstellen und loslegen, ohne Startkosten." />
         <CoreBenefit icon={<Store className="h-5 w-5" />} title="0 € Grundgebühr im Free-Tarif" text="Du zahlst nur, wenn du verkaufst. Kein Risiko, keine Bindung." />
         <CoreBenefit
           icon={<TrendingDown className="h-5 w-5" />}
@@ -137,9 +138,14 @@ function FeesPage() {
           text={`Free bis ${FEES.digitalFloorPct} %, Pro bis ${FEES.proFloorPct} % – automatisch pro Monat, ohne Antrag.`}
         />
         <CoreBenefit
-          icon={<Gavel className="h-5 w-5" />}
-          title="Auktionen ohne Zusatzkosten"
-          text="Auktionsgewinn wird wie ein normaler Verkauf abgerechnet – mit fairer Provision und Käuferschutz."
+          icon={<ShieldCheck className="h-5 w-5" />}
+          title={`CreaHQ-Schutzgebühr ${String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + ${euro(BUYER_PROTECTION_FIXED_CENTS)}`}
+          text="Kommt im Checkout auf den Kaufpreis drauf. Mit aktivem CreaHQ Pro zahlst du 0 € Schutzgebühr."
+        />
+        <CoreBenefit
+          icon={<Clock className="h-5 w-5" />}
+          title="10 Tage Treuhand inklusive"
+          text="Erst Briefing, dann Lieferfrist, Lieferung, Überarbeitung und Abnahme – geschützt durch CreaHQ."
         />
       </div>
 
@@ -152,7 +158,7 @@ function FeesPage() {
             `${FEES.digitalStartPct} % → ${FEES.digitalFloorPct} % Provision`,
             `+ ${euro(FEES.freeFixedCents)} Festanteil pro Verkauf`,
             `Mindestgebühr ${euro(MIN_FEE_CENTS)} pro Verkauf`,
-            `Bis zu ${FREE_LISTING_LIMIT} Produkte (ab ${SALES_FOR_LISTING_UPGRADE} Verkäufen ${FREE_LISTING_LIMIT_UPGRADED})`,
+            `Bis zu ${FREE_LISTING_LIMIT} Service-Angebote (ab ${SALES_FOR_LISTING_UPGRADE} Verkäufen ${FREE_LISTING_LIMIT_UPGRADED})`,
             `${getStorageQuotaLabel(false)} Speicher gesamt`,
             "Kein eigener HTML/CSS-Code",
           ]}
@@ -165,7 +171,8 @@ function FeesPage() {
             `${FEES.proDigitalStartPct} % → ${FEES.proFloorPct} % Provision`,
             `+ ${euro(FEES.proFixedCents)} Festanteil pro Verkauf`,
             `Mindestgebühr ${euro(PRO_MIN_FEE_CENTS)} pro Verkauf`,
-            `Bis zu ${PRO_LISTING_LIMIT} Produkte (ab ${SALES_FOR_LISTING_UPGRADE} Verkäufen ${PRO_LISTING_LIMIT_UPGRADED})`,
+            `Bis zu ${PRO_LISTING_LIMIT} Service-Angebote (ab ${SALES_FOR_LISTING_UPGRADE} Verkäufen ${PRO_LISTING_LIMIT_UPGRADED})`,
+            "CreaHQ-Schutzgebühr für Käufer: 0 €",
             `${getStorageQuotaLabel(true)} Speicher gesamt, optional erweiterbar`,
             "Eigener HTML/CSS-Bereich, Designs und Pro-Spotlight",
             "Abschluss aktuell nur über Aktionscode oder direkten Kontakt",
@@ -205,7 +212,7 @@ function FeesPage() {
         <div className="mt-5 grid gap-5 lg:grid-cols-2">
           <div>
             <label className="block text-sm font-semibold text-brand-ink" htmlFor="product-price">
-              Produktpreis
+              Service-Preis
             </label>
             <div className="mt-2 flex flex-wrap gap-2">
               {QUICK_PRICES_CENTS.map((cents) => (
@@ -254,7 +261,7 @@ function FeesPage() {
               step={1}
               value={sales}
               onChange={(event) => setSales(Number(event.target.value))}
-              className="mt-3 w-full accent-[oklch(var(--brand))]"
+              className="mt-3 w-full accent-brand"
             />
             <div className="mt-1 flex justify-between text-xs font-semibold text-muted-foreground">
               <span>0</span>
@@ -280,7 +287,7 @@ function FeesPage() {
             icon={<Wallet className="h-4 w-4" />}
             label="Dein Auszahlungsguthaben"
             value={euro(sale.payoutCents)}
-            hint={`bei ${euro(priceCents)} Produktpreis`}
+            hint={`bei ${euro(priceCents)} Service-Preis`}
           />
           <Stat
             icon={<TrendingDown className="h-4 w-4" />}
@@ -368,7 +375,31 @@ function FeesPage() {
         </div>
       </div>
 
-      <section className="not-prose mt-10 rounded-3xl border border-gold/50 bg-gold/10 p-5 sm:p-6">
+      <section className="not-prose mt-8 rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="CreaHQ-Schutzgebühr">
+        <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink">
+          <ShieldCheck className="h-5 w-5 text-brand" /> CreaHQ-Schutzgebühr im Checkout
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Die Schutzgebühr beträgt {String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + {euro(BUYER_PROTECTION_FIXED_CENTS)} des Kaufpreises und kommt im Checkout
+          auf den Kaufpreis drauf. Sie ist nicht in der Verkäufer-Provision enthalten. Bei aktivem CreaHQ Pro beträgt die Schutzgebühr 0 €.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-2xl bg-background p-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Beispiel Free</p>
+            <p className="mt-1 font-display text-lg font-black text-brand-ink">
+              100,00 € Kaufpreis + {euro(buyerProtectionFeeCents(10000))} Schutzgebühr = {euro(10000 + buyerProtectionFeeCents(10000))}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-background p-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Beispiel Pro</p>
+            <p className="mt-1 font-display text-lg font-black text-brand-ink">
+              100,00 € Kaufpreis + 0,00 € Schutzgebühr = 100,00 €
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="not-prose mt-8 rounded-3xl border border-gold/50 bg-gold/10 p-5 sm:p-6">
         <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-brand-ink">
           <BadgeCheck className="h-5 w-5 text-gold-foreground" /> CreaHQ Pro — lohnt sich ab dem ersten Verkauf
         </h2>
@@ -390,7 +421,7 @@ function FeesPage() {
         <InfoCard
           icon={<ShieldCheck className="h-5 w-5" />}
           title="Käuferschutz"
-          text={`${String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + ${euro(BUYER_PROTECTION_FIXED_CENTS)} des Produktwerts je Produktkauf. Bei einem Produktwert von 0 € (Gratis-Download) ist der Käuferschutz gratis. Für das CreaHQ-Pro-Abo (${PRO_MONTHLY_PRICE_LABEL} / Monat fest) und das Speicher-Add-on fällt kein Käuferschutz an.`}
+          text={`${String(BUYER_PROTECTION_PERCENT).replace(".", ",")} % + ${euro(BUYER_PROTECTION_FIXED_CENTS)} des Kaufpreises je Service-Bestellung, im Checkout zusätzlich zum Kaufpreis. Bei aktivem CreaHQ Pro: 0 €. Für das CreaHQ-Pro-Abo (${PRO_MONTHLY_PRICE_LABEL} / Monat fest) und das Speicher-Add-on fällt kein Käuferschutz an.`}
         />
         <InfoCard
           icon={<HardDrive className="h-5 w-5" />}
@@ -405,7 +436,7 @@ function FeesPage() {
         <InfoCard
           icon={<Store className="h-5 w-5" />}
           title="Mindestpreis"
-          text="Kostenpflichtige Produkte starten ab 1,00 €. Gratis-Downloads sind ab 0,00 € möglich."
+          text="Kostenpflichtige Service-Pakete starten ab 1,00 €."
         />
         <InfoCard
           icon={<TrendingDown className="h-5 w-5" />}
@@ -413,14 +444,14 @@ function FeesPage() {
           text="Am 1. jedes Monats startet die Zählung der bezahlten Verkäufe wieder bei 0. Trinkgeld zählt nicht als Verkauf für die Stufen."
         />
         <InfoCard
-          icon={<Gavel className="h-5 w-5" />}
-          title="Auktionen"
-          text="Auktionen sind der neue Verkaufsweg für besondere digitale Produkte. Du legst Startpreis, Mindestschritt und Laufzeit fest. Der Höchstbieter bezahlt nach Auktionsende über Stripe. Die Gebühr wird auf das finale Höchstgebot berechnet und entspricht der normalen Verkaufsgebühr – ohne Zusatzgebühr, mit derselben Stufenlogik."
+          icon={<Clock className="h-5 w-5" />}
+          title="Service-Ablauf"
+          text="Jedes Angebot hat ein bis drei Pakete (Basic, Standard, Premium) mit Preis, Lieferzeit und Überarbeitungen. Nach dem Kauf füllt der Käufer das Briefing aus, erst dann startet die Lieferfrist."
         />
         <InfoCard
           icon={<ShieldCheck className="h-5 w-5" />}
-          title="Keine monatlichen Produkt-Abos mehr"
-          text="Monatliche Produkt-Abos wurden eingestellt. Bestehende Abos bleiben bis zum Ende der Laufzeit nutzbar und können im Dashboard gekündigt werden. Für wiederkehrende Einnahmen startest du jetzt Auktionen oder verkaufst deine Produkte zum Festpreis."
+          title="Treuhand & Abnahme"
+          text="Die Zahlung bleibt 10 Tage in Treuhand. Der Käufer kann Überarbeiten anfragen (begrenzt auf die Paketanzahl) und die Leistung abnehmen. Danach wird die Bestellung abgeschlossen."
         />
       </div>
 
