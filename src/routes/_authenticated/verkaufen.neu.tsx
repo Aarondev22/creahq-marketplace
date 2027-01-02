@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/verkaufen/neu")({
       { title: "Service-Angebot erstellen — CreaHQ" },
       { name: "description", content: "Lege ein Service-Angebot mit Paketen, Briefing-Fragen, Lieferzeit und Überarbeitungen auf CreaHQ an." },
       { property: "og:title", content: "Service-Angebot erstellen — CreaHQ" },
-      { property: "og:description", content: "Kreative Services mit Paketen, Briefing und Treuhand anbieten." },
+      { property: "og:description", content: "Design Service mit Paketen, Briefing und Treuhand anbieten." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

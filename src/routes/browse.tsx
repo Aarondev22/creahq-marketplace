@@ -46,9 +46,9 @@ export const Route = createFileRoute("/browse")({
   head: () => ({
     meta: [
       { title: "Stöbern & Filtern — CreaHQ" },
-      { name: "description", content: "Durchsuche digitale Kreativprodukte auf CreaHQ nach Preis, Kategorie und Neuheit." },
+      { name: "description", content: "Durchsuche kreative Services auf CreaHQ nach Preis, Kategorie und Neuheit." },
       { property: "og:title", content: "Stöbern & Filtern — CreaHQ" },
-      { property: "og:description", content: "Finde Kreativprodukte von echten Creatorn." },
+      { property: "og:description", content: "Finde Design Services von echten Anbietern." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -81,7 +81,7 @@ function BrowsePage() {
         {search.q ? <>{t("Ergebnisse für")} „<span className="text-brand">{search.q}</span>"</> : t("Alles auf einen Blick")}
       </h1>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-soft px-4 py-3">
-        <p className="font-bold text-brand-ink">{items.length} {t(items.length === 1 ? "Produkt auf dieser Seite" : "Produkte auf dieser Seite")}</p>
+        <p className="font-bold text-brand-ink">{items.length} {t(items.length === 1 ? "Design Service auf dieser Seite" : "Design Services auf dieser Seite")}</p>
         <div className="inline-flex max-w-full items-center rounded-full border border-brand/20 bg-card p-1 shadow-sm">
           <Popover>
             <PopoverTrigger asChild>
@@ -91,7 +91,7 @@ function BrowsePage() {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-[min(22rem,calc(100vw-2rem))] space-y-4 rounded-2xl border-border bg-card p-4">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="font-bold text-brand-ink">{t("Produkte filtern")}</h2>
+                <h2 className="font-bold text-brand-ink">{t("Design Services filtern")}</h2>
                 {hasFilters && (
                   <button type="button" onClick={() => set({ kind: "", cat: "", min: "", max: "", sort: "new" })} className="inline-flex min-h-9 items-center gap-1 text-xs font-bold text-brand hover:underline">
                     <X className="h-3.5 w-3.5" /> {t("Zurücksetzen")}
@@ -145,7 +145,7 @@ function BrowsePage() {
         </div>
       )}
       {(page > 1 || result.hasMore) && (
-        <nav aria-label={t("Produktseiten")} className="mt-8 flex items-center justify-center gap-3">
+        <nav aria-label={t("Design-Service-Seiten")} className="mt-8 flex items-center justify-center gap-3">
           <button
             type="button"
             disabled={page <= 1}
@@ -161,7 +161,7 @@ function BrowsePage() {
             onClick={() => set({ page: page + 1 })}
             className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border px-4 text-sm font-semibold text-brand-ink hover:border-brand disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {t("Weitere Produkte")} <ChevronRight className="h-4 w-4" />
+            {t("Weitere Design Services")} <ChevronRight className="h-4 w-4" />
           </button>
         </nav>
       )}

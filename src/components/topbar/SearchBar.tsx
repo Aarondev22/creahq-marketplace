@@ -159,8 +159,8 @@ export function SearchBar() {
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          placeholder={t("Services, Kategorien und Ideen suchen …")}
-          aria-label={t("Services und Kategorien suchen")}
+          placeholder={t("Design Services, Kategorien und Ideen suchen …")}
+          aria-label={t("Design Services und Kategorien suchen")}
           role="combobox"
           aria-autocomplete="list"
           aria-haspopup="dialog"

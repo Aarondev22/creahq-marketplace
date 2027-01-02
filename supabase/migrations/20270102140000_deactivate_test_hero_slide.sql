@@ -1,5 +1,8 @@
--- Entfernt das alte Testprodukt (Aaroooooooooon / @feet-pro-cab621) aus dem
--- Startseiten-Karussell. Nicht-destruktiv: der Slide wird nur deaktiviert.
+-- Deaktiviert die drei Test-Slides im Startseiten-Karussell:
+--   - Aarooooooooon
+--   - Felix füsse (/listing/20ae2645-d503-4535-981e-d7cc3cb2bb7d)
+--   - Feet-Pro (/shop/feet-pro-cab621)
+-- Nicht-destruktiv: die Slides werden nur auf active = false gesetzt.
 -- WICHTIG: Diese Migration muss noch in Lovable Cloud eingespielt werden.
 
 UPDATE public.platform_settings ps
@@ -8,6 +11,12 @@ SET hero_slides = COALESCE((
     CASE
       WHEN (s->>'title' ILIKE '%aaroooo%')
         OR (s->>'teaser' ILIKE '%aaroooo%')
+        OR (s->>'title' ILIKE '%felix f%sse%')
+        OR (s->>'teaser' ILIKE '%felix f%sse%')
+        OR (s->>'title' ILIKE '%feet-pro%')
+        OR (s->>'teaser' ILIKE '%feet-pro%')
+        OR (s->>'href' ILIKE '%20ae2645-d503-4535-981e-d7cc3cb2bb7d%')
+        OR (s->>'href' ILIKE '%/shop/feet-pro-cab621%')
         OR EXISTS (
           SELECT 1
           FROM public.listings l

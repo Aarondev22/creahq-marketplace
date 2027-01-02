@@ -37,9 +37,9 @@ const SECTIONS = [
     icon: Sparkles,
     title: "Ehrliche Listings",
     items: [
-      "Titel, Bilder und Beschreibung müssen zum echten Produkt passen",
+      "Titel, Bilder und Beschreibung müssen zum echten Design Service passen",
       "Nur Bilder und Vorschauen verwenden, für die du die erforderlichen Rechte hast",
-      "Preis, Dateiformat, Inhalt und Nutzungsrechte klar angeben",
+      "Preis, Lieferumfang, Format und Nutzungsrechte klar angeben",
       "Keine irreführenden Beschreibungen, kopierten Listings oder künstlichen Bewertungen",
     ],
   },
@@ -50,7 +50,7 @@ const SECTIONS = [
       "Freundlich bleiben — keine Beleidigungen, Drohungen oder Spam",
       "Keine Zahlung außerhalb von CreaHQ (kein PayPal-Freunde, keine Krypto-Links)",
       "Keine privaten Daten von anderen weitergeben",
-      "Preisvorschläge laufen über die Angebots-Funktion im Produkt-Chat",
+      "Preisvorschläge laufen über die Angebots-Funktion im Chat zum Design Service",
     ],
   },
   {
@@ -60,7 +60,7 @@ const SECTIONS = [
       "Als gewerblicher Shop: Impressum, Widerruf und Steuern selbst einhalten",
       "Shop-Impressum vor der Veröffentlichung vollständig hinterlegen",
       "Bestätigte E-Mail-Adresse ist Pflicht, bevor du verkaufst",
-      "Digitale Produkte müssen unmittelbar nach Zahlung bereitgestellt werden",
+      "Kreative Services werden gemäß gebuchtem Paket und vereinbarter Lieferfrist geliefert",
     ],
   },
   {
@@ -85,7 +85,7 @@ function RulesPage() {
         Verkaufs- & Nutzungsregeln
       </h1>
       <p className="mt-3 text-base text-muted-foreground">
-        CreaHQ ist ein Marktplatz für digitale Produkte. Wer hier
+        CreaHQ ist ein Marktplatz für Design Service. Wer hier
         verkauft oder kauft, akzeptiert diese Regeln.
       </p>
 
@@ -112,7 +112,7 @@ function RulesPage() {
 
       <div className="mt-8 rounded-3xl border border-border bg-brand-soft/40 p-6">
         <p className="text-sm font-semibold text-brand-ink">
-          Etwas entdeckt, das gegen die Regeln verstößt? Nutze den „Melden“-Button auf dem Produkt, im Shop oder im
+          Etwas entdeckt, das gegen die Regeln verstößt? Nutze den „Melden“-Button auf dem Design Service, im Shop oder im
           Chat.
         </p>
         <div className="mt-4 flex flex-wrap gap-2 text-sm font-bold">

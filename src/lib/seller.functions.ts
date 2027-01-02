@@ -367,7 +367,7 @@ function validateDigitalFile(input: CreateListingInput, isPro: boolean, usedByte
   for (const file of files) {
     const extension = file.name.toLowerCase().split(".").pop() ?? "";
     if (BLOCKED.has(extension)) throw new Error("Gefährliche ausführbare Dateien sind nicht erlaubt.");
-    if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für digitale Produkte nicht erlaubt.");
+    if (!ALLOWED.has(extension)) throw new Error("Dieser Dateityp ist für Design Services nicht erlaubt.");
   }
   const totalSize = sumFileSizes(files.map((file) => file.size));
   const totalError = getStorageQuotaError(usedBytes, totalSize, isPro, extraStorageSteps);
@@ -446,7 +446,7 @@ export const updateListing = createServerFn({ method: "POST" })
   .inputValidator((d: CreateListingInput & { id: string }) => ({ ...d, id: String(d.id) }))
   .handler(async ({ data, context }): Promise<CreateListingResult> => {
     if (data.kind !== "digital") {
-      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+      throw new Error("CreaHQ unterstützt nur Design Services.");
     }
     if (!data.acceptedRules) throw new Error("Bitte akzeptiere zuerst die Verkaufsregeln.");
     const title = String(data.title ?? "").trim().slice(0, 140);
@@ -482,7 +482,7 @@ export const updateListing = createServerFn({ method: "POST" })
     if (existingListingError) throw new Error("Der Produktstatus konnte nicht geprüft werden.");
     if (!existingListing) throw new Error("Listing nicht gefunden oder keine Berechtigung zum Bearbeiten.");
     if (existingListing.kind !== "digital") {
-      throw new Error("Dieses frühere Listing kann nicht bearbeitet werden. CreaHQ unterstützt nur digitale Produkte.");
+      throw new Error("Dieses frühere Listing kann nicht bearbeitet werden. CreaHQ unterstützt nur Design Services.");
     }
     const scheduledNow = new Date();
     const publishAtRaw = data.publishAt ? String(data.publishAt) : null;
@@ -569,7 +569,7 @@ export const createListing = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
 
     if (data.kind !== "digital") {
-      throw new Error("CreaHQ unterstützt derzeit nur digitale Produkte.");
+      throw new Error("CreaHQ unterstützt nur Design Services.");
     }
     if (!data.acceptedRules) throw new Error("Bitte akzeptiere zuerst die Verkaufsregeln.");
     const title = String(data.title ?? "").trim().slice(0, 140);

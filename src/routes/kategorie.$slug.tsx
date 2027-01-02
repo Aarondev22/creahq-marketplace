@@ -7,13 +7,13 @@ import { fetchDiscoverListings } from "@/lib/listings.functions";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 
 const KATEGORIEN: Record<string, { title: string; subtitle: string }> = {
-  ...Object.fromEntries(PRODUCT_CATEGORIES.map(({ slug, label }) => [slug, { title: label, subtitle: `Digitale Produkte aus ${label}.` }])),
-  "top-10": { title: "Top 10 gerade beliebt", subtitle: "Die meistverkauften Produkte der letzten 7 Tage." },
+  ...Object.fromEntries(PRODUCT_CATEGORIES.map(({ slug, label }) => [slug, { title: label, subtitle: `Kreative Services aus ${label}.` }])),
+  "top-10": { title: "Top 10 gerade beliebt", subtitle: "Die meistverkauften Design Services der letzten 7 Tage." },
   "perfekt-daheim": { title: "Perfekt für daheim", subtitle: "Prints, Sounds & Templates für dein Zuhause." },
-  frisch: { title: "Frisch reingekommen", subtitle: "Die neuesten veröffentlichten Produkte." },
+  frisch: { title: "Frisch reingekommen", subtitle: "Die neuesten veröffentlichten Design Services." },
   perlen: { title: "Versteckte Perlen", subtitle: "Zufällige Entdeckungen von Creatorn mit wenigen Verkäufen." },
-  "pro-spotlight": { title: "Pro Spotlight Drops", subtitle: "Produkte aktiver Pro-Creator, fair rotiert." },
-  kuratiert: { title: "Von der Community kuratiert", subtitle: "Produkte aus der Community." },
+  "pro-spotlight": { title: "Pro Spotlight Drops", subtitle: "Design Services aktiver Pro-Anbieter, fair rotiert." },
+  kuratiert: { title: "Von der Community kuratiert", subtitle: "Design Services aus der Community." },
 };
 
 const categoryQuery = (slug: string) =>
@@ -30,9 +30,9 @@ export const Route = createFileRoute("/kategorie/$slug")({
     return {
       meta: [
         { title },
-        { name: "description", content: category?.subtitle ?? "Entdecke passende Produkte auf CreaHQ." },
+        { name: "description", content: category?.subtitle ?? "Entdecke passende Design Services auf CreaHQ." },
         { property: "og:title", content: title },
-        { property: "og:description", content: category?.subtitle ?? "Entdecke passende Produkte auf CreaHQ." },
+        { property: "og:description", content: category?.subtitle ?? "Entdecke passende Design Services auf CreaHQ." },
       ],
     };
   },
@@ -41,7 +41,7 @@ export const Route = createFileRoute("/kategorie/$slug")({
 
 function CategoryPage() {
   const { slug } = Route.useParams();
-  const category = KATEGORIEN[slug] ?? { title: slug.replace(/-/g, " "), subtitle: "Passende Produkte entdecken." };
+  const category = KATEGORIEN[slug] ?? { title: slug.replace(/-/g, " "), subtitle: "Passende Design Services entdecken." };
   const { data: listings } = useSuspenseQuery(categoryQuery(slug));
 
   return (
@@ -62,10 +62,10 @@ function CategoryPage() {
           </div>
         ) : (
           <div className="mt-8 rounded-3xl border border-border bg-card p-8 text-center">
-            <h2 className="font-display text-xl font-black text-brand-ink">Noch keine passenden Produkte</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Sobald passende Produkte veröffentlicht werden, erscheinen sie hier.</p>
+            <h2 className="font-display text-xl font-black text-brand-ink">Noch keine passenden Design Services</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Sobald passende Design Services veröffentlicht werden, erscheinen sie hier.</p>
             <Link to="/browse" search={{ q: "", kind: "", cat: "", min: "", max: "", sort: "new" }} className="mt-5 inline-flex rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-primary-foreground">
-              Alle Produkte entdecken
+              Alle Design Services entdecken
             </Link>
           </div>
         )}

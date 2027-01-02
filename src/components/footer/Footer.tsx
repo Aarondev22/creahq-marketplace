@@ -45,7 +45,7 @@ export function Footer() {
         <div>
           <Logo />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground sm:text-base">
-            {t("CreaHQ ist der Marktplatz für kreative Services von echten Anbietern — mit Paketen, Briefing und 10 Tagen Treuhand.")}
+            {t("CreaHQ ist der Marktplatz für Design Service von echten Anbietern — mit Paketen, Briefing und 10 Tagen Treuhand.")}
           </p>
         </div>
 

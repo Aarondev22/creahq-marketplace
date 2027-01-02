@@ -146,7 +146,7 @@ export function buildReceiptHtml(order: ReceiptOrder, buyerEmail: string | null,
     <div class="head">
       <div>
         <h1>Kaufbeleg</h1>
-        <div class="muted">CreaHQ · Digitale Produkte</div>
+        <div class="muted">CreaHQ · Design Service</div>
       </div>
       <div class="right">
         <div><strong>${escapeHtml(invoiceNumber)}</strong></div>

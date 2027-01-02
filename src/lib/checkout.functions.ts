@@ -120,7 +120,7 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     if (lines.length !== data.items.length)
       return { error: "Mindestens ein Produkt ist nicht mehr verfügbar." };
     if (lines.some((line) => line.listing.kind !== "service")) {
-      return { error: "CreaHQ bietet nur Service-Pakete an. Entferne frühere digitale Produkte aus dem Warenkorb." };
+      return { error: "CreaHQ bietet nur Service-Pakete an. Entferne andere Artikel aus dem Warenkorb." };
     }
     if (lines.some((line) => !line.item.package_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(line.item.package_id))) {
       return { error: "Bitte wähle für jedes Service-Angebot ein Paket." };

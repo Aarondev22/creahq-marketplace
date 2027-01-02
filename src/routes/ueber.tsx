@@ -6,7 +6,7 @@ export const Route = createFileRoute("/ueber")({
   head: () => ({
     meta: [
       { title: "Über CreaHQ" },
-      { name: "description", content: "Ein Marktplatz, auf dem unabhängige Anbieter kreative Services mit Paketen, Briefing und 10 Tagen Treuhand anbieten." },
+      { name: "description", content: "Ein Marktplatz, auf dem unabhängige Anbieter Design Service mit Paketen, Briefing und 10 Tagen Treuhand anbieten." },
     ],
   }),
   component: AboutPage,
@@ -17,7 +17,7 @@ function AboutPage() {
     <PageShell
       eyebrow="Über CreaHQ"
       title="Kreative Arbeit verdient einen guten Platz."
-      lead="CreaHQ ist ein Marktplatz für kreative Services: ein Ort, an dem unabhängige Anbieter ihre Arbeit mit klaren Paketen, Briefing, Lieferung und Überarbeitungen anbieten und Käufer passende Unterstützung finden können."
+      lead="CreaHQ ist ein Marktplatz für Design Service: ein Ort, an dem unabhängige Anbieter ihre Arbeit mit klaren Paketen, Briefing, Lieferung und Überarbeitungen anbieten und Käufer passende Unterstützung finden können."
     >
       <div className="not-prose mt-8 grid gap-4 md:grid-cols-3">
         <article className="rounded-3xl border border-border bg-card p-5 sm:p-6">

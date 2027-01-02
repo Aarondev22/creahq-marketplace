@@ -30,7 +30,7 @@ export function Hero() {
             className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-sm font-semibold text-brand-ink"
           >
             <span className="h-2 w-2 rounded-full bg-brand" aria-hidden="true" />
-            {t("Marktplatz für kreative Services")}
+            {t("Design Service")}
           </motion.div>
 
           <h1 className="mt-5 font-display text-3xl font-black leading-tight tracking-tight text-brand-ink sm:text-5xl sm:leading-[0.95] md:text-6xl xl:text-7xl">
@@ -42,12 +42,12 @@ export function Hero() {
           </h1>
 
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:mt-7 sm:text-xl">
-            {t("CreaHQ ist der Marktplatz für kreative Services von echten Anbietern: Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck — mit Paketen, Briefing, Lieferung und 10 Tagen Treuhand.")}
+            {t("CreaHQ ist der Marktplatz für Design Service von echten Anbietern: Website Building, Design, Video & Audio, Gaming, Automationen und 3D-Druck — mit Paketen, Briefing, Lieferung und 10 Tagen Treuhand.")}
           </p>
 
           <form onSubmit={submitSearch} className="mt-6 flex w-full max-w-xl flex-col gap-2 sm:flex-row sm:items-center">
             <label htmlFor="hero-search" className="sr-only">
-              {t("Welchen Service suchst du?")}
+              {t("Welchen Design Service suchst du?")}
             </label>
             <div className="flex min-h-12 flex-1 items-center gap-2 rounded-full border border-border bg-card px-4 shadow-sm focus-within:border-brand">
               <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -55,7 +55,7 @@ export function Hero() {
                 id="hero-search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("Welchen Service suchst du?")}
+                placeholder={t("Welchen Design Service suchst du?")}
                 className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-brand-ink placeholder:text-muted-foreground focus:outline-none"
               />
             </div>
