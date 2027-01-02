@@ -17,6 +17,7 @@ import {
   STRIPE_WORST_CASE_PERCENT,
   PRO_MONTHLY_PRICE_LABEL,
   buildCsv,
+  buildTaxpoolCsv,
   estimateTaxCents,
   splitGrossForTax,
   taxNotice,
@@ -34,6 +35,18 @@ function euroDecimal(cents: number) {
 function dateLabel(iso: string) {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("de-DE");
+}
+
+function monthKey(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function monthLabel(key: string) {
+  const [year, month] = key.split("-").map(Number);
+  if (!year || !month) return key;
+  return new Date(year, month - 1, 1).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
 }
 
 function parseEuroCents(value: string): number | null {
@@ -58,6 +71,7 @@ export function OperatorDashboard() {
   const [appNote, setAppNote] = useState("");
   const [savingApp, setSavingApp] = useState(false);
   const [appsMessage, setAppsMessage] = useState<string | null>(null);
+  const [taxpoolMonth, setTaxpoolMonth] = useState<string>("");
 
   useEffect(() => {
     let active = true;
@@ -193,6 +207,30 @@ export function OperatorDashboard() {
     URL.revokeObjectURL(url);
   }
 
+  function exportTaxpoolCsv() {
+    if (!data) return;
+    const rows = data.orders
+      .filter((order) => !taxpoolMonth || monthKey(order.paidAt) === taxpoolMonth)
+      .map((order) => ({
+        date: dateLabel(order.paidAt),
+        voucherNumber: order.orderId,
+        description: "Design Service Verkauf",
+        grossCents: order.grossCents,
+        feeCents: order.feeCents + order.protectionCents,
+        type: "Design Service",
+        status: "Bezahlt",
+      }));
+    if (rows.length === 0) return;
+    const csv = buildTaxpoolCsv(rows);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `creahq-taxpool-${taxpoolMonth || new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (loading) {
     return <div className="mt-6 h-64 animate-pulse rounded-3xl bg-brand-soft/50" />;
   }
@@ -232,6 +270,8 @@ export function OperatorDashboard() {
   const monthlyTotalCents = Math.round(
     apps.reduce((sum, app) => sum + (app.interval === "monthly" ? app.amountCents : app.amountCents / 12), 0),
   );
+  const taxpoolMonths = [...new Set(data.orders.map((order) => monthKey(order.paidAt)).filter(Boolean))].sort().reverse();
+  const taxpoolRowCount = data.orders.filter((order) => !taxpoolMonth || monthKey(order.paidAt) === taxpoolMonth).length;
 
   return (
     <div className="mt-6 space-y-6">
@@ -250,14 +290,38 @@ export function OperatorDashboard() {
             <h2 className="font-display text-xl font-black text-brand-ink">Steuerstatus der Plattform</h2>
             <p className="mt-1 text-sm text-muted-foreground">{PLATFORM_TAX_MODE_LABEL[data.platformTaxMode]} · {taxNotice(data.platformTaxMode)}</p>
           </div>
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={data.orders.length === 0}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" /> CSV für Buchhaltung
-          </button>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="block text-xs font-bold text-muted-foreground">
+              Zeitraum
+              <select
+                value={taxpoolMonth}
+                onChange={(event) => setTaxpoolMonth(event.target.value)}
+                aria-label="Zeitraum für Taxpool-Export"
+                className="mt-1.5 block min-h-11 rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-brand-ink"
+              >
+                <option value="">Alle Zeiträume</option>
+                {taxpoolMonths.map((month) => (
+                  <option key={month} value={month}>{monthLabel(month)}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={exportCsv}
+              disabled={data.orders.length === 0}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-primary-foreground disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" /> CSV für Buchhaltung
+            </button>
+            <button
+              type="button"
+              onClick={exportTaxpoolCsv}
+              disabled={taxpoolRowCount === 0}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brand bg-card px-5 text-sm font-bold text-brand-ink disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" /> CSV für Taxpool exportieren
+            </button>
+          </div>
         </div>
 
         <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">

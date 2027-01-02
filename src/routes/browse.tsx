@@ -46,7 +46,7 @@ export const Route = createFileRoute("/browse")({
   head: () => ({
     meta: [
       { title: "Stöbern & Filtern — CreaHQ" },
-      { name: "description", content: "Durchsuche Design Services auf CreaHQ nach Preis, Kategorie und Neuheit." },
+      { name: "description", content: "Durchsuche kreative Services auf CreaHQ nach Preis, Kategorie und Neuheit." },
       { property: "og:title", content: "Stöbern & Filtern — CreaHQ" },
       { property: "og:description", content: "Finde Design Services von echten Anbietern." },
       { property: "og:type", content: "website" },

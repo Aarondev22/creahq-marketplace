@@ -249,3 +249,46 @@ export function buildCsv(
   for (const row of rows) lines.push(row.map(csvCell).join(";"));
   return `\uFEFF${lines.join("\r\n")}`;
 }
+
+export const TAXPOOL_CSV_HEADERS = [
+  "Datum",
+  "Belegnummer",
+  "Beschreibung",
+  "Brutto_EUR",
+  "Gebuehr_EUR",
+  "Netto_EUR",
+  "Typ",
+  "Status",
+] as const;
+
+export type TaxpoolRow = {
+  date: string;
+  voucherNumber: string;
+  description: string;
+  grossCents: number;
+  feeCents: number;
+  type: string;
+  status: string;
+};
+
+/** CSV für den Textdatei-/CSV-Import in Taxpool (UTF-8, Semikolon, deutsche Spalten). */
+export function buildTaxpoolCsv(rows: readonly TaxpoolRow[]): string {
+  const euro = (cents: number) => (Math.max(0, Math.round(cents)) / 100).toFixed(2).replace(".", ",");
+  return buildCsv(
+    TAXPOOL_CSV_HEADERS,
+    rows.map((row) => {
+      const gross = Math.max(0, Math.round(row.grossCents));
+      const fee = Math.max(0, Math.min(gross, Math.round(row.feeCents)));
+      return [
+        row.date,
+        row.voucherNumber,
+        row.description,
+        euro(gross),
+        euro(fee),
+        euro(gross - fee),
+        row.type,
+        row.status,
+      ];
+    }),
+  );
+}

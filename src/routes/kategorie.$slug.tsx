@@ -7,7 +7,7 @@ import { fetchDiscoverListings } from "@/lib/listings.functions";
 import { PRODUCT_CATEGORIES } from "@/lib/categories";
 
 const KATEGORIEN: Record<string, { title: string; subtitle: string }> = {
-  ...Object.fromEntries(PRODUCT_CATEGORIES.map(({ slug, label }) => [slug, { title: label, subtitle: `Design Service aus ${label}.` }])),
+  ...Object.fromEntries(PRODUCT_CATEGORIES.map(({ slug, label }) => [slug, { title: label, subtitle: `Kreative Services aus ${label}.` }])),
   "top-10": { title: "Top 10 gerade beliebt", subtitle: "Die meistverkauften Design Services der letzten 7 Tage." },
   "perfekt-daheim": { title: "Perfekt für daheim", subtitle: "Prints, Sounds & Templates für dein Zuhause." },
   frisch: { title: "Frisch reingekommen", subtitle: "Die neuesten veröffentlichten Design Services." },

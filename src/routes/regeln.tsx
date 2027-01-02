@@ -60,7 +60,7 @@ const SECTIONS = [
       "Als gewerblicher Shop: Impressum, Widerruf und Steuern selbst einhalten",
       "Shop-Impressum vor der Veröffentlichung vollständig hinterlegen",
       "Bestätigte E-Mail-Adresse ist Pflicht, bevor du verkaufst",
-      "Design Services müssen innerhalb der angegebenen Lieferzeit geliefert werden",
+      "Kreative Services werden gemäß gebuchtem Paket und vereinbarter Lieferfrist geliefert",
     ],
   },
   {
